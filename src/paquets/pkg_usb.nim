@@ -131,15 +131,18 @@ initLock(libLock)
 proc libNames(): seq[string] =
   let env = getEnv("WDLEXIS_LIBUSB")
   if env.len > 0: result.add env
+  let exe = getAppDir()
   let base = when defined(windows): "libusb-1.0.dll"
              elif defined(macosx): "libusb-1.0.0.dylib"
              else: "libusb-1.0.so.0"
-  for d in [getAppDir(), getCurrentDir()]:
+  for d in [exe, getCurrentDir()]:
     result.add d / osDir / base
     result.add d / base
   when defined(windows):
     result.add ["libusb-1.0.dll", "libusb0.dll"]
   elif defined(macosx):
+    result.add exe / ".." / "Frameworks" / "libusb-1.0.0.dylib"
+    result.add exe / ".." / "Resources" / osDir / "libusb-1.0.0.dylib"
     result.add ["libusb-1.0.0.dylib", "/opt/homebrew/lib/libusb-1.0.0.dylib",
                 "/usr/local/lib/libusb-1.0.0.dylib", "/opt/local/lib/libusb-1.0.0.dylib"]
   else:
