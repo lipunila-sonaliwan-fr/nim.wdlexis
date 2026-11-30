@@ -4,7 +4,11 @@
 #
 # Sous-ensemble reconnu :
 #   blocs  : # titres (1 à 6), paragraphes, listes « - » et « 1. » (imbriquées par
-#            l'indentation), citations « > », blocs de code ``` (ou ~~~), règles ---
+#            l'indentation), citations « > », blocs de code ``` (ou ~~~), règles ---,
+#            tableaux | a | b | (ligne de séparation |---|:--:|--:| : alignement à gauche,
+#            centré, à droite ; colonnes ajustées au contenu, cellules sur plusieurs lignes),
+#            encadrés « > [!NOTE] titre facultatif » (NOTE, TIP, IMPORTANT, WARNING, CAUTION,
+#            et leurs équivalents français REMARQUE, ASTUCE, ATTENTION, DANGER…)
 #   ligne  : **gras**, *italique* (ou _italique_), `code`, [lien](url), \échappement,
 #            deux espaces ou « \ » en fin de ligne = saut de ligne forcé.
 #
@@ -23,7 +27,7 @@ type
     mfBody, mfBold, mfItalic, mfBoldItalic, mfMono, mfH1, mfH2, mfH3
 
   BlockKind = enum
-    bkPara, bkHeading, bkBullet, bkNumber, bkQuote, bkCode, bkRule
+    bkPara, bkHeading, bkBullet, bkNumber, bkQuote, bkCode, bkRule, bkTable, bkCallout
 
   MdBlock = object
     kind: BlockKind
@@ -31,6 +35,10 @@ type
     marker: string      # liste numérotée : « 1. ».
     text: string        # source en ligne (paragraphe, titre, élément, citation).
     lines: seq[string]  # bloc de code.
+    rows: seq[seq[string]]   # tableau : la première ligne est l'en-tête.
+    aligns: seq[char]        # tableau : 'l', 'c' ou 'r' par colonne.
+    callout: string          # encadré : note, astuce, important, attention, danger.
+    children: seq[MdBlock]   # encadré : contenu (paragraphes, listes, code…).
 
   Span = object
     text, url: string
@@ -118,6 +126,48 @@ proc listItem(line: string): tuple[ok, ordered: bool, marker, rest: string] =
   if i > 0 and i < 10 and i + 1 < t.len and t[i] in {'.', ')'} and t[i + 1] == ' ':
     return (true, true, t[0 .. i], t[i + 2 .. ^1])
 
+proc isTableSep(t: string): bool =
+  ## Ligne de séparation d'un tableau : |---|:---:|---:|
+  let s = t.strip
+  if s.len < 3 or '-' notin s: return false
+  for ch in s:
+    if ch notin {'|', '-', ':', ' '}: return false
+  true
+
+proc splitRow(t: string): seq[string] =
+  ## Cellules d'une ligne de tableau (« \| » : barre littérale ; pas de coupure dans `code`).
+  var s = t.strip
+  if s.startsWith("|"): s = s[1 .. ^1]
+  if s.endsWith("|") and not s.endsWith("\\|"): s = s[0 ..< ^1]
+  var cur = ""
+  var i = 0
+  var inCode = false
+  while i < s.len:
+    let ch = s[i]
+    if ch == '\\' and i + 1 < s.len and s[i + 1] == '|':
+      cur.add '|'
+      i += 2
+      continue
+    if ch == '`': inCode = not inCode
+    if ch == '|' and not inCode:
+      result.add cur.strip
+      cur = ""
+    else: cur.add ch
+    inc i
+  result.add cur.strip
+
+proc calloutKind(first: string): string =
+  ## « [!NOTE] » → note ; « [!TIP] » → astuce ; etc. ("" : pas un encadré).
+  let t = first.strip.toUpperAscii
+  if not (t.startsWith("[!") and "]" in t): return ""
+  case t[2 ..< t.find(']')]
+  of "NOTE", "REMARQUE", "INFO": "note"
+  of "TIP", "ASTUCE", "CONSEIL": "astuce"
+  of "IMPORTANT": "important"
+  of "WARNING", "ATTENTION", "AVERTISSEMENT": "attention"
+  of "CAUTION", "DANGER", "PRUDENCE": "danger"
+  else: "note"
+
 proc joinLine(acc: var string, line: string) =
   # Ajoute une ligne source au texte d'un bloc (espace, ou saut forcé).
   var l = line.strip()
@@ -129,6 +179,8 @@ proc joinLine(acc: var string, line: string) =
   if acc.len > 0 and acc[^1] != '\n': acc.add ' '
   acc.add l
   if hard: acc.add '\n'
+
+proc parseBlocks(src: string): seq[MdBlock]
 
 proc parseBlocks(src: string): seq[MdBlock] =
   let lines = src.replace("\r\n", "\n").replace('\r', '\n').split('\n')
@@ -167,10 +219,46 @@ proc parseBlocks(src: string): seq[MdBlock] =
         listIndents.setLen(0)
         result.add MdBlock(kind: bkHeading, level: n, text: t[n .. ^1].strip(chars = {' ', '#'}))
         continue
+    if '|' in t and i < lines.len and isTableSep(lines[i]) and
+       not (isOpen and cur.kind == bkPara and not t.startsWith("|")):
+      flush()
+      listIndents.setLen(0)
+      var b = MdBlock(kind: bkTable)
+      b.rows.add splitRow(t)
+      for c in splitRow(lines[i]):
+        let cs = c.strip
+        b.aligns.add(if cs.startsWith(":") and cs.endsWith(":"): 'c' elif cs.endsWith(":"): 'r' else: 'l')
+      inc i
+      while i < lines.len and '|' in lines[i] and lines[i].strip.len > 0:
+        b.rows.add splitRow(lines[i])
+        inc i
+      let n = b.rows[0].len
+      for r in b.rows.mitems:
+        while r.len < n: r.add ""
+        if r.len > n: r.setLen(n)
+      while b.aligns.len < n: b.aligns.add 'l'
+      result.add b
+      continue
     if isRule(t):
       flush()
       listIndents.setLen(0)
       result.add MdBlock(kind: bkRule)
+      continue
+    if t[0] == '>' and not (isOpen and cur.kind == bkQuote) and calloutKind(t[1 .. ^1]).len > 0:
+      # encadré : toutes les lignes « > » qui suivent forment son contenu
+      flush()
+      listIndents.setLen(0)
+      let first = t[1 .. ^1].strip
+      var b = MdBlock(kind: bkCallout, callout: calloutKind(first))
+      b.text = first[first.find(']') + 1 .. ^1].strip       # titre facultatif
+      var inner: seq[string]
+      while i < lines.len and lines[i].strip.startsWith(">"):
+        var l = lines[i].strip[1 .. ^1]
+        if l.startsWith(" "): l = l[1 .. ^1]
+        inner.add l
+        inc i
+      b.children = parseBlocks(inner.join("\n"))
+      result.add b
       continue
     if t[0] == '>':
       let rest = t[1 .. ^1]
@@ -526,6 +614,170 @@ proc flowInline(v: MarkdownView, d: Drawing, atoms: seq[Atom], x0, maxW: float,
   y = cy - gap
   firstH
 
+proc layoutTable(v: MarkdownView, d: Drawing, t: Theme, b: MdBlock, left, maxW: float,
+                 y: var float, gap: float, body, muted, accent, codeFg, codeBg: Color) =
+  ## Tableau : colonnes à leur largeur naturelle (une ligne) si elles tiennent, sinon
+  ## réduites vers la largeur du mot le plus long, puis cellules sur plusieurs lignes.
+  ## En-tête en gras sur fond teinté, lignes zébrées, filets entre les lignes.
+  let n = b.rows[0].len
+  if n == 0: return
+  const padX = 8.0
+  const padY = 4.0
+  var atoms = newSeq[seq[seq[Atom]]](b.rows.len)
+  var nat = newSeq[float](n)
+  var mini = newSeq[float](n)
+  for r, row in b.rows:
+    atoms[r] = newSeq[seq[Atom]](n)
+    for j, cell in row:
+      let base = if r == 0: mfBold else: mfBody
+      let a = atomsOf(parseInline(cell), base, (if r == 0: body else: body), codeFg, codeBg, accent)
+      atoms[r][j] = a
+      var w = 0.0
+      var lineW = 0.0
+      for k, at in a:
+        if at.brk:
+          w = max(w, lineW)
+          lineW = 0
+          continue
+        let aw = v.atomW(d, at, at.text)
+        if k > 0 and at.space and lineW > 0: lineW += v.spaceW(d, at.font)
+        lineW += aw
+        mini[j] = max(mini[j], aw + 2 * padX)
+      w = max(w, lineW)
+      nat[j] = max(nat[j], w + 2 * padX)
+  for j in 0 ..< n:
+    nat[j] = max(nat[j], 3 * padX)
+    mini[j] = max(mini[j], 3 * padX)
+  var widths = nat
+  var total = 0.0
+  for w in nat: total += w
+  if total > maxW:
+    var minTot = 0.0
+    for w in mini: minTot += w
+    if minTot >= maxW:
+      for j in 0 ..< n: widths[j] = maxW * mini[j] / minTot
+    else:
+      let extra = maxW - minTot
+      let flex = total - minTot
+      for j in 0 ..< n:
+        widths[j] = mini[j] + (if flex > 0: extra * (nat[j] - mini[j]) / flex else: 0.0)
+  var tw = 0.0
+  for w in widths: tw += w
+  let headBg = mix(t.fieldBg, accent, if t.dark: 0.16 else: 0.10)
+  let zebraBg = mix(t.fieldBg, body, if t.dark: 0.05 else: 0.03)
+  let top = y
+  for r in 0 ..< b.rows.len:
+    let rowIdx = v.ops.len
+    let rowTop = y
+    var rowH = v.heights[mfBody]
+    var cx = left
+    for j in 0 ..< n:
+      let cw = widths[j]
+      let k0 = v.ops.len
+      var cy = rowTop + padY
+      let startY = cy
+      if atoms[r][j].len > 0:
+        let lineH = v.flowInline(d, atoms[r][j], cx + padX, max(10.0, cw - 2 * padX), cy, gap)
+        let h = cy - startY
+        rowH = max(rowH, h)
+        # alignement (cellule d'une seule ligne) : décalage horizontal de ses morceaux
+        if b.aligns[j] != 'l' and h <= lineH + 0.5 and v.ops.len > k0:
+          var right = cx + padX
+          for k in k0 ..< v.ops.len: right = max(right, v.ops[k].x + v.ops[k].w)
+          let free = (cx + cw - padX) - right
+          let dx = if b.aligns[j] == 'r': free else: free / 2
+          if dx > 0:
+            for k in k0 ..< v.ops.len: v.ops[k].x += dx
+      cx += cw
+    let h = rowH + 2 * padY
+    # fonds de la ligne, sous le texte
+    if r == 0:
+      v.ops.insert(Op(kind: opFill, x: left, y: rowTop, w: tw, h: h, color: headBg), rowIdx)
+    elif r mod 2 == 0:
+      v.ops.insert(Op(kind: opFill, x: left, y: rowTop, w: tw, h: h, color: zebraBg), rowIdx)
+    y = rowTop + h
+    # filet sous la ligne (plus marqué sous l'en-tête)
+    if r == 0:
+      v.ops.add Op(kind: opFill, x: left, y: y - 1, w: tw, h: 1.5, color: withAlpha(accent, 170))
+    elif r < b.rows.len - 1:
+      v.ops.add Op(kind: opFill, x: left, y: y - 0.5, w: tw, h: 1, color: withAlpha(t.border, 150))
+  # cadre et séparateurs de colonnes
+  var sx = left
+  for j in 0 ..< n - 1:
+    sx += widths[j]
+    v.ops.add Op(kind: opFill, x: sx, y: top, w: 1, h: y - top, color: withAlpha(t.border, 110))
+  v.ops.add Op(kind: opFill, x: left, y: top, w: tw, h: 1, color: t.border)
+  v.ops.add Op(kind: opFill, x: left, y: y, w: tw, h: 1, color: t.border)
+  v.ops.add Op(kind: opFill, x: left, y: top, w: 1, h: y - top + 1, color: t.border)
+  v.ops.add Op(kind: opFill, x: left + tw - 1, y: top, w: 1, h: y - top + 1, color: t.border)
+  y += 1
+
+proc calloutStyle(kind: string): tuple[col: Color, icon, label: string] =
+  case kind
+  of "astuce": (rgb(16, 185, 129), "✦", "Astuce")
+  of "important": (rgb(139, 92, 246), "◆", "Important")
+  of "attention": (rgb(245, 158, 11), "⚠", "Attention")
+  of "danger": (rgb(239, 68, 68), "✖", "Danger")
+  else: (rgb(59, 130, 246), "ℹ", "Remarque")
+
+proc layoutCallout(v: MarkdownView, d: Drawing, t: Theme, b: MdBlock, left, maxW: float,
+                   y: var float, gap: float, body, codeFg, codeBg, accent: Color) =
+  ## Encadré : fond teinté et filet à gauche de la couleur du genre, titre en gras
+  ## (icône et libellé, ou titre donné après [!NOTE]), puis le contenu.
+  let st = calloutStyle(b.callout)
+  let bg = mix(t.fieldBg, st.col, if t.dark: 0.16 else: 0.08)
+  let titleCol = mix(st.col, body, if t.dark: 0.15 else: 0.30)
+  let bh = v.heights[mfBody]
+  let idx = v.ops.len
+  let top = y
+  let x0 = left + 16
+  let w = max(40.0, maxW - 26)
+  y += 8
+  let title = st.icon & "  " & (if b.text.len > 0: b.text else: st.label)
+  discard v.flowInline(d, atomsOf(parseInline(title), mfBold, titleCol, codeFg, codeBg, accent), x0, w, y, gap)
+  for k, c in b.children:
+    y += (if k == 0: round(bh * 0.35)
+          elif c.kind in {bkBullet, bkNumber} and b.children[k - 1].kind in {bkBullet, bkNumber}: round(bh * 0.28)
+          else: round(bh * 0.5))
+    case c.kind
+    of bkBullet, bkNumber:
+      let lx = x0 + 16 + float(c.level) * 16
+      let y0 = y
+      let fh = v.flowInline(d, atomsOf(parseInline(c.text), mfBody, body, codeFg, codeBg, accent),
+                            lx, w - (lx - x0), y, gap)
+      if c.kind == bkBullet:
+        v.ops.add Op(kind: opDot, x: lx - 9, y: y0 + fh / 2, w: 2.5, h: 5, color: st.col)
+      else:
+        let mw = v.measure(d, mfBold, c.marker)
+        v.ops.add Op(kind: opText, x: lx - 6 - mw, y: y0 + (fh - v.heights[mfBold]) / 2, w: mw,
+                     h: v.heights[mfBold], text: c.marker, font: mfBold, color: st.col)
+    of bkCode:
+      let mh = v.heights[mfMono]
+      for ln in c.lines:
+        var s = ln
+        if s.strip.len == 0:
+          y += mh
+          continue
+        while s.len > 0:
+          var part = s
+          if v.measure(d, mfMono, s) > w: (part, s) = v.splitToFit(d, mfMono, s, w)
+          else: s = ""
+          v.ops.add Op(kind: opText, x: x0, y: y, w: v.measure(d, mfMono, part), h: mh,
+                       text: part, font: mfMono, color: codeFg)
+          y += mh
+      y -= gap
+    of bkRule:
+      v.ops.add Op(kind: opFill, x: x0, y: y, w: w, h: 1, color: withAlpha(st.col, 90))
+    of bkHeading:
+      discard v.flowInline(d, atomsOf(parseInline(c.text), mfBold, body, codeFg, codeBg, accent), x0, w, y, gap)
+    of bkTable:
+      v.layoutTable(d, t, c, x0, w, y, gap, body, t.textSecondary, accent, codeFg, codeBg)
+    else:   # paragraphe, citation, encadré imbriqué : texte courant
+      discard v.flowInline(d, atomsOf(parseInline(c.text), mfBody, body, codeFg, codeBg, accent), x0, w, y, gap)
+  y += 10
+  v.ops.insert(Op(kind: opRound, x: left, y: top, w: maxW, h: y - top, color: bg), idx)
+  v.ops.insert(Op(kind: opFill, x: left, y: top, w: 4, h: y - top, color: st.col), idx + 1)
+
 proc layout(v: MarkdownView, d: Drawing, t: Theme, width: float) =
   v.ops.setLen(0)
   let body = textColor(v, t)
@@ -609,6 +861,12 @@ proc layout(v: MarkdownView, d: Drawing, t: Theme, width: float) =
       y = y - lg + 8
       v.ops.insert(Op(kind: opRound, x: left, y: top, w: maxW, h: y - top, color: blockBg), idx)
       v.ops.insert(Op(kind: opFill, x: left, y: top, w: 3, h: y - top, color: withAlpha(accent, 150)), idx + 1)
+      y += para
+    of bkTable:
+      v.layoutTable(d, t, b, left, maxW, y, gap, body, muted, accent, codeFg, codeBg)
+      y += para
+    of bkCallout:
+      v.layoutCallout(d, t, b, left, maxW, y, gap, body, codeFg, codeBg, accent)
       y += para
     of bkRule:
       y += round(para * 0.4)
