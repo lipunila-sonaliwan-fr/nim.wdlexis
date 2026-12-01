@@ -9,7 +9,6 @@
 # enregistrement par enregistrement dans l'ordre et selon le filtre donnés.
 
 import std/[tables, os, strutils]
-from std/unicode import toUpper
 import core, duck
 
 export duck.DuckError, duck.QueryResult
@@ -115,7 +114,7 @@ proc rowsToValue*(r: QueryResult): Value =
   ## Liste de lignes ; chaque ligne est une table colonne (majuscules) -> valeur.
   let t = newLTable(r.rows.len)
   var ups: seq[string]
-  for c in r.columns: ups.add toUpper(c)
+  for c in r.columns: ups.add cle(c)
   for row in r.rows:
     let l = newLTable()
     for i, c in row:
@@ -145,7 +144,7 @@ proc requireZone*(L: Interp): Zone =
 
 proc zoneByAlias*(L: Interp, alias: string): Zone =
   let s = L.zoneState
-  let a = toUpper(alias)
+  let a = cle(alias)
   if not s.zones.hasKey(a): zerr("alias inconnu : " & a)
   s.zones[a]
 
@@ -171,7 +170,7 @@ proc openZone*(L: Interp, table, alias, order, filter: string) =
   for row in info.rows:
     let name = row[0].s
     z.columns.add name
-    z.upCols.add toUpper(name)
+    z.upCols.add cle(name)
     if row[1].kind == ckBool and row[1].b: pks.add name
   z.keyCol = if pks.len == 1: pks[0] else: "rowid"
   L.reload(z)
@@ -191,7 +190,7 @@ proc closeZone*(L: Interp, alias: string) =
 
 proc selectZone*(L: Interp, alias: string) =
   let s = L.zoneState
-  let a = toUpper(alias)
+  let a = cle(alias)
   if not s.zones.hasKey(a): zerr("alias inconnu : " & a)
   s.current = a
 
@@ -211,7 +210,7 @@ proc fieldIndex*(z: Zone, upName: string): int = z.upCols.find(upName)
 proc field*(L: Interp, z: Zone, i: int): Value = L.record(z)[i]
 
 proc realColumn(z: Zone, name: string): string =
-  let i = z.upCols.find(toUpper(name))
+  let i = z.upCols.find(cle(name))
   if i < 0: zerr("champ inconnu dans " & z.table & " : " & name)
   z.columns[i]
 

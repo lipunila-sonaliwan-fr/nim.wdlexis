@@ -11,6 +11,7 @@
 
 import std/[strutils, unicode]
 import langdocs
+from ../lexis/core import cle
 
 type
   TokKind* = enum
@@ -208,4 +209,5 @@ proc lexAll*(lines: openArray[string]): (seq[seq[Token]], seq[LexState]) =
   states[lines.len] = st
   (toks, states)
 
-proc upper*(s: string): string = unicode.toUpper(s)
+proc upper*(s: string): string = cle(s)
+  ## Clef d'un nom Lexis+ : majuscules sans accents (« état », « Etat », « ÉTAT » → « ETAT »).

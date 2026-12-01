@@ -33,7 +33,7 @@ proc varsOf(L: Interp, v: Value, fname: string): Vars =
     if k.kind == vkStr: hasKeys = true
   if not hasKeys and t.rawLen == 1 and t.rawGet(intV(1)).kind == vkTable: t = t.rawGet(intV(1)).t
   for k, x in t.pairs:
-    if k.kind == vkStr: result[toUpper(k.s)] = L.tostr(x)
+    if k.kind == vkStr: result[cle(k.s)] = L.tostr(x)
 
 proc loadDesign(L: Interp, name: string): ReportModel =
   ## La fonction ETAT_<NOM>() du projet (etat_<nom>.prg, chargé avec les autres .prg),

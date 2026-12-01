@@ -6,7 +6,6 @@
 # Lexis+ étant insensible à la casse, les recherches se font en majuscules.
 
 import std/[sets, strutils]
-from std/unicode import toUpper
 import ../lexis/api
 
 export ApiDoc
@@ -39,16 +38,16 @@ proc initLangDocs*() =
   entries = allDocs()
   builtins = initHashSet[string]()
   for d in entries:
-    if d.owner.len == 0 and not d.isMethod: builtins.incl toUpper(d.name)
+    if d.owner.len == 0 and not d.isMethod: builtins.incl cle(d.name)
   for p in packages():
     if p.name != "base":
-      builtins.incl toUpper(p.name)
+      builtins.incl cle(p.name)
       pkgNames.add p.name
-  for n in ExtraBuiltins: builtins.incl toUpper(n)
+  for n in ExtraBuiltins: builtins.incl cle(n)
 
 proc isBuiltin*(name: string): bool =
   {.cast(gcsafe).}:
-    result = toUpper(name) in builtins
+    result = cle(name) in builtins
 
 proc apiEntries*(): seq[ApiDoc] =
   {.cast(gcsafe).}:
@@ -58,7 +57,7 @@ proc packageNames*(): seq[string] =
   {.cast(gcsafe).}:
     result = pkgNames
 
-proc sameName(a, b: string): bool = cmpIgnoreCase(a, b) == 0 or toUpper(a) == toUpper(b)
+proc sameName(a, b: string): bool = cmpIgnoreCase(a, b) == 0 or cle(a) == cle(b)
 
 proc apiLookup*(name: string, wantMethod = false, owner = ""): seq[ApiDoc] =
   for e in apiEntries():

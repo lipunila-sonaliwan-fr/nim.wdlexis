@@ -149,7 +149,7 @@ proc parseDate(s: string, ok: var bool): int32 =
   ok = true
 
 proc colName(v: FbVar): string =
-  toUpper((if v.alias.len > 0: v.alias else: v.field).strip())
+  cle((if v.alias.len > 0: v.alias else: v.field).strip())
 
 proc decode(L: Interp, d: LFbDb, tr: int32, v: FbVar, x: FbVal): Value =
   case x.kind

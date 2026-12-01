@@ -1,7 +1,8 @@
 # CC BY-NC-SA 4.0 - jean-marc "jihem" quere 2026
 #   wdlexis+ - analyse lexicale de Lexis+
 #
-#   - identifiants insensibles à la casse (normalisés en majuscules), lettres
+#   - identifiants insensibles à la casse et aux accents (clef : majuscules sans
+#     accents, voir core.cle), lettres
 #     accentuées admises ; « à » s'écrit aussi « a » ;
 #   - fins de ligne = fins d'instruction, sauf entre parenthèses, crochets ou
 #     accolades, ou après un « ; » final (continuation à la dBase) ;
@@ -209,7 +210,7 @@ proc tokenize*(src, source: string): seq[Tok] =
       while j < n and isIdentChar(src[j]): inc j
       var t = src[i ..< j]
       if t == "à": t = "a"
-      add Tok(kind: tkName, text: t, up: unicode.toUpper(t), line: line, col: col)
+      add Tok(kind: tkName, text: t, up: cle(t), line: line, col: col)
       i = j
       continue
     # opérateurs

@@ -729,7 +729,7 @@ proc csvParse(L: Interp, text: string, opts: LTable): Value =
         if convert and cell.len > 0:
           let (ok, n) = str2number(cell)
           if ok: v = n
-        if header and i < names.len: r.rawSet(strV(toUpper(names[i])), v)
+        if header and i < names.len: r.rawSet(strV(cle(names[i])), v)
         else: r.rawSet(intV(i + 1), v)
       rows.arr.add tableV(r)
   except CsvError as e:
@@ -772,7 +772,7 @@ proc csvEncode(L: Interp, rows: LTable, opts: LTable): string =
     if cols.len > 0:
       for c in cols:
         var v = r.t.rawGet(c)
-        if v.kind == vkNil: v = r.t.rawGet(toUpper(c))
+        if v.kind == vkNil: v = r.t.rawGet(cle(c))
         cells.add csvQuote(L.tostr(v), sep)
     else:
       for k in 1 .. r.t.rawLen: cells.add csvQuote(L.tostr(r.t.rawGet(intV(k))), sep)

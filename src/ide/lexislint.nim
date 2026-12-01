@@ -10,6 +10,7 @@
 #     (elle devient une variable globale : piège classique, voir « locale »).
 
 import std/[strutils, sets, tables, os, algorithm, sequtils]
+from std/unicode import nil
 import lexislang, langdocs, lexisanalyse
 from ../lexis/parser import parseChunk
 from ../lexis/lexer import SyntaxError
@@ -50,6 +51,21 @@ type
     names*: HashSet[string]
     sigs*: Table[string, seq[ProcSig]]     # procédures et fonctions (majuscules)
     globals*: Table[string, seq[Location]] # variables globales (globale x, affectation hors procédure)
+
+proc sansAccents(s: string): string =
+  ## Lettres sans accents, casse conservée (« Été » → « Ete »).
+  for r in unicode.runes(s):
+    let rs = unicode.`$`(r)
+    let k = upper(rs)
+    if k == unicode.toUpper(rs): result.add rs
+    elif unicode.isLower(r): result.add k.toLowerAscii
+    else: result.add k
+
+proc ecartDeNom(a, b: string): string =
+  ## Ce qui distingue deux écritures d'un même nom : la casse, les accents, ou les deux.
+  if unicode.toUpper(a) == unicode.toUpper(b): "ne distingue pas les majuscules des minuscules"
+  elif sansAccents(a) == sansAccents(b): "ne distingue pas les lettres accentuées (é et e sont la même lettre)"
+  else: "ne distingue ni les majuscules ni les accents (É, é, E et e sont la même lettre)"
 
 proc collectSymbols*(lines: openArray[string], toks: openArray[seq[Token]]):
     (seq[Symbol], HashSet[string]) =
@@ -216,7 +232,7 @@ proc namesAndTypes(fa: FileAnalysis, project: ProjectIndex, source: string, opts
           break
 
   if not opts.skipCollisions:
-    # 1. même variable écrite avec des casses différentes (S et s).
+    # 1. même variable écrite avec des casses ou des accents différents (S et s, é et e).
     var firstSpelling = initTable[string, int]()
     var reported = initHashSet[string]()
     for i, o in fa.occs:
@@ -231,7 +247,7 @@ proc namesAndTypes(fa: FileAnalysis, project: ProjectIndex, source: string, opts
       if f.text != o.text and (key & "|" & o.text) notin reported:
         reported.incl key & "|" & o.text
         report(o, sevWarning, "« " & o.text & " » désigne la même variable que « " & f.text & " » (ligne " &
-               $(f.line + 1) & ") : Lexis+ ne distingue pas les majuscules des minuscules")
+               $(f.line + 1) & ") : Lexis+ " & ecartDeNom(o.text, f.text))
     # 2-4. déclarations qui masquent une procédure, un paquet, une fonction intégrée, une globale.
     var seenDecl = initHashSet[string]()
     for o in fa.occs:

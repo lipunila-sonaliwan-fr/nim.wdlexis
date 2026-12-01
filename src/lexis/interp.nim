@@ -637,7 +637,7 @@ proc execZone(L: Interp, fr: Frame, s: Stmt): ExecResult =
       if zs.current != "": L.closeZone(zs.current)
     else:
       let table = L.tostr(L.eval(fr, s.e[0]))
-      let alias = if s.name != "": s.name else: toUpper(table)
+      let alias = if s.name != "": s.name else: cle(table)
       let order = if s.e[1].isNil: "" else: L.tostr(L.eval(fr, s.e[1]))
       let filter = if s.e[2].isNil: "" else: L.tostr(L.eval(fr, s.e[2]))
       zoneGuard: L.openZone(table, alias, order, filter)

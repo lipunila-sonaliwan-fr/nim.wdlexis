@@ -104,9 +104,12 @@ finfonction
   À l'intérieur de parenthèses, crochets ou accolades, les fins de ligne sont libres.
 - Commentaires : `&&` ou `//` jusqu'à la fin de la ligne ; `*` en début de ligne.
 - Les **mots-clés** s'écrivent en minuscules (`si`, `pour`, `procedure`...).
-- Les **noms** (variables, procédures, champs) ne tiennent pas compte de la casse :
-  `total`, `Total` et `TOTAL` désignent la même variable ; `t.nom` et `t.NOM` le
-  même champ. Les lettres accentuées sont permises ; `à` peut s'écrire `a`.
+- Les **noms** (variables, procédures, champs) ne tiennent compte ni de la casse ni des
+  accents : `total`, `Total` et `TOTAL` désignent la même variable, tout comme `état`,
+  `etat`, `Etat` et `ÉTAT` ; `t.nom` et `t.NOM` le même champ, `t.durée` et `t.DUREE`
+  aussi. La clef d'un nom est en majuscules sans accents (`ÉTAT` → `ETAT`, `cœur` →
+  `COEUR`) : c'est aussi celle des champs lus en JSON ou en SQL (`select 1 as numéro` →
+  `r.numero`). Les lettres accentuées restent permises ; `à` peut s'écrire `a`.
 - Afficher : `? valeur, ...` (séparées par un espace, puis fin de ligne) ;
   `?? valeur, ...` sans fin de ligne.
 
@@ -350,8 +353,8 @@ retirer de fruits position 2 dans enleve    && enleve reçoit "pomme"
 ? joindre(fruits, ", "), #fruits, enleve
 
 nouvelle table client
-client.nom = "Durand"              && clef NOM (insensible à la casse)
-client["Ville"] = "Brest"          && clef exacte, sensible à la casse
+client.nom = "Durand"              && clef NOM (insensible à la casse et aux accents)
+client["Ville"] = "Brest"          && clef exacte, sensible à la casse et aux accents
 inserer "France" dans client clef "PAYS"
 ? client.NOM, client["Ville"], client.pays, aclef(client, "VILLE")
 
@@ -1171,7 +1174,7 @@ dans l'ordre : variable globale, procédure, paquet. Le vérificateur signale :
 
 | Cas | Exemple | Gravité |
 | --- | --- | --- |
-| même variable écrite avec des casses différentes | `S = 1` puis `s = s + 1` | avertissement |
+| même variable écrite avec des casses ou des accents différents | `S = 1` puis `s = s + 1` ; `durée = 1` puis `? duree` | avertissement |
 | variable qui porte le nom d'une procédure du projet | `locale calcul` et `procedure CALCUL` | avertissement |
 | variable qui masque un paquet | `ES = ...`, `fichier = 3` (`fichier.lire` ne marche plus) | avertissement |
 | variable qui porte le nom d'une fonction intégrée | `locale code`, `car = ...` | info |
@@ -3166,7 +3169,8 @@ registerPackage PackageDef(name: "salut", open: ouvrirSalut,
 
 Ajoutez `pkg_salut` à `paquets/tous.nim` : `salut.bonjour("Ada")` fonctionne, et la
 complétion, l'aide et la coloration de l'atelier le connaissent. Les noms sont
-enregistrés en majuscules (Lexis+ est insensible à la casse) ; `api.nim` fournit
+enregistrés en majuscules sans accents (`cle(nom)` : Lexis+ est insensible à la casse et
+aux accents) ; `api.nim` fournit
 la vérification des arguments (`checkStr`, `checkInt`, `optNum`, `checkTable`...),
 les objets natifs (`wrap`, `checkUser`), les options en table (`optField`),
 `record` pour renvoyer une fiche, `fail` pour signaler un échec (erreur

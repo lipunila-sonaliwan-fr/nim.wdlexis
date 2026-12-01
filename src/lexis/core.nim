@@ -5,11 +5,12 @@
 # Les nombres sont des entiers 64 bits ou des flottants (affichés à la façon
 # de Lexis+ : 5.0 s'écrit 5). Les tables ont une partie liste (index 1..n) et
 # une partie dictionnaire qui conserve l'ordre d'insertion.
-# Les identifiants de Lexis+ sont insensibles à la casse : t.nom et {nom = 1}
-# utilisent la clef "NOM" ; t["nom"] est une clef exacte.
+# Les identifiants de Lexis+ sont insensibles à la casse et aux accents : t.nom,
+# {nom = 1}, état, Etat et ÉTAT utilisent la clef "NOM", "ETAT" ; t["nom"] est une
+# clef exacte.
 
 import std/[hashes, tables, sets, locks, atomics, math, strutils]
-from std/unicode import toUpper
+from std/unicode import toUpper, runes, Rune, `$`
 
 type
   ValueKind* = enum vkNil, vkBool, vkInt, vkNum, vkStr, vkTable, vkFunc, vkUser
@@ -276,9 +277,49 @@ var curCtx* {.threadvar.}: Ctx
 
 template nilV*: Value = Value(kind: vkNil)
 
-proc cle*(name: string): string {.inline.} =
-  ## Clef d'un identifiant Lexis+ (insensible à la casse) : en majuscules.
-  toUpper(name)
+proc lettreDeBase(r: Rune): string =
+  ## Lettre majuscule sans accent (« É » → « E », « Œ » → « OE ») ; "" si la lettre
+  ## n'est pas une lettre latine accentuée.
+  case int(r)
+  of 0xC0 .. 0xC5, 0x100, 0x102, 0x104, 0x1CD, 0x226: "A"
+  of 0xC6: "AE"
+  of 0xC7, 0x106, 0x108, 0x10A, 0x10C: "C"
+  of 0xD0, 0x10E, 0x110: "D"
+  of 0xC8 .. 0xCB, 0x112, 0x114, 0x116, 0x118, 0x11A, 0x1EBC: "E"
+  of 0x11C, 0x11E, 0x120, 0x122: "G"
+  of 0x124, 0x126: "H"
+  of 0xCC .. 0xCF, 0x128, 0x12A, 0x12C, 0x12E, 0x130: "I"
+  of 0x134: "J"
+  of 0x136: "K"
+  of 0x139, 0x13B, 0x13D, 0x13F, 0x141: "L"
+  of 0xD1, 0x143, 0x145, 0x147: "N"
+  of 0xD2 .. 0xD6, 0xD8, 0x14C, 0x14E, 0x150: "O"
+  of 0x152: "OE"
+  of 0x154, 0x156, 0x158: "R"
+  of 0x15A, 0x15C, 0x15E, 0x160, 0x218: "S"
+  of 0x162, 0x164, 0x166, 0x21A: "T"
+  of 0xD9 .. 0xDC, 0x168, 0x16A, 0x16C, 0x16E, 0x170, 0x172: "U"
+  of 0x174: "W"
+  of 0xDD, 0x176, 0x178: "Y"
+  of 0x179, 0x17B, 0x17D: "Z"
+  of 0x1E9E: "SS"
+  else: ""
+
+proc cle*(name: string): string =
+  ## Clef d'un identifiant Lexis+ : en majuscules et sans accents (insensible à la
+  ## casse et aux accents : « état », « Etat » et « ÉTAT » donnent « ETAT »).
+  var ascii = true
+  for ch in name:
+    if ord(ch) >= 0x80:
+      ascii = false
+      break
+  if ascii: return name.toUpperAscii
+  result = newStringOfCap(name.len)
+  for r in runes(toUpper(name)):
+    let b = lettreDeBase(r)
+    if b.len > 0: result.add b
+    elif int(r) == 0xDF: result.add "SS"        # ß (sans majuscule simple)
+    else: result.add $r
 
 #
 # Sémaphore
@@ -345,17 +386,17 @@ proc typeName*(v: Value): string =
 
 proc typeKindOf*(name: string): TypeKind =
   ## Type désigné par un nom (insensible à la casse, accents ignorés) ; tyNamed si inconnu.
-  case name.toUpperAscii
+  case cle(name)
   of "NOMBRE": tyNumber
   of "ENTIER": tyInt
-  of "DECIMAL", "DÉCIMAL", "REEL", "RÉEL": tyDecimal
-  of "CHAINE", "CHAÎNE", "TEXTE": tyString
-  of "LOGIQUE", "BOOLEEN", "BOOLÉEN": tyBool
+  of "DECIMAL", "REEL": tyDecimal
+  of "CHAINE", "TEXTE": tyString
+  of "LOGIQUE", "BOOLEEN": tyBool
   of "TABLE": tyTable
   of "LISTE": tyList
-  of "PROCEDURE", "FONCTION", "PROCÉDURE": tyFunc
+  of "PROCEDURE", "FONCTION": tyFunc
   of "OBJET": tyObject
-  of "TACHE", "TÂCHE": tyTask
+  of "TACHE": tyTask
   of "QUELCONQUE", "TOUT": tyAny
   else: tyNamed
 

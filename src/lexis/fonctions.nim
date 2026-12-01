@@ -82,7 +82,7 @@ proc fromJsonNode*(j: JsonNode, upperKeys = true): Value =
     let t = newLTable()
     for k, x in j.fields:
       let v = fromJsonNode(x, upperKeys)
-      if v.kind != vkNil: t.rawSet(strV(if upperKeys: toUpper(k) else: k), v)
+      if v.kind != vkNil: t.rawSet(strV(if upperKeys: cle(k) else: k), v)
     tableV(t)
 
 proc htmlEscape(s: string): string =
@@ -430,7 +430,7 @@ proc openBase(L: Interp): Value =
   def "alias": strV(L.zoneState.current)
   def "champ":
     let z = L.zoneArg(a, 2)
-    let i = z.fieldIndex(toUpper(L.tostrArg(a, 1)))
+    let i = z.fieldIndex(cle(L.tostrArg(a, 1)))
     if i < 0: rtError("champ inconnu dans " & z.table & " : " & L.tostrArg(a, 1))
     try: L.field(z, i)
     except ZoneError as e: rtError(e.msg)

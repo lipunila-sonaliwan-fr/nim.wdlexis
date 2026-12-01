@@ -22,6 +22,7 @@
 import std/[json, strutils, tables, os, times, math, options, unicode]
 import pdfwriter
 from formmodel import PropKind, PropDef
+from ../lexis/core import cle
 
 type
   RItem* = ref object
@@ -350,7 +351,7 @@ proc substitute*(text: string, vars: Vars, page, pages: int, keepMissing = false
             decimals = parseInt(name[colon + 1 .. ^1].strip)
             name = name[0 ..< colon].strip
           except ValueError: discard
-        let key = unicode.toUpper(name)
+        let key = cle(name)        # clef Lexis+ : majuscules sans accents
         var val = ""
         var found = true
         case key

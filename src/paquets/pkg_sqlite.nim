@@ -179,7 +179,7 @@ proc rowTable(st: PStmt): LTable =
         var s = newString(n)
         if n > 0: copyMem(addr s[0], p, n)
         strV(s)
-    if v.kind != vkNil: result.rawSet(toUpper(name), v)
+    if v.kind != vkNil: result.rawSet(cle(name), v)
 
 proc openSqliteLib(L: Interp): Value =
   dbMethods = newLib()

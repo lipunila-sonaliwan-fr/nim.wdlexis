@@ -23,6 +23,7 @@
 # Les chaînes longues [[ ... ]] sur plusieurs lignes ne sont jamais modifiées.
 
 import std/[strutils, tables, os]
+from std/unicode import nil
 import lexislang, lexisanalyse
 from ../lexis/parser import parseChunk
 from ../lexis/lexer import SyntaxError
@@ -217,7 +218,7 @@ proc formatText*(text: string, o = defaultFormat()): FormatResult =
       var nt = ""
       if oc.kind in {okProcDef, okCall, okRef} and oc.name in procNames and not oc.local:
         case o.procCase
-        of "majuscules": nt = upper(oc.text)
+        of "majuscules": nt = unicode.toUpper(oc.text)      # accents conservés
         of "minuscules": nt = oc.text.toLowerAscii
         else: discard
       elif o.varCase == "declaration" and oc.isVariableOcc:
