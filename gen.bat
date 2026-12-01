@@ -2,6 +2,6 @@
 rmdir /s /q -r rtc
 nimble atelier
 nimble runtime
-nimble icone
+nimble icones
 nimble rtc
 nimble generateur
