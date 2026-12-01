@@ -1391,7 +1391,7 @@ proc paletteItems(p: BpPalette): seq[PaletteItem] =
   template item(cat, lbl: string, k: NodeKind, ti = "", te = "", mo = "", st = false, dc = "") =
     result.add PaletteItem(category: cat, label: lbl, kind: k, title: ti, text: te, mode: mo, stmt: st, doc: dc)
   let c1 = "Procédures"
-  item(c1, "Nouvelle procédure", nkEntry, mo = "procedure", dc = "procedure NOM(paramètres) ... retourner")
+  item(c1, "Nouvelle procédure", nkEntry, mo = "procedure", dc = "procédure NOM(paramètres) ... retourner")
   item(c1, "Nouvelle fonction", nkEntry, mo = "fonction", dc = "fonction NOM(paramètres) ... retourner valeur")
   item(c1, "Retourner", nkReturn, dc = "retourner [valeur]")
   for name in p.projectProcs:
@@ -1921,7 +1921,7 @@ proc rebuildDetailsLocked() =
     if not info.isMain:
       addDetail("Nom", newEdit(info.title), "title")
       addDetail("Paramètres (séparés par des virgules)", newEdit(info.text), "params")
-      addDetail("Genre", newComboBox(["procedure", "fonction"], (if info.mode == "fonction": 1 else: 0)), "mode")
+      addDetail("Genre", newComboBox(["procédure", "fonction"], (if info.mode == "fonction": 1 else: 0)), "mode")
   of nkComment:
     addDetail("Texte", newEdit(info.text, multiline = true), "text", 150)
     addButtons([("Appliquer", "apply:text")])

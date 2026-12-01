@@ -13,6 +13,8 @@
 #     les procédures appelées vivent dans le code édité, dans un bloc marqué.
 import std/[json, strutils, os, math]
 from std/unicode import runeAt, `$`
+from accents import accentuerCode
+from ../lexis/core import sansAccents
 
 type
   PropKind* = enum
@@ -611,6 +613,8 @@ proc generateCode*(m: FormModel): string =
   o.add "retourner f"
   o.add "finfonction"
   o.add ""
+  # code produit avec l'orthographe accentuée (fenêtre, étiquette, exécuter…)
+  for k in 0 ..< o.len: o[k] = accentuerCode(o[k])
   o.add "&& Dessin du formulaire (relu par le concepteur) : ne pas modifier."
   for l in modelToJson(m).splitLines: o.add DesignPrefix & l
   o.join("\n") & "\n"
@@ -630,6 +634,7 @@ proc procHeader(l: string): tuple[ok: bool, name: string, params: int] =
   let s = l.strip
   var rest = ""
   if s.startsWith("procedure "): rest = s[10 .. ^1]
+  elif s.startsWith("procédure "): rest = s["procédure ".len .. ^1]
   elif s.startsWith("fonction "): rest = s[9 .. ^1]
   else: return
   rest = rest.strip
@@ -685,10 +690,10 @@ proc ensureBlock*(code, name: string): string =
   lines.join("\n")
 
 proc handlerStub*(handler, event, nodeName, formName: string): string =
-  "procedure " & handler & "(ev)\n" &
+  "procédure " & handler & "(ev)\n" &
   "  && " & event & " de " & nodeName & " (formulaire « " & formName & " »)\n" &
   "  \n" &
-  "finprocedure\n"
+  "finprocédure\n"
 
 proc insertStub*(code, name, stub: string): tuple[text: string, line: int] =
   # Insère une procédure à la fin du bloc ; renvoie le texte et la ligne (1-based) de
@@ -718,7 +723,7 @@ proc ensureOpenCall*(code, name: string): tuple[text: string, added: bool] =
   let e = mainEnd(lines)
   var at = -1
   for i in 0 ..< e:
-    let l = lines[i].strip.toLowerAscii
+    let l = sansAccents(lines[i].strip).toLowerAscii        # « exécuter » = « executer »
     if not l.startsWith("&&") and "executer()" in l and ("ui." in l or "interface." in l):
       at = i
       break
@@ -727,7 +732,7 @@ proc ensureOpenCall*(code, name: string): tuple[text: string, added: bool] =
   else:
     at = e
     while at > 0 and lines[at - 1].strip.len == 0: dec at
-    var ins = @[openProc(name) & "()", "interface.executer()"]
+    var ins = @[openProc(name) & "()", "interface.exécuter()"]
     if at < lines.len and lines[at].strip.len > 0: ins.add ""
     if at > 0: ins.insert("", 0)
     for k in countdown(ins.high, 0): lines.insert(ins[k], at)

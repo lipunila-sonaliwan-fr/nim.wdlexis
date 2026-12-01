@@ -70,13 +70,13 @@ proc openProfileur(L: Interp): Value =
   tableV(m)
 
 const profDocs = [
-  "profileur.demarrer()", "Démarre la mesure (temps par procédure et par ligne, mémoire).",
-  "profileur.arreter()", "Arrête la mesure ; renvoie le rapport {duree_ms, fonctions, lignes, memoire, courbe, texte}. fonctions : {nom, source, ligne, appels, total_ms, propre_ms, tables} triées par temps propre ; lignes : {source, ligne, passages, ms} ; memoire : {debut_ko, fin_ko, pic_ko, tables}.",
+  "profileur.démarrer()", "Démarre la mesure (temps par procédure et par ligne, mémoire).",
+  "profileur.arrêter()", "Arrête la mesure ; renvoie le rapport {durée_ms, fonctions, lignes, mémoire, courbe, texte}. fonctions : {nom, source, ligne, appels, total_ms, propre_ms, tables} triées par temps propre ; lignes : {source, ligne, passages, ms} ; memoire : {debut_ko, fin_ko, pic_ko, tables}.",
   "profileur.mesurer(@PROC, arguments...)", "Profil d'un appel : renvoie le rapport.",
   "profileur.rapport()", "Rapport intermédiaire (profileur en marche).",
   "profileur.texte([rapport])", "Rapport texte lisible (tableau des procédures et des lignes les plus coûteuses).",
   "profileur.actif()", "Vrai si la mesure est en cours.",
-  "profileur.memoire()", "Mémoire résidente du processus, en Ko."]
+  "profileur.mémoire()", "Mémoire résidente du processus, en Ko."]
 
 registerPackage PackageDef(name: "profileur", open: openProfileur,
   description: "Profileur : temps par procédure et par ligne, mémoire",

@@ -17,15 +17,18 @@ import lexis/[api, profiler]
 import paquets/tous
 import paquets/pkg_test
 import ide/[lspserver, formateur, lexislint, lexislang, langdocs]
+from ide/accents import formeAccentuee
+from std/unicode import nil
 from lexis/lexer import SyntaxError
 from lexis/parser import parseChunk
 
 proc usage() =
-  echo "wdlexis+ [RT] 2.1.6 - runtime du langage Lexis+"
+  echo "wdlexis+ [RT] 2.1.7 - runtime du langage Lexis+"
   echo "Tous droits réservés 2026 - Jean-Marc QUÉRÉ, sonaliwan.fr"
   echo "  wdlexisrt programme.prg [arguments...]"
   echo "  wdlexisrt --verifier fichier.prg...        syntaxe, collisions de noms, types déclarés"
   echo "  wdlexisrt --formater [--ecrire] fichier.prg|dossier...   (conventions : .lexisformat)"
+  echo "  wdlexisrt --accentuer [--ecrire] fichier.prg|dossier...  (mots-clés et noms écrits avec leurs accents)"
   echo "  wdlexisrt --tests [dossier|fichier.prg] [--filtre nom] [--json]"
   echo "  wdlexisrt --profil programme.prg [arguments...]"
   echo "  wdlexisrt --lsp                             serveur LSP (entrée/sortie standard)"
@@ -59,7 +62,7 @@ proc cmdVerify(args: seq[string]): int =
       if d.sev == sevError: inc errs
     if errs > 0: result = 2
 
-proc cmdFormat(args: seq[string]): int =
+proc cmdFormat(args: seq[string], accentsSeuls = false): int =
   var write = false
   var files: seq[string]
   for a in args:
@@ -68,14 +71,15 @@ proc cmdFormat(args: seq[string]): int =
   for path in prgFiles(files):
     try:
       let text = readFile(path)
-      let r = formatText(text, loadFormatOptions(absolutePath(path).parentDir))
+      let r = if accentsSeuls: accentuerTexte(text)
+              else: formatText(text, loadFormatOptions(absolutePath(path).parentDir))
       if not r.safe:
         stderr.writeLine path, " : ", r.message
         result = 2
       elif write:
         if r.changed:
           writeFile(path, r.text)
-          echo "formaté : ", path
+          echo (if accentsSeuls: "accentué : " else: "formaté : "), path
       else: stdout.write r.text
     except IOError, OSError:
       stderr.writeLine "lecture impossible : ", path
@@ -120,7 +124,7 @@ proc main(): int =
     return 0
   of "--paquets":
     for p in packages():
-      echo alignLeft(p.name, 12), (if p.global or p.name == "base": "toujours  " else: "par nom   "), p.description
+      echo unicode.alignLeft(formeAccentuee(p.name), 12), (if p.global or p.name == "base": "toujours  " else: "par nom   "), p.description
     return 0
   of "--verifier":
     if paramCount() < 2:
@@ -129,6 +133,8 @@ proc main(): int =
     return cmdVerify(commandLineParams()[1 .. ^1])
   of "--formater":
     return cmdFormat(commandLineParams()[1 .. ^1])
+  of "--accentuer":
+    return cmdFormat(commandLineParams()[1 .. ^1], accentsSeuls = true)
   of "--tests":
     return cmdTests(commandLineParams()[1 .. ^1])
   of "--lsp":

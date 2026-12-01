@@ -305,6 +305,53 @@ proc lettreDeBase(r: Rune): string =
   of 0x1E9E: "SS"
   else: ""
 
+proc sansAccents*(s: string): string =
+  ## Lettres sans accents, casse conservée (« Été » → « Ete », « cœur » → « coeur »).
+  var ascii = true
+  for ch in s:
+    if ord(ch) >= 0x80:
+      ascii = false
+      break
+  if ascii: return s
+  for r in runes(s):
+    let b = lettreDeBase(toUpper(r))
+    if b.len == 0:
+      if int(r) == 0xDF: result.add "ss"
+      else: result.add $r
+    elif int(toUpper(r)) == int(r): result.add b
+    else: result.add b.toLowerAscii
+
+const MotsClesLexis* = [
+  ## Mots-clés du langage, sous leur forme sans accents. Chacun s'écrit aussi avec ses
+  ## accents : « procédure », « finprocédure », « paramètres », « insérer », « libérer »,
+  ## « sélectionner », « rafraîchir », « début », « clé », « à », « jusqu'à »,
+  ## « fixermétatable », « entête », « déconnecter ».
+  "si", "sinonsi", "sinon", "finsi", "tantque", "fintantque", "faire", "cas", "autrement",
+  "fincas", "pour", "chaque", "dans", "jusqua", "a", "pas", "suivant", "finpour", "sortir",
+  "boucler", "procedure", "fonction", "finprocedure", "finfonction", "parametres",
+  "retourner", "retour", "locale", "local", "globale", "stocker", "liberer", "nouvelle",
+  "table", "supprimer", "inserer", "retirer", "position", "clef", "cle", "fixermetatable",
+  "comme", "essayer", "capturer", "finessayer", "erreur", "avec", "sql", "utiliser", "alias",
+  "ordre", "filtre", "selectionner", "fermer", "tout", "aller", "haut", "bas", "debut",
+  "sauter", "ajouter", "vide", "remplacer", "par", "effacer", "localiser", "continuer",
+  "chercher", "parcourir", "finparcourir", "compter", "rafraichir", "de", "du", "fin",
+  "envoyer", "inclure", "rediriger", "statut", "entete", "deconnecter",
+  "et", "ou", "non", "vrai", "faux", "nul"]
+
+proc motCle*(s: string): string =
+  ## Forme d'un mot pour la reconnaissance des mots-clés : sans accents, casse conservée,
+  ## « jusqu'à » / « jusqu’à » → « jusqua ». Un mot écrit en ASCII est rendu tel quel.
+  var ascii = true
+  for ch in s:
+    if ord(ch) >= 0x80:
+      ascii = false
+      break
+  if ascii:
+    if s == "jusqu'a": return "jusqua"
+    return s
+  result = sansAccents(s).replace("\xE2\x80\x99", "'")
+  if result == "jusqu'a": result = "jusqua"
+
 proc cle*(name: string): string =
   ## Clef d'un identifiant Lexis+ : en majuscules et sans accents (insensible à la
   ## casse et aux accents : « état », « Etat » et « ÉTAT » donnent « ETAT »).
@@ -416,7 +463,7 @@ proc typeMatches*(v: Value, t: TypeSpec): bool =
   of tyObject: v.kind in {vkTable, vkUser}
   of tyTask: v.kind == vkUser and v.u of Coroutine
   of tyNamed:
-    v.kind == vkUser and cmpIgnoreCase(v.u.tname, t.name) == 0
+    v.kind == vkUser and cle(v.u.tname) == cle(t.name)     # « fenêtre » = « fenetre »
 
 #
 # Égalité brute et hachage (clés de table)

@@ -3,7 +3,8 @@
 #
 #   - identifiants insensibles à la casse et aux accents (clef : majuscules sans
 #     accents, voir core.cle), lettres
-#     accentuées admises ; « à » s'écrit aussi « a » ;
+#     accentuées admises ; les mots-clés s'écrivent avec ou sans accents
+#     (« procédure » ou « procedure », « à » ou « a », « jusqu'à » ou « jusqua ») ;
 #   - fins de ligne = fins d'instruction, sauf entre parenthèses, crochets ou
 #     accolades, ou après un « ; » final (continuation à la dBase) ;
 #   - commentaires : && et // jusqu'à la fin de la ligne, * en début d'instruction ;
@@ -209,7 +210,19 @@ proc tokenize*(src, source: string): seq[Tok] =
       var j = i
       while j < n and isIdentChar(src[j]): inc j
       var t = src[i ..< j]
-      if t == "à": t = "a"
+      # « jusqu'à » (apostrophe droite) : un seul mot ; « jusqu’à » (apostrophe
+      # typographique) est déjà lu d'un bloc
+      if t == "jusqu" and j + 1 < n and src[j] == '\'':
+        var k = j + 1
+        if k < n and src[k] == 'a': inc k
+        elif k + 1 < n and src[k] == '\xC3' and src[k + 1] == '\xA0': k += 2     # à
+        if k > j + 1 and (k >= n or not isIdentChar(src[k])):
+          t = src[i ..< k]
+          j = k
+      # mot-clé écrit avec ses accents (« procédure », « à », « jusqu'à »...) : sa
+      # forme sans accents, celle qu'attend l'analyseur
+      let m = motCle(t)
+      if m != t and m in MotsClesLexis: t = m
       add Tok(kind: tkName, text: t, up: cle(t), line: line, col: col)
       i = j
       continue

@@ -114,13 +114,13 @@ proc openRapport(L: Interp): Value =
   tableV(m)
 
 const rapportDocs = [
-  "rapport.debut(pdf, [etat])", "Commence un état PDF dessiné avec l'éditeur d'états (Conception > Nouvel état…) : etat_<etat>.prg du projet ; sans etat, le nom du PDF sans « .pdf ». Chemin relatif : dans le dossier du programme. « début » s'écrit aussi. Renvoie l'état en cours (r).",
+  "rapport.début(pdf, [état])", "Commence un état PDF dessiné avec l'éditeur d'états (Conception > Nouvel état…) : etat_<état>.prg du projet ; sans état, le nom du PDF sans « .pdf ». Chemin relatif : dans le dossier du programme. « début » s'écrit aussi. Renvoie l'état en cours (r).",
   "r.ajoute(zone, {variable = valeur, ...})", "Ajoute une zone à la suite (r:ajoute s'écrit aussi) ; si elle ne tient plus dans la page, nouvelle page (avec en-tête et pied). Ses {variables} sont remplacées.",
-  "r.entete(zone, {variable = valeur, ...})", "Remplace l'en-tête (zone « entete » au départ) : pour la page en cours si rien n'y est encore placé, sinon à partir de la suivante. zone nul : plus d'en-tête. « entête » s'écrit aussi.",
+  "r.entête(zone, {variable = valeur, ...})", "Remplace l'en-tête (zone « entete » au départ) : pour la page en cours si rien n'y est encore placé, sinon à partir de la suivante. zone nul : plus d'en-tête. « entête » s'écrit aussi.",
   "r.pied(zone, {variable = valeur, ...})", "Remplace le pied (zone « pied » au départ), pour la page en cours et les suivantes ; zone nul : plus de pied.",
   "r.fin()", "Calcule {page} et {nombre de page}, écrit le PDF et renvoie son chemin.",
   "r.nombrepages()", "Nombre de pages (définitif après r.fin()).",
-  "rapport.etats()", "Noms des états du projet."]
+  "rapport.états()", "Noms des états du projet."]
 
 registerPackage PackageDef(name: "rapport", open: openRapport,
   description: "États PDF : zones dessinées dans l'éditeur d'états, remplies par le programme",

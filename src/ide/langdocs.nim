@@ -69,7 +69,7 @@ proc apiSummary*(name: string, wantMethod = false, owner = ""): string =
   if es.len == 0 and owner.len > 0: es = apiLookup(name, wantMethod)
   if es.len == 0:
     if name.toLowerAscii in UiHandlers:
-      return name.toLowerAscii & " = @PROCEDURE - gestionnaire d'événement de l'interface (procedure P(ev) : ev.genre, ev.x, ev.y, ev.texte, ev.index, ev:arreter())"
+      return name.toLowerAscii & " = @PROCÉDURE - gestionnaire d'événement de l'interface (procédure P(ev) : ev.genre, ev.x, ev.y, ev.texte, ev.index, ev:arrêter())"
     if name.toLowerAscii == "sisinon":
       return "sisinon(condition, si_vrai, si_faux) - valeur selon la condition ; seule la branche choisie est calculée"
     return ""

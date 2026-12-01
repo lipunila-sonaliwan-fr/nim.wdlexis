@@ -35,7 +35,7 @@ demandent un serveur Firebird ou un modèle de langage).
 && Mon premier programme
 locale nom = "Ada"
 ? "Bonjour", nom
-pour i = 1 a 3
+pour i = 1 à 3
   ? i, "au carré :", CARRE(i)
 suivant
 
@@ -80,7 +80,7 @@ Le même programme s'exécute sans l'atelier : `./wdlexisrt projet_lexis/princip
 - Si le fichier principal ne contient que des procédures, la procédure
   `PRINCIPAL` est exécutée.
 - Le corps d'une procédure s'arrête à la procédure suivante, ou à
-  `finprocedure` / `finfonction` : les instructions qui suivent un `finprocedure`
+  `finprocédure` / `finfonction` : les instructions qui suivent un `finprocédure`
   appartiennent de nouveau au programme principal.
 
 ```lexis
@@ -103,7 +103,15 @@ finfonction
 - Une instruction par ligne. Une ligne terminée par `;` continue sur la suivante.
   À l'intérieur de parenthèses, crochets ou accolades, les fins de ligne sont libres.
 - Commentaires : `&&` ou `//` jusqu'à la fin de la ligne ; `*` en début de ligne.
-- Les **mots-clés** s'écrivent en minuscules (`si`, `pour`, `procedure`...).
+- Les **mots-clés** s'écrivent en minuscules (`si`, `pour`, `procédure`...), avec leurs
+  accents ou sans : `procédure` ou `procedure`, `finprocédure`, `paramètres`, `insérer`,
+  `libérer`, `sélectionner`, `rafraîchir`, `début`, `clé`, `fixermétatable` ; dans
+  `pour i = 1 à 10`, `à` s'écrit aussi `a`, `jusqu'à` (apostrophe droite ou
+  typographique) ou `jusqua`. Les noms des paquets et de leurs fonctions s'écrivent
+  de même avec ou sans accents : `système.exécuter`, `fichier.créerdossier`,
+  `paquet("réseau")`. La documentation, la complétion et le blueprint les montrent
+  accentués ; l'option `accents = accentuer` du formateur accentue un programme
+  existant.
 - Les **noms** (variables, procédures, champs) ne tiennent compte ni de la casse ni des
   accents : `total`, `Total` et `TOTAL` désignent la même variable, tout comme `état`,
   `etat`, `Etat` et `ÉTAT` ; `t.nom` et `t.NOM` le même champ, `t.durée` et `t.DUREE`
@@ -128,12 +136,12 @@ locale total = 1 + 2 + ;
 | `nul` | `nul` | absence de valeur ; s'affiche vide |
 | `logique` | `vrai`, `faux`, `.v.`, `.f.` | seuls `nul` et `faux` sont faux dans un `si` (`0` et `""` sont vrais) |
 | `nombre` | `42`, `3.14`, `1e3`, `0x1f`, `0b101` | entiers et décimaux ; hexadécimal (`0x`) et binaire (`0b`, `_` permis : `0b1010_0001`) ; `5.0` s'affiche `5` |
-| `chaine` | `"texte"`, `'texte'`, `[[sur plusieurs lignes]]` | échappements `\n \t \" \\` |
+| `chaîne` | `"texte"`, `'texte'`, `[[sur plusieurs lignes]]` | échappements `\n \t \" \\` |
 | `table` | `{1, 2}`, `{nom = "Ada"}` | listes, fiches, objets |
-| `procedure` | `@CARRE` | référence de procédure |
+| `procédure` | `@CARRE` | référence de procédure |
 | `objet` | fenêtre, fichier, socket... | objets fournis par les paquets |
 
-Conversions : `chaine(v)`, `texte(v)`, `valeur("12,5")` (12.5 ; 0 si impossible),
+Conversions : `chaîne(v)`, `texte(v)`, `valeur("12,5")` (12.5 ; 0 si impossible),
 `nombre("x")` (nul si impossible). Le calcul accepte les chaînes numériques et la
 virgule décimale : `"12,5" * 2` vaut 25.
 
@@ -171,7 +179,7 @@ virgule décimale : `"12,5" * 2` vaut 25.
 - `globale x [= valeur]` assume explicitement une variable globale.
 - `stocker valeur dans a, b` affecte la même valeur à plusieurs variables.
 - `x += 1`, `x -= 1`.
-- `liberer x` remet une variable à `nul`.
+- `libérer x` remet une variable à `nul`.
 
 ```lexis
 compteur = 0                 && globale (programme principal)
@@ -179,7 +187,7 @@ AUGMENTER()
 AUGMENTER()
 ? compteur, SESSION.COMPTEUR
 
-procedure AUGMENTER
+procédure AUGMENTER
   locale pas = 1             && locale
   compteur += pas            && globale : partagée
 retourner
@@ -210,7 +218,7 @@ fincas
 ### 3.6 Boucles
 
 ```lexis
-pour i = 10 a 1 pas -3      && « jusqua » est aussi accepté
+pour i = 10 à 1 pas -3      && « jusqu'à », « a » et « jusqua » sont aussi acceptés
   ?? i, ""
 suivant
 ?
@@ -227,7 +235,7 @@ pour chaque k, v dans {x = 1, y = 2}    && clefs et valeurs
   ?? k + "=" + v, ""
 suivant
 ?
-pour i = 1 a 10
+pour i = 1 à 10
   si i % 2 = 0
     boucler                 && tour suivant
   finsi
@@ -256,14 +264,14 @@ fonction AIRE(l, h)
   finsi
 retourner l * h
 
-procedure SALUER(qui)
+procédure SALUER(qui)
   ? "Bonjour", qui
 retourner
 ```
 
-- `procedure` et `fonction` sont équivalents ; `retourner [valeur]` renvoie une
+- `procédure` et `fonction` sont équivalents ; `retourner [valeur]` renvoie une
   valeur (`nul` sinon).
-- `parametres a, b` relit les arguments dans des variables locales (style dBase).
+- `paramètres a, b` relit les arguments dans des variables locales (style dBase).
 - `@NOM` est une **référence** de procédure, à passer à `trier`, `appeler`, aux
   gestionnaires d'événements, aux tâches, aux métatables :
 
@@ -277,7 +285,7 @@ retourner a > b
 ```
 
 - Un appel avec une seule table d'options peut s'écrire sans parenthèses :
-  `ui.fenetre{titre = "x"}` équivaut à `ui.fenetre({titre = "x"})`.
+  `ui.fenêtre{titre = "x"}` équivaut à `ui.fenêtre({titre = "x"})`.
 - La récursion est limitée à 200 niveaux (et à la pile disponible) : au-delà,
   l'erreur « profondeur d'appel maximale atteinte (récursion infinie ?) » arrête
   le programme proprement (dans l'atelier : message, ligne fautive, pile
@@ -307,26 +315,26 @@ fonction MOYENNE(t : table) : nombre
   suivant
 retourner s / #t
 
-procedure ETIQUETTE(n : entier, suffixe : chaine?) : chaine
-retourner chaine(n) .. sisinon(suffixe = nul, "", suffixe)
+procédure ETIQUETTE(n : entier, suffixe : chaîne?) : chaîne
+retourner chaîne(n) .. sisinon(suffixe = nul, "", suffixe)
 
 globale CONFIG : table = {}
 ```
 
 | Type | Valeurs acceptées |
 | --- | --- |
-| `nombre`, `decimal` | entiers et décimaux |
+| `nombre`, `décimal` | entiers et décimaux |
 | `entier` | entiers (et décimaux sans partie fractionnaire, 2.0) |
-| `chaine` (ou `texte`) | chaînes |
+| `chaîne` (ou `texte`) | chaînes |
 | `logique` | `vrai`, `faux` |
 | `table`, `liste` | tables |
-| `procedure` (ou `fonction`) | références `@NOM`, tables ou objets appelables |
+| `procédure` (ou `fonction`) | références `@NOM`, tables ou objets appelables |
 | `objet` | tables et objets natifs |
-| `tache` | tâches (coroutines) |
+| `tâche` | tâches (coroutines) |
 | `quelconque` | tout (documentation seulement) |
-| autre nom (`fenetre`, `execution`…) | objet natif de ce type |
+| autre nom (`fenêtre`, `exécution`…) | objet natif de ce type |
 
-- `?` après le type accepte `nul` : `suffixe : chaine?`. Sans `?`, `nul` est
+- `?` après le type accepte `nul` : `suffixe : chaîne?`. Sans `?`, `nul` est
   refusé (un argument omis vaut `nul`).
 - **À l'exécution**, le type est contrôlé à l'entrée de la procédure
   (paramètres), à chaque affectation d'une variable typée (`=`, `+=`, `stocker`),
@@ -334,7 +342,7 @@ globale CONFIG : table = {}
   `essayer … capturer`, l'indique : « type incorrect pour le paramètre « t » de
   moyenne : attendu table, reçu chaine ("x") ». Une variable déclarée sans valeur
   (`locale x : nombre`) vaut `nul` jusqu'à sa première affectation.
-- **Avant l'exécution**, l'atelier, `lexis.verifier`, `wdlexisrt --verifier` et le
+- **Avant l'exécution**, l'atelier, `lexis.vérifier`, `wdlexisrt --verifier` et le
   serveur LSP signalent les littéraux incompatibles (`locale n : entier = 2.5`,
   `F("x")` pour un paramètre `nombre`, `retourner "deux"` dans une fonction
   `: nombre`), les arguments typés manquants et les noms de types inconnus.
@@ -347,18 +355,18 @@ Une table est à la fois une **liste** (index 1, 2, 3...) et une **fiche** (clef
 
 ```lexis
 locale fruits = {"pomme", "poire"}
-inserer "kiwi" dans fruits                  && à la fin
-inserer "abricot" dans fruits position 1
-retirer de fruits position 2 dans enleve    && enleve reçoit "pomme"
-? joindre(fruits, ", "), #fruits, enleve
+insérer "kiwi" dans fruits                  && à la fin
+insérer "abricot" dans fruits position 1
+retirer de fruits position 2 dans enlève    && enleve reçoit "pomme"
+? joindre(fruits, ", "), #fruits, enlève
 
 nouvelle table client
 client.nom = "Durand"              && clef NOM (insensible à la casse et aux accents)
 client["Ville"] = "Brest"          && clef exacte, sensible à la casse et aux accents
-inserer "France" dans client clef "PAYS"
+insérer "France" dans client clef "PAYS"
 ? client.NOM, client["Ville"], client.pays, aclef(client, "VILLE")
 
-locale cmd = {numero = 12, lignes = {{article = "stylo", qte = 3}}}
+locale cmd = {numéro = 12, lignes = {{article = "stylo", qte = 3}}}
 ? cmd.lignes[1].article, json(cmd)
 supprimer table client
 ```
@@ -368,21 +376,21 @@ en fait une copie de premier niveau.
 
 ### 3.9 Objets et métatables
 
-Une procédure peut être rangée dans une table (`t:procedure NOM comme methode`) et
+Une procédure peut être rangée dans une table (`t:procédure NOM comme méthode`) et
 appelée avec `:` ; la table est alors passée en premier argument.
 
 ```lexis
 Compte = {}
 Compte.__index = Compte
-Compte:procedure COMPTE_DEPOSER comme deposer
-Compte:procedure COMPTE_TEXTE comme __tostring
+Compte:procédure COMPTE_DEPOSER comme déposer
+Compte:procédure COMPTE_TEXTE comme __tostring
 
-c = fixermetatable({titulaire = "Ada", solde = 0}, Compte)
-c:deposer(50)
-c:deposer(25)
+c = fixermétatable({titulaire = "Ada", solde = 0}, Compte)
+c:déposer(50)
+c:déposer(25)
 ? texte(c)
 
-procedure COMPTE_DEPOSER(soi, montant)
+procédure COMPTE_DEPOSER(soi, montant)
   soi.solde += montant
 retourner
 
@@ -392,7 +400,7 @@ retourner soi.titulaire + " : " + soi.solde + " €"
 
 Métaméthodes reconnues : `__index`, `__newindex`, `__call`, `__tostring`, `__len`,
 `__eq`, `__lt`, `__le`, `__add`, `__sub`, `__mul`, `__div`, `__mod`, `__pow`,
-`__concat`, `__unm`. `lirebrut` / `ecrirebrut` contournent les métaméthodes.
+`__concat`, `__unm`. `lirebrut` / `écrirebrut` contournent les métaméthodes.
 
 ### 3.10 Erreurs
 
@@ -433,9 +441,9 @@ sql "insert into produits values (?, ?, ?)" avec 1, "Stylo", 1.5
 sql "insert into produits values (?, ?, ?)" avec 2, "Cahier", 3.2
 sql "select * from produits where prix > ? order by prix" avec 1 dans liste
 pour chaque p dans liste
-  ? p.id, p.libelle, p.PRIX       && colonnes en majuscules
+  ? p.id, p.libellé, p.PRIX       && colonnes en majuscules
 suivant
-? valeursql("select count(*) from produits"), #requete("select * from produits")
+? valeursql("select count(*) from produits"), #requête("select * from produits")
 ```
 
 Toujours des paramètres `?` (avec `avec`), jamais de valeurs collées dans le
@@ -453,12 +461,12 @@ fois ; plusieurs sessions travaillent en même temps.
 
 ```lexis
 s = sessionsql()
-lignes = s:requete("select count(*) as n from ventes where ville = ?", "Lyon")
+lignes = s:requête("select count(*) as n from ventes where ville = ?", "Lyon")
 s:lancer("select * from grosse_table", @FIN)      && en arrière-plan
-? s:occupee(), s:duree()                          && vrai, secondes écoulées
+? s:occupée(), s:durée()                          && vrai, secondes écoulées
 s:annuler()                                       && interrompt la requête
 
-procedure FIN(ev)
+procédure FIN(ev)
   && ev.ok, ev.message, ev.duree, ev.sql, ev.lignes, ev.colonnes, ev.types, ev.changees
   ? sisinon(ev.ok, #ev.lignes + " ligne(s)", ev.message)
 retourner
@@ -503,13 +511,13 @@ fermer cli
 | Instruction | Rôle (équivalent dBase) |
 | --- | --- |
 | `utiliser table [alias a] [ordre "sql"] [filtre "sql"]` | ouvre une zone (`USE`) |
-| `selectionner alias` / `fermer [alias \| tout]` | change de zone / ferme (`SELECT`, `CLOSE`) |
+| `sélectionner alias` / `fermer [alias \| tout]` | change de zone / ferme (`SELECT`, `CLOSE`) |
 | `aller haut \| bas \| n`, `sauter [n]` | se déplacer (`GO`, `SKIP`) |
 | `chercher valeur` / `localiser pour cond` / `continuer` | rechercher (`SEEK`, `LOCATE`, `CONTINUE`) |
 | `ajouter [vide \| avec champ par v, ...]` | nouvel enregistrement (`APPEND`) |
 | `remplacer champ par v, ...` / `effacer` | modifier / supprimer (`REPLACE`, `DELETE`) |
 | `parcourir [pour cond] ... finparcourir` | boucle sur la zone (`SCAN`) |
-| `compter [pour cond] dans x` / `rafraichir` | compter (`COUNT`) / relire |
+| `compter [pour cond] dans x` / `rafraîchir` | compter (`COUNT`) / relire |
 | `fdf() ddf() numenr() nbenr() trouve() alias()` | `EOF() BOF() RECNO() RECCOUNT() FOUND() ALIAS()` |
 | `champ(nom [, alias])`, `enregistrement([alias])`, `alias->champ` | lecture de champs |
 
@@ -519,7 +527,7 @@ désigne explicitement la variable.
 ### 4.3 Autres bases : SQLite et Firebird
 
 Les paquets `sqlite` et `firebird` donnent accès à d'autres bases, avec les
-mêmes méthodes : `executer`, `requete`, `premier`, `lignes`, `transaction`,
+mêmes méthodes : `exécuter`, `requête`, `premier`, `lignes`, `transaction`,
 `fermer` (paramètres `?`, lignes rendues comme des tables aux colonnes en
 majuscules). SQLite passe par la bibliothèque du système ; Firebird par un pilote
 natif intégré, qui parle directement le protocole réseau d'un serveur Firebird 3,
@@ -528,10 +536,10 @@ natif intégré, qui parle directement le protocole réseau d'un serveur Firebir
 
 ```lexis
 db = firebird.connecter("localhost:/data/gestion.fdb", "SYSDBA", "masterkey")
-db:executer("insert into client(nom, ville) values (?, ?)", "Dupont", "Brest")
+db:exécuter("insert into client(nom, ville) values (?, ?)", "Dupont", "Brest")
 r = db:premier("insert into client(nom) values (?) returning id", "Durand")
 ? "nouvel identifiant :", r.id
-pour chaque c dans db:requete("select id, nom, credit from client where credit > ?", 100)
+pour chaque c dans db:requête("select id, nom, credit from client where credit > ?", 100)
   ? c.id, c.nom, c.credit                 && NUMERIC -> nombre, DATE -> "AAAA-MM-JJ"
 suivant
 db:transaction(@VIREMENT)                 && validée, ou annulée en cas d'erreur
@@ -539,7 +547,7 @@ db:fermer()
 ```
 
 Firebird : sans transaction explicite, chaque instruction est validée
-automatiquement ; `db:debut()` ... `db:valider()` / `db:annuler()` ou
+automatiquement ; `db:début()` ... `db:valider()` / `db:annuler()` ou
 `db:transaction(@proc)` regroupent plusieurs instructions. Les dates se passent
 en texte (`"2024-03-12"`), les BLOB texte se lisent et s'écrivent comme des
 chaînes. Une base désignée sans hôte (`/data/gestion.fdb`, alias) est ouverte
@@ -563,20 +571,20 @@ bibliothèques.
 
 ```lexis
 idx = lucene.ouvrir("index_livres", {analyseur = "francais",
-                    schema = {id = "cle", genre = "cle", annee = "entier"}})
+                    schéma = {id = "cle", genre = "cle", année = "entier"}})
 idx:remplacer({id = "verne-1870", titre = "Vingt mille lieues sous les mers",
-               auteur = "Jules Verne", annee = 1870, genre = "aventure"})
+               auteur = "Jules Verne", année = 1870, genre = "aventure"})
 r = idx:chercher("verne annee:[1860 TO 1880]", {max = 20, tri = "annee"})
 ? r.total, "livre(s)"
-pour chaque x dans r.resultats
-  ? x.score, x.document.titre, x.document.annee
+pour chaque x dans r.résultats
+  ? x.score, x.document.titre, x.document.année
 suivant
 ? idx:analyser("mers")                    && titre:mer auteur:mer ... (racines françaises)
 idx:fermer()
 ```
 
 Les types du schéma : `texte` (analysé et stocké), `cle` (valeur exacte :
-identifiant, filtre, tri), `entier` et `reel` (intervalles `annee:[1800 TO 1900]`,
+identifiant, filtre, tri), `entier` et `reel` (intervalles `année:[1800 TO 1900]`,
 tri), `stocke` (rendu mais non indexé), `index` (analysé, non rendu). Un champ
 absent du schéma prend son type à sa première valeur ; schéma et analyseur sont
 enregistrés dans l'index. Les recherches voient aussitôt les ajouts ;
@@ -611,28 +619,28 @@ procedure CONVERTIR(ev)
 retourner
 ```
 
-- Contrôles : `fenetre`, `etiquette`, `bouton`, `saisie`, `cases`, `radio`,
+- Contrôles : `fenêtre`, `étiquette`, `bouton`, `saisie`, `cases`, `radio`,
   `liste`, `combo`, `tableau`, `arbre`, `grille`, `jauge`, `curseur`, `plage`,
   `ascenseur`, `compteur`, `notation`, `image`, `codebarre`, `graphe`,
-  `calendrier`, `kanban`, `mosaique`, `gantt`, `barremenu`, `onglets`,
-  `separateur`, `conteneur`, `colonne`, `rangee`, `superconteneur`, `cadre`,
-  `panneau`, `pdf`, `markdown`, `editeur`. Un contrôle s'ajoute avec `conteneur:ajouter(controle)` ; appliqué à un contrôle déjà placé, `ajouter` le déplace (avec son contenu), y compris vers une autre fenêtre.
-- Propriétés : `valeur`, `num`, `libelle` (ou `titre`), `texte`, `visible`, `etat`
+  `calendrier`, `kanban`, `mosaïque`, `gantt`, `barremenu`, `onglets`,
+  `séparateur`, `conteneur`, `colonne`, `rangée`, `superconteneur`, `cadre`,
+  `panneau`, `pdf`, `markdown`, `éditeur`. Un contrôle s'ajoute avec `conteneur:ajouter(contrôle)` ; appliqué à un contrôle déjà placé, `ajouter` le déplace (avec son contenu), y compris vers une autre fenêtre.
+- Propriétés : `valeur`, `num`, `libellé` (ou `titre`), `texte`, `visible`, `état`
   (`actif`, `grise`, `lecture`), `actif`, `infobulle`, `nom`, `x`, `y`, `largeur`,
   `hauteur`, `couleur`, `fond`, `bordure`, `accent`, `rayon`, `coche`, `min`, `max`,
   `ancrage` (`haut`, `bas`, `gauche`, `droite`, `centre`), `poids`, `largeurfixe`,
-  `hauteurfixe`, `etirer`, `marge`, `espacement`, `colonnes`, `famille`, `genre`.
+  `hauteurfixe`, `étirer`, `marge`, `espacement`, `colonnes`, `famille`, `genre`.
 - Événements : `surclic`, `surdoubleclic`, `surclicdroit`, `surchangement`,
-  `surselection`, `surtouchebas`, `surtouchehaut`, `sursaisie`, `surfocus`,
-  `surfinfocus`, `surentree`, `sursortie`, `surdeplacement`, `surmolette`,
-  `surdeploiement`, `surrepli`, `survalidation`, `surouverture`, `surfermeture`,
-  `surredimension`, `suractivation`, `surdesactivation`, et `surevenement` pour
-  tous. `surdeplacement` n'est émis que si la fenêtre a `suivisouris = vrai` (coûteux : à
+  `sursélection`, `surtouchebas`, `surtouchehaut`, `sursaisie`, `surfocus`,
+  `surfinfocus`, `surentrée`, `sursortie`, `surdéplacement`, `surmolette`,
+  `surdéploiement`, `surrepli`, `survalidation`, `surouverture`, `surfermeture`,
+  `surredimension`, `suractivation`, `surdésactivation`, et `surévénement` pour
+  tous. `surdéplacement` n'est émis que si la fenêtre a `suivisouris = vrai` (coûteux : à
   activer le temps d'un glisser) ; le contrôle saisi par un clic reçoit alors les mouvements
   jusqu'au relâchement (`surboutonbas` / `surboutonhaut`). L'événement `ev` a les champs `genre`, `id`, `courant`, `x`, `y`, `dx`,
   `dy`, `touche`, `modificateurs`, `index`, `colonne`, `bouton`, `texte`,
-  `chemin` ; `ev:arreter()` arrête sa propagation aux conteneurs.
-- `ui.executer()` attend la fermeture des fenêtres ; dans le runtime, si le
+  `chemin` ; `ev:arrêter()` arrête sa propagation aux conteneurs.
+- `ui.exécuter()` attend la fermeture des fenêtres ; dans le runtime, si le
   programme se termine sans l'appeler, la boucle de l'interface est lancée
   automatiquement.
 - `ui.tracer(vrai)` affiche dans la console chaque événement reçu.
@@ -646,7 +654,7 @@ titres, listes (imbriquées par l'indentation), citations, blocs de code, règle
 **gras**, *italique*, `code` et liens. Le texte revient à la ligne selon la largeur
 du contrôle et un ascenseur vertical apparaît s'il déborde (molette, flèches,
 Page préc./suiv., Début/Fin) ; Cmd/Ctrl+C copie le texte source. Un clic sur un
-lien déclenche `surselection` avec l'URL dans `ev.texte`.
+lien déclenche `sursélection` avec l'URL dans `ev.texte`.
 
 ```lexis-interface
 ui = paquet("interface")
@@ -662,17 +670,17 @@ procedure LIEN(ev)
 retourner
 ```
 
-`aide.valeur = "# Titre"` remplace tout le contenu ; `aide:defilera("fin")`
+`aide.valeur = "# Titre"` remplace tout le contenu ; `aide:défilera("fin")`
 descend en bas (utile pour un journal alimenté par `aide:ajouter`).
 
-Le contrôle `editeur` est l'éditeur de code de l'atelier : onglets (un par
+Le contrôle `éditeur` est l'éditeur de code de l'atelier : onglets (un par
 document), coloration de Lexis+, complétion, diagramme de structure, minicarte et
 points d'arrêt. `ed:ouvrir(chemin)` ouvre un fichier ; `ed:texte()`,
 `ed:enregistrer()`, `ed:aller(ligne)` agissent sur le document actif. Les
-raccourcis de l'éditeur (Ctrl+S, Ctrl+R, F5...) arrivent dans `surselection` sous
+raccourcis de l'éditeur (Ctrl+S, Ctrl+R, F5...) arrivent dans `sursélection` sous
 forme de signaux (`ev.texte` vaut `"cmd:save"`, `"cmd:run"`...), la position du
 curseur sous la forme `"pos:L:C"` ; `surchangement` suit chaque modification.
-`ed:diagnostics(lexis.verifier(ed:texte()))` souligne les problèmes (paquet
+`ed:diagnostics(lexis.vérifier(ed:texte()))` souligne les problèmes (paquet
 `lexis`, chapitre 8.2).
 
 ### 5.1 Pages web dans une fenêtre : le paquet `webview`
@@ -715,14 +723,14 @@ retourner
 | Appel | Effet |
 | --- | --- |
 | `f:appeler("fonction", arg..., [@rappel])` | appelle `window.fonction(arg...)` ; un chemin `"app.maj"` est accepté |
-| `f:evaluer("code", [@rappel])` | évalue du code JavaScript |
-| `f:emettre("nom", donnees)` | déclenche les écouteurs `lexis.sur("nom", fn)` de la page |
+| `f:évaluer("code", [@rappel])` | évalue du code JavaScript |
+| `f:émettre("nom", données)` | déclenche les écouteurs `lexis.sur("nom", fn)` de la page |
 
 Le **rappel** reçoit `(valeur, erreur)` : `erreur` vaut `nul` en cas de succès,
 sinon le message de l'erreur JavaScript. La réponse arrive de façon **asynchrone**
 (la page peut renvoyer une `Promise`) : on ne l'attend pas dans la procédure qui
 appelle, on la traite dans le rappel. Les appels faits avant le chargement de la
-page sont mis en attente et envoyés dès qu'elle est prête (`f.surpret`).
+page sont mis en attente et envoyés dès qu'elle est prête (`f.surprêt`).
 
 **JavaScript → Lexis+**
 
@@ -731,7 +739,7 @@ page sont mis en attente et envoyés dès qu'elle est prête (`f.surpret`).
 | `f:lier("nomjs", @PROC)` | `await nomjs(a, b)` : renvoie le retour de `PROC(a, b)` |
 | `f:lier("nomjs")` | idem, procédure du même nom (`NOMJS`) |
 | `f:autoriser("PROC", ...)` (`"*"` : toutes) | `await lexis.appeler("PROC", a, b)` |
-| `f.surmessage = @PROC` | `lexis.envoyer(donnees)` (sans réponse) |
+| `f.surmessage = @PROC` | `lexis.envoyer(données)` (sans réponse) |
 | console de l'atelier ou du runtime | `console.log(...)`, `lexis.journal(...)`, erreurs JavaScript |
 
 Une erreur levée par la procédure (`erreur "..."`) **rejette** la `Promise`
@@ -743,15 +751,15 @@ accessibles depuis la page.
   sont conservés ; une liste devient un tableau, une fiche un objet. Les noms
   Lexis+ (`NOM`) deviennent `nom` en JavaScript ; une table vide devient `[]`.
   Dans l'autre sens, les clefs JavaScript deviennent des noms Lexis+ (`d.texte`).
-- **Événements** : `f.surpret` (page chargée, `ev.url`), `f.surmessage`,
-  `f.surfermeture` (après la fermeture). Propriétés : `f.titre`, `f.prete`,
+- **Événements** : `f.surprêt` (page chargée, `ev.url`), `f.surmessage`,
+  `f.surfermeture` (après la fermeture). Propriétés : `f.titre`, `f.prête`,
   `f.ouverte`.
-- **Boucle** : `f:executer()` affiche la fenêtre et rend la main à sa fermeture
+- **Boucle** : `f:exécuter()` affiche la fenêtre et rend la main à sa fermeture
   (ou après `f:fermer()`). Pendant ce temps, les procédures appelées par la page
   s'exécutent normalement ; une procédure longue fige la page tant qu'elle
-  n'a pas répondu. Le bouton **Arrêter** de l'atelier et `systeme.quitter()`
+  n'a pas répondu. Le bouton **Arrêter** de l'atelier et `système.quitter()`
   ferment la fenêtre.
-- **Outils de développement** : `webview.fenetre{debogage = vrai}` (clic droit
+- **Outils de développement** : `webview.fenêtre{débogage = vrai}` (clic droit
   *Inspecter*).
 - **Bibliothèque** : `webview.dll` (Windows), `webview.dylib` (macOS) ou
   `webview.so` (Linux, qui demande WebKitGTK 4.1 : paquet `libwebkit2gtk-4.1-0`)
@@ -761,12 +769,12 @@ accessibles depuis la page.
   `webview.erreur()` permettent de le vérifier.
 - **macOS** : la fenêtre doit appartenir au fil principal du processus ;
   lancez ces programmes avec le runtime (`wdlexisrt programme.prg`). Dans
-  l'atelier, `webview.fenetre` le signale par une erreur explicite. Sous
+  l'atelier, `webview.fenêtre` le signale par une erreur explicite. Sous
   Windows et Linux, l'atelier et le runtime conviennent tous deux.
-- `f:executer()` ne traite que la fenêtre web : mélanger dans un même
+- `f:exécuter()` ne traite que la fenêtre web : mélanger dans un même
   programme une fenêtre `webview` et des fenêtres du paquet `interface` n'est
   pas prévu (chacune a sa propre boucle d'événements). Plusieurs fenêtres web
-  s'ouvrent l'une après l'autre (une nouvelle `webview.fenetre` après la
+  s'ouvrent l'une après l'autre (une nouvelle `webview.fenêtre` après la
   fermeture de la précédente).
 
 Quatre exemples sont dans `exemples/webview` : `01_bonjour` (le minimum),
@@ -778,20 +786,20 @@ Quatre exemples sont dans `exemples/webview` : `01_bonjour` (le minimum),
 
 ## 6. Multitâche
 
-- **Tâches** (`tache`) : des procédures qui s'exécutent à tour de rôle dans le même
-  programme ; une tâche rend la main par `tache.ceder()`, `tache.attendre(s)` ou en
-  attendant un canal. Une attente bloquante (réseau, `systeme.attendre`) bloque
+- **Tâches** (`tâche`) : des procédures qui s'exécutent à tour de rôle dans le même
+  programme ; une tâche rend la main par `tâche.céder()`, `tâche.attendre(s)` ou en
+  attendant un canal. Une attente bloquante (réseau, `système.attendre`) bloque
   toutes les tâches : pour cela, utilisez un fil.
 - **Fils d'exécution** (`fil`) : un vrai fil du système, avec son propre
   interpréteur et ses propres variables ; on échange des valeurs par messages.
 
 ```lexis
-canal = tache.canal()
-tache.lancer(@PRODUIRE)
-tache.lancer(@CONSOMMER)
-tache.executer()
+canal = tâche.canal()
+tâche.lancer(@PRODUIRE)
+tâche.lancer(@CONSOMMER)
+tâche.exécuter()
 
-f = fil.demarrer([[
+f = fil.démarrer([[
 locale s = 0
 pour i = 1 a fil.recevoir()
   s += i
@@ -802,15 +810,15 @@ f:envoyer(1000)
 ? "somme :", f:recevoir().SOMME
 f:joindre()
 
-procedure PRODUIRE
-  pour i = 1 a 3
+procédure PRODUIRE
+  pour i = 1 à 3
     canal:envoyer(i * 10)
-    tache.ceder()
+    tâche.céder()
   suivant
   canal:envoyer("fin")
 retourner
 
-procedure CONSOMMER
+procédure CONSOMMER
   tantque vrai
     locale v = canal:recevoir()
     si v = "fin"
@@ -826,7 +834,7 @@ retourner
 ## 7. Paquets
 
 Les fonctions intégrées (chapitre 11) sont toujours disponibles, ainsi que les
-paquets `es` (entrées / sorties) et `systeme`. Les autres paquets s'utilisent
+paquets `es` (entrées / sorties) et `système`. Les autres paquets s'utilisent
 directement par leur nom - `fichier.lire(chemin)`, `json.encoder(t)` - ou se
 rangent dans une variable : `ui = paquet("interface")`. Les deux formes coûtent
 la même chose : le paquet est ouvert une fois, puis repris dans un cache
@@ -835,18 +843,18 @@ procédure qui porte le nom d'un paquet le masque (le vérificateur le signale).
 
 ```lexis
 locale chemin = fichier.joindre(fichier.dossiertemp(), "essai.txt")
-fichier.ecrire(chemin, "un" + car(10) + "deux" + car(10))
+fichier.écrire(chemin, "un" + car(10) + "deux" + car(10))
 pour chaque l dans es.lignes(chemin)
   ? "ligne :", l
 suivant
-? systeme.date("%A %d %B %Y", 0)
-locale lignes = csv.analyser("nom,age" + car(10) + "Ada,36", {entete = vrai})
-? lignes[1].nom, lignes[1].AGE + 1, joindre(lignes.entete, "|")
+? système.date("%A %d %B %Y", 0)
+locale lignes = csv.analyser("nom,age" + car(10) + "Ada,36", {entête = vrai})
+? lignes[1].nom, lignes[1].AGE + 1, joindre(lignes.entête, "|")
 ? json.encoder({nom = "Ada", langages = {"Lexis+"}})
 ```
 
 Les objets des paquets (fichiers, sockets, contrôles...) ont des méthodes qui
-s'appellent avec `:` : `f:lire()`, `s:envoyer(donnees)`, `liste:ajouter("x")`.
+s'appellent avec `:` : `f:lire()`, `s:envoyer(données)`, `liste:ajouter("x")`.
 
 ### 7.1 Intelligence artificielle : modèles de langage
 
@@ -862,31 +870,31 @@ Llama 3.x, Mistral, Qwen 2/3...), calculés sur le processeur :
 | `dessin` | images BMP / PPM / PNG, rendu SVG, dessin sur une toile |
 | `audio` | synthèse vocale (français, anglais), mélodies, fichiers WAV |
 | `tenseur` | tenseurs à différentiation automatique, optimiseurs (bases de l'apprentissage) |
-| `entrainement` | tokeniseur BPE, création d'un modèle, pré-entraînement, dialogue, LoRA, export GGUF |
+| `entraînement` | tokeniseur BPE, création d'un modèle, pré-entraînement, dialogue, LoRA, export GGUF |
 
 ```lexis
 m = llm.charger("Llama-3.2-1B-Instruct-Q4_K_M.gguf")
-c = m:conversation({systeme = "Tu es un assistant concis.", maxtokens = 300})
+c = m:conversation({système = "Tu es un assistant concis.", maxtokens = 300})
 ? c:demander("Quelle est la capitale du Japon ?")          && la réponse s'affiche comme son texte
 r = c:demander("Quel produit rapporte le plus ?", {pieces = {"ventes.csv"}, flux = @AFFICHER})
-? r.tokensgeneres, "tokens,", entier(r.vitesse), "tokens/s"
+? r.tokensgénérés, "tokens,", entier(r.vitesse), "tokens/s"
 fiche = c:demanderjson("Extrais le nom et la ville : Julie Martin, Nantes", [[{"nom": str, "ville": str}]])
 ? fiche.nom, fiche.ville
 
 fonction AFFICHER(morceau)
-  es.ecrire(morceau)                       && texte au fil de l'eau
+  es.écrire(morceau)                       && texte au fil de l'eau
 retourner vrai                             && faux interrompt la réponse
 ```
 
 - Une réponse est une fiche : `texte`, `brut`, `fichiers`, `json`,
-  `tokensprompt`, `tokensgeneres`, `arret`, `secondes`, `vitesse` ; elle
+  `tokensprompt`, `tokensgénérés`, `arrêt`, `secondes`, `vitesse` ; elle
   s'affiche et se concatène comme son texte.
 - Options de `demander` : `pieces` (objets `llm.joindre(...)` ou chemins),
   `format` (`"texte"`, `"markdown"`, `"json"`, `"image"`, `"audio"`, `"fichier"`),
-  `sortie` (fichier produit), `schema` (structure JSON attendue), `maxtokens`,
+  `sortie` (fichier produit), `schéma` (structure JSON attendue), `maxtokens`,
   `flux` (procédure appelée à chaque morceau de texte).
-- Les réglages de la conversation sont des propriétés : `c.systeme`,
-  `c.maxtokens`, `c.echantillonnage = {temperature = 0.2}`, `c.arrets`...
+- Les réglages de la conversation sont des propriétés : `c.système`,
+  `c.maxtokens`, `c.échantillonnage = {température = 0.2}`, `c.arrêts`...
 - Pendant un calcul, l'interpréteur est libéré : l'atelier et les fenêtres
   restent réactifs, et le bouton **Arrêter** interrompt la génération ou
   l'entraînement.
@@ -920,12 +928,12 @@ suivant
 a:extraire("sortie", {motif = "*.prg"})
 a:fermer()
 && écriture entrée par entrée (le format suit l'extension : .zip, .tar.gz…)
-w = archive.creer("sauvegarde.tar.gz")
+w = archive.créer("sauvegarde.tar.gz")
 w:ajoutertexte("version.txt", "1.0")
 w:ajouter("exemples/markdown", "doc")      && un dossier, rangé sous doc/
 ? w:fermer(), "octets"
 && données en mémoire
-z = archive.gzip(repliquer("abc ", 1000))
+z = archive.gzip(répliquer("abc ", 1000))
 ? longueur(z), longueur(archive.gunzip(z))
 ```
 
@@ -949,10 +957,10 @@ c = mqtt.connecter("127.0.0.1", s:port(), {id = "capteur", ;
 c:abonner("maison/+/temperature", 1, @RECU)
 c:publier("maison/salon/temperature", "21.5", {qos = 1, retenu = vrai})
 c:attendre(0.5)                              && dans une fenêtre : c:traiter() par une minuterie
-? s:statistiques().recus, mqtt.correspond("maison/#", "maison/salon/lampe")
-c:deconnecter()
+? s:statistiques().reçus, mqtt.correspond("maison/#", "maison/salon/lampe")
+c:déconnecter()
 
-procedure RECU(m)
+procédure RECU(m)
   ? m.sujet, "=", m.message, "(QoS " + m.qos + ")"
 retourner
 ```
@@ -984,8 +992,8 @@ leur exploitation par une recherche plein texte ou un modèle de langage :
 ```lexis
 d = document.lire("rapport.pdf")
 ? d.titre, d.pages, d.langue, d.mots
-passages = document.decouper(d.texte, {taille = 900, chevauchement = 150})
-pour chaque k dans document.motscles(d.texte, 8)
+passages = document.découper(d.texte, {taille = 900, chevauchement = 150})
+pour chaque k dans document.motsclés(d.texte, 8)
   ? k.terme, k.nombre
 suivant
 c = document.concepts({{texte = d.texte, source = "rapport.pdf"}}, {max = 20})
@@ -1007,19 +1015,19 @@ tableaux, `forall`, contraintes globales (`alldifferent`, `cumulative`,
 texte du modèle à partir de ses données, le résout et lit les valeurs trouvées.
 
 ```lexis
-m = wdreka.modele([[
+m = wdreka.modèle([[
   var x : 0..10;
   var y : 0..10;
   constraint x + 2 * y <= 14;
   constraint 3 * x - y >= 0;
   solve maximize 3 * x + 4 * y;
 ]])
-r = m:resoudre({delai = 5})
+r = m:résoudre({délai = 5})
 ? r.statut, r.objectif, m:valeur("x"), m:valeur("y")
 ```
 
 La résolution libère l'interpréteur : une minuterie peut suivre `m:progression()`
-et un bouton appeler `m:arreter()` ; la procédure `solution` de `m:resoudre` reçoit
+et un bouton appeler `m:arrêter()` ; la procédure `solution` de `m:résoudre` reçoit
 chaque solution améliorante. `m:vrais(nom)` donne directement les coordonnées des
 éléments vrais d'un tableau booléen, la forme la plus efficace pour les problèmes
 d'affectation (« la séance s commence au créneau t », « l'élève e va en classe k »).
@@ -1054,14 +1062,14 @@ contrôle, bulk et d'interruption. Les transferts libèrent l'interpréteur, si
 bien que l'interface reste réactive pendant les attentes. `p:tracer(fichier)`
 journalise chaque transfert, par exemple pour comparer avec une capture faite
 sous le pilote du fabricant. Les nombres hexadécimaux (`0x83`) et les
-opérations bit à bit du paquet `binaire` (`et`, `ou`, `decaler`, `masquer`…)
+opérations bit à bit du paquet `binaire` (`et`, `ou`, `décaler`, `masquer`…)
 simplifient l'écriture des registres.
 
 ```lexis
 p = usb.ouvrir(0x04a9, 0x190e)                       && nul s'il est absent
-r = p:controle(0xc0, 0x04, 0x8e, 0x22 + binaire.decaler(0x06, 8), 2)
+r = p:contrôle(0xc0, 0x04, 0x8e, 0x22 + binaire.décaler(0x06, 8), 2)
 ? "registre 0x06 :", binaire.octet(r, 1), "accusé :", binaire.octet(r, 2)
-p:controle(0x40, 0x04, 0x83, 0, binaire.depuisoctets({0x0f, 0x01}))
+p:contrôle(0x40, 0x04, 0x83, 0, binaire.depuisoctets({0x0f, 0x01}))
 d = p:lire(0x81, 61424)                               && bulk entrant
 ```
 
@@ -1175,14 +1183,14 @@ dans l'ordre : variable globale, procédure, paquet. Le vérificateur signale :
 | Cas | Exemple | Gravité |
 | --- | --- | --- |
 | même variable écrite avec des casses ou des accents différents | `S = 1` puis `s = s + 1` ; `durée = 1` puis `? duree` | avertissement |
-| variable qui porte le nom d'une procédure du projet | `locale calcul` et `procedure CALCUL` | avertissement |
+| variable qui porte le nom d'une procédure du projet | `locale calcul` et `procédure CALCUL` | avertissement |
 | variable qui masque un paquet | `ES = ...`, `fichier = 3` (`fichier.lire` ne marche plus) | avertissement |
 | variable qui porte le nom d'une fonction intégrée | `locale code`, `car = ...` | info |
-| locale ou paramètre qui masque une globale du projet | `procedure AIDE(total)` avec `TOTAL` global | info |
-| procédure qui remplace une fonction intégrée ou masque un paquet | `procedure MIN(a, b)` | avertissement |
+| locale ou paramètre qui masque une globale du projet | `procédure AIDE(total)` avec `TOTAL` global | info |
+| procédure qui remplace une fonction intégrée ou masque un paquet | `procédure MIN(a, b)` | avertissement |
 | procédure définie deux fois | dans le même fichier (la dernière l'emporte) ; dans deux fichiers (erreur au chargement) | avertissement / erreur |
 
-Ces contrôles s'appliquent aussi à `lexis.verifier` (options `collisions` et
+Ces contrôles s'appliquent aussi à `lexis.vérifier` (options `collisions` et
 `types`), à `wdlexisrt --verifier` et au serveur LSP.
 
 #### Formateur de code
@@ -1208,10 +1216,18 @@ noms_procedures = conserver      conserver | majuscules | minuscules
 casse_variables = conserver      conserver | declaration (orthographe de la déclaration)
 cas_indentes = oui               « cas » indentés sous « faire cas »
 fin_de_fichier = oui
+accents = conserver              conserver | accentuer (procédure, à, jusqu'à, système…)
 ```
 
 En ligne de commande : `wdlexisrt --formater [--ecrire] fichier.prg|dossier…`
 (sans `--ecrire`, le résultat est écrit sur la sortie standard).
+
+*Édition > Accentuer le document* et `wdlexisrt --accentuer [--ecrire] fichier.prg|dossier…`
+écrivent les mots-clés et les noms connus avec leurs accents (`procedure` → `procédure`,
+`pour i = 1 a 3` → `pour i = 1 à 3`, `jusqua` → `jusqu'à`, `systeme.executer` →
+`système.exécuter`, `inserer` → `insérer`…) sans rien changer d'autre : chaînes et
+commentaires sont laissés tels quels, et le sens du programme ne change pas, puisque
+Lexis+ ne distingue pas les accents.
 
 #### Tests unitaires
 
@@ -1221,10 +1237,10 @@ contiennent des procédures `TEST_…` qui utilisent les assertions du paquet
 
 ```lexis
 && tests/test_calcul.prg
-procedure TEST_ADDITION()
-  test.egal(ADDITIONNER(2, 3), 5)
+procédure TEST_ADDITION()
+  test.égal(ADDITIONNER(2, 3), 5)
 
-procedure TEST_DIVISION_PAR_ZERO()
+procédure TEST_DIVISION_PAR_ZERO()
   locale m = test.erreur(@DIVISER, 1, 0)
   test.contient(m, "zéro")
 ```
@@ -1329,7 +1345,7 @@ totale] ». Une erreur arrête la génération sans fermer la boîte.
 
 **Selon le type**
 
-- *Console* : exécutable en ligne de commande ; `systeme.args` reçoit les
+- *Console* : exécutable en ligne de commande ; `système.args` reçoit les
   arguments.
 - *Graphique* : sous Windows, pas de fenêtre de console (les erreurs
   s'affichent dans une boîte de message) ; sous macOS, un paquet `.app`.
@@ -1354,7 +1370,7 @@ totale] ». Une erreur arrête la génération sans fermer la boîte.
   `wdlexis_initialiser()` (facultatif, appelé sinon au premier appel) exécute les
   instructions en tête du fichier principal.
 
-**Paquets d'IA** : si le projet utilise `llm`, `gguf` ou `entrainement`, la
+**Paquets d'IA** : si le projet utilise `llm`, `gguf` ou `entraînement`, la
 distribution contient un dossier `models/` avec pour seul contenu
 `models.txt` : la liste des modèles GGUF présents dans le dossier `models/` de
 wdlexis+ et, en pied, le lien vers https://huggingface.co (création d'un compte,
@@ -1406,7 +1422,7 @@ wdlexisrt exemples/atelier/principal.prg [dossier_du_projet]
 | `outils.prg` | usages, formateur et conventions, tests unitaires, profileur, git |
 | `menus.prg` | menus, raccourcis, à propos |
 
-Il s'appuie sur des briques natives : le contrôle `ui.editeur` (chapitre 5), sa
+Il s'appuie sur des briques natives : le contrôle `ui.éditeur` (chapitre 5), sa
 fenêtre Blueprint `ui.blueprint`, le cadrage d'image `ui.cadrage`, le diagramme
 `ui.diagramme` et le paquet `lexis`, qui met le langage à la portée des programmes.
 
@@ -1417,10 +1433,10 @@ document et de ce que fait un clic sur sa pastille (signal `cmd:dot:UID` de
 l'éditeur) :
 
 ```lexis
-ed = ui.editeur{minicarte = vrai}
-ed.surselection = @SIGNAL                   && « doc:UID », « cmd:dot:UID »...
-vb = cote:ajouter(ui.blueprint(ed, {sombre = vrai, densite = "compacte"}))   && éditeur (+ fenêtre Blueprint)
-vb.surselection = @SIGNAL_BLUEPRINT         && « code:UID », « statut:... », « entite:NOM:UID »
+ed = ui.éditeur{minicarte = vrai}
+ed.sursélection = @SIGNAL                   && « doc:UID », « cmd:dot:UID »...
+vb = cote:ajouter(ui.blueprint(ed, {sombre = vrai, densité = "compacte"}))   && éditeur (+ fenêtre Blueprint)
+vb.sursélection = @SIGNAL_BLUEPRINT         && « code:UID », « statut:... », « entite:NOM:UID »
 vb:projet(dossier)                          && procédures du projet : palette, liens entre fichiers
 
 ed:nature("formulaire", uid)                && pastille orange (code, formulaire, etat, texte)
@@ -1436,11 +1452,11 @@ document actif. Une seule `ui.blueprint` par programme (elle est réservée à
 l'atelier natif dans les programmes qu'il exécute).
 
 Le service de langage de l'atelier natif est accessible de la même façon :
-`ed:infobulles(vrai, dossier)` (infobulles au survol), `lexis.definition`,
+`ed:infobulles(vrai, dossier)` (infobulles au survol), `lexis.définition`,
 `lexis.usages`, `lexis.infobulle` (source, ligne, colonne, {nom, projet}),
-`lexis.formater` et `lexis.conventions` ; `lexis.executer{surprofil = @P}`
+`lexis.formater` et `lexis.conventions` ; `lexis.exécuter{surprofil = @P}`
 transmet le rapport du profileur, et en pause `x:table`, `x:modifiertable`,
-`x:supprimerentree` parcourent et modifient les tables du programme.
+`x:supprimerentrée` parcourent et modifient les tables du programme.
 
 `lexis.graphe(dossier)` donne la vue projet : les fichiers `.prg` triés, leurs
 procédures et fonctions (ligne, paramètres) et, pour chacune, les procédures du
@@ -1453,18 +1469,18 @@ dans les applications générées.
 Le paquet `lexis` met le langage lui-même à la portée des programmes :
 
 ```lexis
-pbs = lexis.verifier(ed:texte(), {nom = "principal.prg", projet = dossier})
+pbs = lexis.vérifier(ed:texte(), {nom = "principal.prg", projet = dossier})
 ed:diagnostics(pbs)                         && soulignés dans l'éditeur
-x = lexis.executer("principal.prg", {sursortie = @SORTIE, surdemande = @DEMANDE, surfin = @FIN, ;
-                                     pointsarret = {{source = chemin, lignes = {12}}}, surpause = @PAUSE})
+x = lexis.exécuter("principal.prg", {sursortie = @SORTIE, surdemande = @DEMANDE, surfin = @FIN, ;
+                                     pointsarrêt = {{source = chemin, lignes = {12}}}, surpause = @PAUSE})
 
-procedure PAUSE(ev)                         && ev.source, ev.ligne, ev.pile, ev.globales
-  ed:lignexecution(ev.ligne)
+procédure PAUSE(ev)                         && ev.source, ev.ligne, ev.pile, ev.globales
+  ed:lignexécution(ev.ligne)
   x:passer()                                && ou x:continuer(), x:pas(), x:sortir()
 retourner
 ```
 
-`lexis.executer` lance le programme dans un interpréteur neuf, sur son propre
+`lexis.exécuter` lance le programme dans un interpréteur neuf, sur son propre
 fil : l'appelant reste réactif. Sortie, demandes de saisie, pauses du débogueur
 et fin arrivent dans les procédures données, appelées comme des gestionnaires
 d'événements.
@@ -1489,9 +1505,9 @@ Lexis+ :
 
 | Catégorie | Contrôles |
 | --- | --- |
-| Dispositions | `conteneur`, `cadre`, `panneau`, `separateur`, `onglets`, `page` |
-| Contrôles | `etiquette`, `bouton`, `saisie`, `cases`, `radio`, `combo`, `liste`, `compteur`, `curseur`, `plage`, `jauge`, `notation`, `ascenseur`, `image`, `codebarre` |
-| Données | `calendrier`, `graphe`, `arbre`, `tableau`, `grille`, `kanban`, `mosaique`, `gantt`, `markdown`, `barremenu` |
+| Dispositions | `conteneur`, `cadre`, `panneau`, `séparateur`, `onglets`, `page` |
+| Contrôles | `étiquette`, `bouton`, `saisie`, `cases`, `radio`, `combo`, `liste`, `compteur`, `curseur`, `plage`, `jauge`, `notation`, `ascenseur`, `image`, `codebarre` |
+| Données | `calendrier`, `graphe`, `arbre`, `tableau`, `grille`, `kanban`, `mosaïque`, `gantt`, `markdown`, `barremenu` |
 
 - Glisser un élément sur le formulaire, ou cliquer dessus pour l'ajouter à la fin
   du conteneur sélectionné (une `page` va dans les `onglets` sélectionnés ; des
@@ -1499,7 +1515,7 @@ Lexis+ :
 - **Contrôle personnalisé…** ajoute un contrôle créé par une fonction Lexis+ du
   projet : son nom, le contrôle dont il dérive (pour l'aperçu, les propriétés et
   les événements) et l'expression qui le crée, par exemple
-  `BOUTONROND($libelle)` (`$propriété` est remplacé par la valeur de la
+  `BOUTONROND($libellé)` (`$propriété` est remplacé par la valeur de la
   propriété). Il est rangé dans `wdlexis_palette.json`, à la racine du projet ;
   on peut y ajouter des propriétés :
   `"props": [{"name": "rayon", "type": "nombre", "default": "12"}]`.
@@ -1534,22 +1550,22 @@ la fenêtre).
 
 **Inspecteur (à droite).**
 
-- **Propriétés**, modifiées sur place, avec leurs noms Lexis+ : `nom`, `libelle`,
-  `texte`, `indication`, `options` et `elements` (`a;b;c`), colonnes de tableau
+- **Propriétés**, modifiées sur place, avec leurs noms Lexis+ : `nom`, `libellé`,
+  `texte`, `indication`, `options` et `éléments` (`a;b;c`), colonnes de tableau
   (`Nom;Valeur`) et de grille (`nom:Titre;…`), nœuds d'arbre (`Racine;Racine/Enfant`),
   menus (`Fichier/Ouvrir;…`), `disposition`, `marge`, `espacement`, `colonnes`,
-  `min`, `max`, `valeur`, `etat`, `infobulle`, `largeurfixe`, `hauteurfixe`,
-  `x` / `y` (disposition absolue), `poids`, `etirer`, `ancrage` (disposition
+  `min`, `max`, `valeur`, `état`, `infobulle`, `largeurfixe`, `hauteurfixe`,
+  `x` / `y` (disposition absolue), `poids`, `étirer`, `ancrage` (disposition
   bordure), `couleur` et `fond` (avec un sélecteur de couleur).
 - Le `nom` s'applique par **Entrée** (ou à la sortie du champ). Pour la fenêtre,
   c'est le nom du formulaire : `titre`, `largeur`, `hauteur`, `disposition`,
-  `theme`, `sombre`.
+  `thème`, `sombre`.
 - **Événements** : chaque événement du contrôle (`surclic`, `surchangement`,
-  `surselection`, `surdoubleclic`… ; `surouverture`, `surfermeture`… pour la
+  `sursélection`, `surdoubleclic`… ; `surouverture`, `surfermeture`… pour la
   fenêtre) a une liste :
   - **(aucune)** retire l'association ;
-  - une procédure du projet à un paramètre (`procedure NOM(ev)`) l'associe ;
-  - **+ nouvelle procédure…** écrit `procedure BTN1_CLIC(ev) … finprocedure` dans
+  - une procédure du projet à un paramètre (`procédure NOM(ev)`) l'associe ;
+  - **+ nouvelle procédure…** écrit `procédure BTN1_CLIC(ev) … finprocédure` dans
     le code édité, l'associe et place le curseur dedans.
 
   Une procédure associée mais introuvable dans le projet est signalée dans la
@@ -1569,8 +1585,8 @@ projet (le runtime charge tous les `.prg` du dossier : rien à importer) :
 fonction FORMCLIENT_OUVRIR()
   globale formclient
   locale f = {}
-  f.fenetre = interface.fenetre{titre = "Fiche client", largeur = 560, hauteur = 480, disposition = "bordure"}
-  f.nom = f.identite:ajouter(interface.saisie{indication = "Dupont"})
+  f.fenêtre = interface.fenêtre{titre = "Fiche client", largeur = 560, hauteur = 480, disposition = "bordure"}
+  f.nom = f.identité:ajouter(interface.saisie{indication = "Dupont"})
   ...
   f.enregistrer.surclic = @CLIENT_ENREGISTRER
   formclient = f
@@ -1586,17 +1602,17 @@ Le code édité reçoit, à la fin, un bloc marqué avec les procédures créée
 && ---- formulaire « client » : début (généré par le concepteur, gardez ces marques) ----
 && FORMCLIENT_OUVRIR() ouvre le formulaire ; ses contrôles sont dans formclient (formclient.fenetre…).
 
-procedure CLIENT_ENREGISTRER(ev)
+procédure CLIENT_ENREGISTRER(ev)
   && surclic de enregistrer (formulaire « client »)
   ? formclient.nom.valeur
-finprocedure
+finprocédure
 
 && ---- formulaire « client » : fin ----
 ```
 
 **Câbler le code** ajoute ce bloc s'il manque et, dans le programme principal,
-l'appel `FORMCLIENT_OUVRIR()` suivi de `interface.executer()` (avant
-`ui.executer()` s'il y en a déjà un). Les contrôles s'utilisent ensuite par la
+l'appel `FORMCLIENT_OUVRIR()` suivi de `interface.exécuter()` (avant
+`ui.exécuter()` s'il y en a déjà un). Les contrôles s'utilisent ensuite par la
 variable globale : `formclient.nom.valeur`, `formclient.enregistrer.actif = faux`.
 
 L'exemple `exemples/formulaire` est une fiche client dessinée avec le concepteur.
@@ -1666,22 +1682,22 @@ fichiers du projet et embarqué dans les applications générées.
 
 ```lexis
 r = rapport.début("facture.pdf")          && état « facture » (etat_facture.prg)
-r.entête("entete", {numero = "2026-0142", client = "Librairie du Port"})
-r.pied("pied", {societe = "Atelier Kerlann"})
+r.entête("entete", {numéro = "2026-0142", client = "Librairie du Port"})
+r.pied("pied", {société = "Atelier Kerlann"})
 r.ajoute("colonnes", {})
-r.entete("suite", {numero = "2026-0142"})  && en-tête des pages suivantes
+r.entête("suite", {numéro = "2026-0142"})  && en-tête des pages suivantes
 pour chaque a dans articles
-  r.ajoute("ligne", {designation = a.designation, quantite = a.quantite, prix = a.prix})
+  r.ajoute("ligne", {désignation = a.désignation, quantité = a.quantité, prix = a.prix})
 suivant
 r.ajoute("total", {ttc = total})
 ? r.fin()                                  && écrit le PDF, renvoie son chemin
 ```
 
-- `rapport.debut(pdf, [etat])` : l'état est `etat_<etat>.prg` ; sans `etat`, le
+- `rapport.début(pdf, [état])` : l'état est `etat_<état>.prg` ; sans `état`, le
   nom du PDF sans `.pdf`. Un chemin relatif est pris dans le dossier du programme.
 - `r.ajoute(zone, {variable = valeur, ...})` : ajoute une zone à la suite.
-- `r.entete(zone, {...})` : remplace l'en-tête, pour la page en cours si rien n'y
-  est encore placé, sinon à partir de la page suivante ; `r.entete(nul)` le retire.
+- `r.entête(zone, {...})` : remplace l'en-tête, pour la page en cours si rien n'y
+  est encore placé, sinon à partir de la page suivante ; `r.entête(nul)` le retire.
 - `r.pied(zone, {...})` : remplace le pied, pour la page en cours et les suivantes.
 - `r.fin()` : calcule `{page}` et `{nombre de page}` et écrit le PDF.
 - `début` et `entête` s'écrivent aussi avec leurs accents ; `r:ajoute(...)` est
@@ -1692,7 +1708,7 @@ Le PDF est écrit sans bibliothèque extérieure : les polices standard des PDF
 «, », €…). L'exemple `exemples/etats` produit une facture de deux pages.
 
 L'atelier écrit en Lexis+ (chapitre 8.2) a le même éditeur, dans `etats.prg` : le
-canevas `ui.etat`, la palette `ui.paletteetat`, le modèle, la mise en page et le
+canevas `ui.état`, la palette `ui.paletteétat`, le modèle, la mise en page et le
 PDF sont natifs (mêmes fichiers `etat_<nom>.prg` que l'atelier natif) ; la
 fenêtre, la hiérarchie, l'inspecteur, le renommage, l'aperçu et l'insertion du
 code sont en Lexis+.
@@ -1810,7 +1826,7 @@ fermer l'onglet d'un fichier retire sa vue.
 
 La vue se compose de la **palette** (à gauche), du **graphe** et du panneau des **détails** (à droite) :
 
-- **Entrées** (rouge) : le *Programme principal* et un nœud par `procedure` ou
+- **Entrées** (rouge) : le *Programme principal* et un nœud par `procédure` ou
   `fonction`, ses paramètres en sorties de données.
 - **Instructions** reliées par des liens d'**exécution** (blancs) dans l'ordre
   du code : *Afficher* (`?`, `??`), *Affecter* (`=`, `+=`, `-=`), *Locale*,
@@ -1824,7 +1840,7 @@ La vue se compose de la **palette** (à gauche), du **graphe** et du panneau des
   `objet[clé]`. Une valeur littérale (`12`, `"texte"`, `vrai`, `{...}`,
   `@PROCEDURE`) se saisit directement dans la **case** de l'entrée.
 - Une instruction que la vue ne décompose pas (`sql`, `utiliser`, `stocker`,
-  `inserer`...) devient un nœud **Code Lexis+** dont on modifie le texte.
+  `insérer`...) devient un nœud **Code Lexis+** dont on modifie le texte.
 
 Édition :
 
@@ -1921,7 +1937,7 @@ appels, assistant et constats.
 
 `exemples/ardoise` est un éditeur de texte et de code écrit en Lexis+, sans menu :
 tout passe par la **palette de commandes** (F1 ou Ctrl+Maj+P), que les extensions
-enrichissent. Il reprend le contrôle `ui.editeur` de l'atelier (onglets, coloration,
+enrichissent. Il reprend le contrôle `ui.éditeur` de l'atelier (onglets, coloration,
 diagramme de structure dans la marge, minicarte) et l'ouvre à d'autres langages.
 
 ```
@@ -1936,7 +1952,7 @@ wdlexisrt exemples/ardoise/principal.prg [fichier ...]
   PHP, Ruby, Lua, shell, PowerShell, Pascal, Visual Basic, HTML/XML/SVG, CSS, JSON,
   YAML, TOML/INI, Makefile/CMake/Dockerfile, R, journaux, CSV, diff ; Lexis+, SQL et
   Markdown sont intégrés à l'éditeur. Chaque langage est décrit par
-  `ui.definirlangage` : coloration et blocs de la marge (accolades, indentation,
+  `ui.définirlangage` : coloration et blocs de la marge (accolades, indentation,
   mots-clés de début et de fin, balises).
 - **Structure** : à gauche, un **graphe** (classes avec leurs membres, routines,
   appels entre routines) et un **plan** en arbre, filtrables ; un clic amène le
@@ -1961,6 +1977,7 @@ Le détail est dans `exemples/ardoise/LISEZMOI.md`.
 wdlexisrt programme.prg [arguments...]   exécute (avec les .prg du dossier, sauf les tests)
 wdlexisrt --verifier fichier.prg|dossier  syntaxe, appels inconnus, collisions, types
 wdlexisrt --formater [--ecrire] fichiers  formate (conventions : .lexisformat)
+wdlexisrt --accentuer [--ecrire] fichiers accentue mots-clés et noms (procédure, à, système…)
 wdlexisrt --tests [dossier|fichier] [--filtre nom] [--json]   tests unitaires
 wdlexisrt --profil programme.prg [args]  exécute et affiche le profil (temps, mémoire)
 wdlexisrt --lsp                          serveur LSP (entrée / sortie standard)
@@ -1971,8 +1988,8 @@ wdlexisrt --paquets                      liste les paquets
 `--verifier` affiche `fichier:ligne:colonne: genre : message` (format reconnu
 par les éditeurs) et rend 2 s'il y a une erreur.
 
-Les arguments sont dans `systeme.args` (`systeme.args[0]` est le chemin du
-programme). `systeme.quitter(code)` termine le programme avec un code de retour.
+Les arguments sont dans `système.args` (`système.args[0]` est le chemin du
+programme). `système.quitter(code)` termine le programme avec un code de retour.
 
 ## 10. Différences avec le serveur wdGestion V
 
@@ -1980,7 +1997,7 @@ programme). `systeme.quitter(code)` termine le programme avec un code de retour.
 | --- | --- |
 | Fichiers `.prg` du dossier `PROG`, appelés par le navigateur | Fichiers `.prg` du projet ; programme principal en tête de `principal.prg` |
 | `SESSION` : mémoire du visiteur | `SESSION` : variables globales du programme |
-| Pages, `envoyer`, `rediriger`, `statut`, `entete`, `deconnecter`, `REQUETE` | non disponibles (erreur de syntaxe explicite) |
+| Pages, `envoyer`, `rediriger`, `statut`, `entête`, `déconnecter`, `REQUETE` | non disponibles (erreur de syntaxe explicite) |
 | Base configurée dans le JSON du serveur | `donnees.duckdb` du dossier du programme, ou `ouvrirbase()` |
 | Limites d'instructions et de durée par requête | pas de limite (bouton **Arrêter**) |
 | - | paquets (interface, fichiers, réseau...), `saisir()`, appels `f{...}`, itérateurs dans `pour chaque` |
@@ -2001,37 +2018,37 @@ Fonctions intégrées de Lexis+
 | `rognerg(s)` | Retire les espaces à gauche (LTRIM). |
 | `rognerd(s)` | Retire les espaces à droite (RTRIM). |
 | `longueur(s)` | Nombre de caractères (ou d'éléments d'une liste). |
-| `souschaine(s, debut, [n])` | Extrait n caractères à partir de debut (SUBSTR) ; positions à partir de 1. |
-| `caracteres(s)` | Liste des caractères de s (un élément par caractère UTF-8), en un seul parcours. |
+| `souschaîne(s, début, [n])` | Extrait n caractères à partir de début (SUBSTR) ; positions à partir de 1. |
+| `caractères(s)` | Liste des caractères de s (un élément par caractère UTF-8), en un seul parcours. |
 | `gauche(s, n)` | Les n premiers caractères. |
 | `droite(s, n)` | Les n derniers caractères. |
 | `position(sous, s)` | Position de sous dans s, 0 si absente (AT). |
-| `chaine(v, [largeur], [decimales])` | Texte d'une valeur ; avec largeur : nombre aligné à droite (STR). |
+| `chaîne(v, [largeur], [décimales])` | Texte d'une valeur ; avec largeur : nombre aligné à droite (STR). |
 | `texte(v)` | Texte d'une valeur (utilise __tostring). |
 | `valeur(s)` | Nombre d'un texte (virgule décimale admise), 0 si impossible (VAL). |
 | `nombre(s)` | Nombre d'un texte, nul si impossible. |
 | `espace(n)` | n espaces (SPACE). |
-| `repliquer(s, n)` | s répété n fois (REPLICATE). |
+| `répliquer(s, n)` | s répété n fois (REPLICATE). |
 | `remplacertexte(s, a, b)` | Remplace toutes les occurrences de a par b (STRTRAN). |
 | `contient(s, sous)` | Vrai si s contient sous ; avec une table : vrai si la valeur y figure. |
-| `commencepar(s, debut)` | Vrai si s commence par debut. |
+| `commencepar(s, début)` | Vrai si s commence par début. |
 | `finitpar(s, fin)` | Vrai si s finit par fin. |
-| `decouper(s, [separateur])` | Liste des morceaux (séparateur « , » par défaut). |
-| `joindre(liste, [separateur])` | Texte des éléments d'une liste. |
+| `découper(s, [séparateur])` | Liste des morceaux (séparateur « , » par défaut). |
+| `joindre(liste, [séparateur])` | Texte des éléments d'une liste. |
 | `html(s)` | Échappe < > & " ' pour le HTML. |
 | `url(s)` | Encode un texte pour une URL. |
 | `car(code, ...)` | Caractères à partir de leurs codes Unicode. |
 | `code(s, [i])` | Code Unicode du i-ème caractère. |
 | `abs(x)` | Valeur absolue. |
 | `entier(x)` | Partie entière, vers zéro (INT). |
-| `arrondi(x, [decimales])` | Arrondi (0 décimale par défaut). |
+| `arrondi(x, [décimales])` | Arrondi (0 décimale par défaut). |
 | `plancher(x)` | Entier inférieur. |
 | `plafond(x)` | Entier supérieur. |
 | `racine(x)` | Racine carrée. |
 | `mod(a, b)` | Reste de la division, du signe du diviseur. |
 | `max(a, b, ...)` | Plus grande valeur (nombres ou chaînes). |
 | `min(a, b, ...)` | Plus petite valeur. |
-| `aleatoire([n])` | Réel entre 0 et 1, ou entier entre 1 et n. |
+| `aléatoire([n])` | Réel entre 0 et 1, ou entier entre 1 et n. |
 | `sin(x)` | Sinus (radians). |
 | `cos(x)` | Cosinus. |
 | `tan(x)` | Tangente. |
@@ -2050,34 +2067,34 @@ Fonctions intégrées de Lexis+
 | `maintenant()` | Date et heure. |
 | `horodatage()` | Secondes depuis le 1er janvier 1970 (avec décimales). |
 | `taille(t)` | Nombre d'éléments de la partie liste (#t). |
-| `nbelements(t)` | Nombre total d'éléments. |
+| `nbéléments(t)` | Nombre total d'éléments. |
 | `clefs(t)` | Liste des clefs. |
 | `valeurs(t)` | Liste des valeurs. |
 | `aclef(t, k)` | Vrai si la clef existe. |
 | `copier(t)` | Copie de premier niveau. |
-| `fixermetatable(t, mt)` | Donne une métatable ; renvoie t. |
-| `obtenirmetatable(t)` | La métatable ou nul. |
+| `fixermétatable(t, mt)` | Donne une métatable ; renvoie t. |
+| `obtenirmétatable(t)` | La métatable ou nul. |
 | `lirebrut(t, k)` | Lecture sans métaméthode. |
-| `ecrirebrut(t, k, v)` | Écriture sans métaméthode ; renvoie t. |
-| `inserer(t, v, [position])` | Ajoute v (à la fin ou à la position) ; renvoie t. |
+| `écrirebrut(t, k, v)` | Écriture sans métaméthode ; renvoie t. |
+| `insérer(t, v, [position])` | Ajoute v (à la fin ou à la position) ; renvoie t. |
 | `retirer(t, [position])` | Enlève et renvoie un élément (le dernier par défaut). |
 | `trier(t, [@comparer])` | Trie la liste sur place ; renvoie t. |
 | `appeler(@proc, ...)` | Appelle une procédure référencée. |
 | `json(v)` | Texte JSON d'une valeur. |
 | `dejson(s)` | Valeur d'un texte JSON (clefs d'objets en majuscules). |
-| `requete(sql, ...)` | Liste des lignes d'une requête DuckDB (paramètres « ? ») ; l'interpréteur est libéré pendant l'exécution. |
+| `requête(sql, ...)` | Liste des lignes d'une requête DuckDB (paramètres « ? ») ; l'interpréteur est libéré pendant l'exécution. |
 | `valeursql(sql, ...)` | Première valeur de la première ligne, ou nul. |
-| `sessionsql()` | Nouvelle session SQL (sa propre connexion sur la base) : `s:requete(sql, ...)`, `s:lancer(sql, @FIN, [params])`, `s:annuler()`, `s:occupee()`, `s:duree()`, `s:sql()`, `s:fermer()` (voir 4.1). |
+| `sessionsql()` | Nouvelle session SQL (sa propre connexion sur la base) : `s:requête(sql, ...)`, `s:lancer(sql, @FIN, [params])`, `s:annuler()`, `s:occupée()`, `s:durée()`, `s:sql()`, `s:fermer()` (voir 4.1). |
 | `interromprebase()` | Interrompt la requête en cours de la base du programme. |
 | `ouvrirbase(chemin)` | Ouvre une base DuckDB (":memoire:" pour une base en mémoire) ; par défaut donnees.duckdb du dossier du programme. |
 | `fermerbase()` | Ferme la base et les zones. |
 | `base()` | Chemin de la base ouverte ("" si aucune). |
 | `hachage(s)` | Empreinte SHA-256 en hexadécimal (pas pour les mots de passe). |
 | `hachermdp(mdp)` | Empreinte PBKDF2-SHA256 salée d'un mot de passe. |
-| `verifiermdp(mdp, empreinte)` | Vérifie un mot de passe (temps constant). |
-| `mdpaleatoire([n])` | Mot de passe aléatoire (16 caractères par défaut). |
-| `chiffrer(texte, cle)` | Chiffre et authentifie un texte (flux SHA-256 en mode compteur, HMAC-SHA256, nonce aléatoire) ; résultat `"lx1:…"` en base64. |
-| `dechiffrer(texte, cle)` | Texte d'origine d'un `chiffrer()`, ou nul si la clé est mauvaise ou le texte altéré. |
+| `vérifiermdp(mdp, empreinte)` | Vérifie un mot de passe (temps constant). |
+| `mdpaléatoire([n])` | Mot de passe aléatoire (16 caractères par défaut). |
+| `chiffrer(texte, clé)` | Chiffre et authentifie un texte (flux SHA-256 en mode compteur, HMAC-SHA256, nonce aléatoire) ; résultat `"lx1:…"` en base64. |
+| `déchiffrer(texte, clé)` | Texte d'origine d'un `chiffrer()`, ou nul si la clé est mauvaise ou le texte altéré. |
 | `uuid()` | Identifiant unique aléatoire. |
 | `fdf([alias])` | Fin de fichier de la zone (EOF). |
 | `ddf([alias])` | Début de fichier (BOF). |
@@ -2097,43 +2114,43 @@ Entrées / sorties : console et fichiers - toujours disponible.
 
 | Appel | Rôle |
 | --- | --- |
-| `es.ecrire(...)` | Écrit les valeurs (sans séparateur ni fin de ligne) sur la sortie : console de l'atelier ou terminal. |
+| `es.écrire(...)` | Écrit les valeurs (sans séparateur ni fin de ligne) sur la sortie : console de l'atelier ou terminal. |
 | `es.lire([format])` | Lit l'entrée : "l" une ligne (défaut), "n" un nombre, "L" une ligne avec sa fin ; nul en fin d'entrée. |
 | `es.lignes([chemin])` | Itérateur sur les lignes d'un fichier (ou de l'entrée) : pour chaque l dans es.lignes(chemin). |
 | `es.ouvrir(chemin, [mode])` | Ouvre un fichier : "l" lecture (défaut), "e" écriture, "a" ajout, "l+", "e+". |
 | `es.type(v)` | "fichier", "fichier fermé" ou nul. |
 | `es.sortie` | Sortie standard. |
 | `es.erreur` | Sortie d'erreur. |
-| `es.entree` | Entrée standard. |
+| `es.entrée` | Entrée standard. |
 | `f:lire([format])` | Lit : "l", "L", "n", "t" (tout) ou un nombre d'octets ; nul en fin de fichier. |
-| `f:ecrire(...)` | Écrit des valeurs ; renvoie le fichier. |
+| `f:écrire(...)` | Écrit des valeurs ; renvoie le fichier. |
 | `f:lignes()` | Itérateur sur les lignes restantes. |
-| `f:position([origine], [decalage])` | Déplace la position ("debut", "courant", "fin") et la renvoie. |
+| `f:position([origine], [décalage])` | Déplace la position ("debut", "courant", "fin") et la renvoie. |
 | `f:vider()` | Vide les tampons. |
 | `f:fermer()` | Ferme le fichier. |
 
-### Paquet `systeme`
+### Paquet `système`
 
 Système d'exploitation - toujours disponible.
 
 | Appel | Rôle |
 | --- | --- |
-| `systeme.temps([date])` | Heure actuelle (secondes Unix), ou date d'une table {annee, mois, jour, heure, minute, seconde}. |
-| `systeme.horloge()` | Temps écoulé depuis le lancement, en secondes (horloge monotone). |
-| `systeme.date([format], [t])` | Date formatée : %Y %m %d %H %M %S %A (jour) %B (mois) %F %T %x... ; "*t" renvoie une table ; "!" en tête pour l'heure UTC. |
-| `systeme.ecart(t2, t1)` | Différence en secondes. |
-| `systeme.env(nom)` | Variable d'environnement (nul si absente). |
-| `systeme.fixerenv(nom, valeur)` | Définit une variable d'environnement. |
-| `systeme.executer(commande)` | Exécute une commande système ; renvoie son code de retour. |
-| `systeme.capturer(commande)` | Exécute une commande ; renvoie {sortie, code}. |
-| `systeme.supprimer(chemin)` | Supprime un fichier ou un dossier. |
-| `systeme.renommer(ancien, nouveau)` | Renomme un fichier. |
-| `systeme.nomtemporaire()` | Nom de fichier temporaire. |
-| `systeme.quitter([code])` | Termine le programme. |
-| `systeme.attendre(secondes)` | Pause (les fenêtres restent réactives). |
-| `systeme.plateforme()` | "linux", "macosx", "windows"... |
-| `systeme.dossierprogramme()` | Dossier du programme principal. |
-| `systeme.args` | Arguments du programme ; systeme.args[0] est le chemin du programme. |
+| `système.temps([date])` | Heure actuelle (secondes Unix), ou date d'une table {annee, mois, jour, heure, minute, seconde}. |
+| `système.horloge()` | Temps écoulé depuis le lancement, en secondes (horloge monotone). |
+| `système.date([format], [t])` | Date formatée : %Y %m %d %H %M %S %A (jour) %B (mois) %F %T %x... ; "*t" renvoie une table ; "!" en tête pour l'heure UTC. |
+| `système.écart(t2, t1)` | Différence en secondes. |
+| `système.env(nom)` | Variable d'environnement (nul si absente). |
+| `système.fixerenv(nom, valeur)` | Définit une variable d'environnement. |
+| `système.exécuter(commande)` | Exécute une commande système ; renvoie son code de retour. |
+| `système.capturer(commande)` | Exécute une commande ; renvoie {sortie, code}. |
+| `système.supprimer(chemin)` | Supprime un fichier ou un dossier. |
+| `système.renommer(ancien, nouveau)` | Renomme un fichier. |
+| `système.nomtemporaire()` | Nom de fichier temporaire. |
+| `système.quitter([code])` | Termine le programme. |
+| `système.attendre(secondes)` | Pause (les fenêtres restent réactives). |
+| `système.plateforme()` | "linux", "macosx", "windows"... |
+| `système.dossierprogramme()` | Dossier du programme principal. |
+| `système.args` | Arguments du programme ; système.args[0] est le chemin du programme. |
 
 ### Paquet `fichier`
 
@@ -2143,20 +2160,20 @@ Fichiers et dossiers (texte et binaire) - disponible par son nom (`fichier.…`)
 | --- | --- |
 | `fichier.lire(chemin)` | Contenu complet d'un fichier (texte ou binaire). |
 | `fichier.lireoctets(chemin)` | Contenu binaire (les chaînes sont des suites d'octets). |
-| `fichier.ecrire(chemin, donnees)` | Remplace le contenu d'un fichier. |
-| `fichier.ecrireoctets(chemin, donnees)` | Écrit des octets. |
-| `fichier.ajouter(chemin, donnees)` | Ajoute à la fin d'un fichier. |
+| `fichier.écrire(chemin, données)` | Remplace le contenu d'un fichier. |
+| `fichier.écrireoctets(chemin, données)` | Écrit des octets. |
+| `fichier.ajouter(chemin, données)` | Ajoute à la fin d'un fichier. |
 | `fichier.lignes(chemin)` | Liste des lignes d'un fichier. |
-| `fichier.ecrirelignes(chemin, lignes)` | Écrit une liste de lignes. |
+| `fichier.écrirelignes(chemin, lignes)` | Écrit une liste de lignes. |
 | `fichier.existe(chemin)` | Vrai si le fichier ou le dossier existe. |
 | `fichier.estfichier(chemin)` | Vrai pour un fichier. |
 | `fichier.estdossier(chemin)` | Vrai pour un dossier. |
 | `fichier.taille(chemin)` | Taille en octets. |
 | `fichier.liste([dossier], [recursif])` | Noms contenus dans un dossier (les dossiers finissent par /). |
-| `fichier.creerdossier(chemin)` | Crée un dossier (et ses parents). |
+| `fichier.créerdossier(chemin)` | Crée un dossier (et ses parents). |
 | `fichier.supprimer(chemin)` | Supprime un fichier ou un dossier (récursif). |
 | `fichier.copier(source, destination)` | Copie (dossiers récursivement). |
-| `fichier.deplacer(source, destination)` | Déplace ou renomme. |
+| `fichier.déplacer(source, destination)` | Déplace ou renomme. |
 | `fichier.infos(chemin)` | Table {taille, genre ("fichier" ou "dossier"), modifie, cree} ou nul. |
 | `fichier.courant()` | Dossier courant. |
 | `fichier.changer(dossier)` | Change de dossier courant. |
@@ -2167,11 +2184,11 @@ Fichiers et dossiers (texte et binaire) - disponible par son nom (`fichier.…`)
 | `fichier.absolu(chemin)` | Chemin absolu. |
 | `fichier.dossiertemp()` | Dossier temporaire. |
 | `fichier.dossierperso()` | Dossier personnel. |
-| `fichier.proteger(chemin)` | Réserve le fichier à son propriétaire (droits 0600 sous Linux et macOS). |
-| `fichier.lirebloc(chemin, position, taille, [{lignes=, texte=, coupe=}])` | Lit au plus `taille` octets à partir de `position` (octets, à partir de 0) sans charger le fichier : `{texte, debut, fin, lignes, taille, coupees, nuls}`. `lignes = vrai` (défaut) : le bloc commence et finit sur des débuts de ligne ; `texte = vrai` (défaut) : UTF-8 assaini (octets invalides → U+FFFD, NUL → « · ») ; `coupe = n` : lignes de plus de n octets coupées ; `nuls` : nombre d'octets nuls (fichier binaire). |
-| `fichier.compterlignes(chemin, [debut], [longueur])` | Nombre de fins de ligne dans une zone du fichier (lecture par blocs de 4 Mo). |
-| `fichier.positionligne(chemin, ligne, [octet], [ligne_de_depart])` | Position (octet) du début d'une ligne, en partant d'un point connu (défaut : début du fichier, ligne 1) ; nul au-delà de la fin. |
-| `fichier.rechercher(chemin, motif, [debut], [{casse=, arriere=, limite=}])` | Cherche un texte dans un fichier de toute taille : `{position, suite}` ; `position` nul si le motif est absent de la zone parcourue, `suite` : où reprendre (nul à la fin) ; `limite` : octets parcourus au plus par appel (recherche progressive). |
+| `fichier.protéger(chemin)` | Réserve le fichier à son propriétaire (droits 0600 sous Linux et macOS). |
+| `fichier.lirebloc(chemin, position, taille, [{lignes=, texte=, coupe=}])` | Lit au plus `taille` octets à partir de `position` (octets, à partir de 0) sans charger le fichier : `{texte, début, fin, lignes, taille, coupées, nuls}`. `lignes = vrai` (défaut) : le bloc commence et finit sur des débuts de ligne ; `texte = vrai` (défaut) : UTF-8 assaini (octets invalides → U+FFFD, NUL → « · ») ; `coupe = n` : lignes de plus de n octets coupées ; `nuls` : nombre d'octets nuls (fichier binaire). |
+| `fichier.compterlignes(chemin, [début], [longueur])` | Nombre de fins de ligne dans une zone du fichier (lecture par blocs de 4 Mo). |
+| `fichier.positionligne(chemin, ligne, [octet], [ligne_de_départ])` | Position (octet) du début d'une ligne, en partant d'un point connu (défaut : début du fichier, ligne 1) ; nul au-delà de la fin. |
+| `fichier.rechercher(chemin, motif, [début], [{casse=, arrière=, limite=}])` | Cherche un texte dans un fichier de toute taille : `{position, suite}` ; `position` nul si le motif est absent de la zone parcourue, `suite` : où reprendre (nul à la fin) ; `limite` : octets parcourus au plus par appel (recherche progressive). |
 
 ### Paquet `binaire`
 
@@ -2180,24 +2197,24 @@ Données binaires - disponible par son nom (`binaire.…`) ou par `paquet("binai
 | Appel | Rôle |
 | --- | --- |
 | `binaire.coder(format, ...)` | Code des valeurs en binaire. Format : < petit-boutiste, > gros-boutiste, b/B 8 bits, h/H 16, i/I 32 (iN : N octets), l/L/j/J 64, f flottant 32, d flottant 64, z chaîne terminée par zéro, s chaîne préfixée par sa longueur, cN chaîne de N octets, x octet nul. |
-| `binaire.decoder(format, donnees, [position])` | Décode ; renvoie la liste des valeurs, avec le champ suite (position suivante). |
+| `binaire.décoder(format, données, [position])` | Décode ; renvoie la liste des valeurs, avec le champ suite (position suivante). |
 | `binaire.taille(format)` | Taille d'un format fixe. |
-| `binaire.hex(donnees)` | Représentation hexadécimale. |
+| `binaire.hex(données)` | Représentation hexadécimale. |
 | `binaire.dehex(hex)` | Octets à partir de l'hexadécimal. |
 | `binaire.et(a, b, ...)` | Et bit à bit (entiers). |
 | `binaire.ou(a, b, ...)` | Ou bit à bit. |
 | `binaire.oux(a, b, ...)` | Ou exclusif bit à bit. |
 | `binaire.non(a, [bits])` | Complément bit à bit, limité à bits bits (64 par défaut) : binaire.non(0x10, 8) vaut 0xef. |
-| `binaire.decaler(a, n)` | Décalage : à gauche si n > 0, à droite (logique) si n < 0. |
+| `binaire.décaler(a, n)` | Décalage : à gauche si n > 0, à droite (logique) si n < 0. |
 | `binaire.bit(a, n)` | Vrai si le bit n (0 = poids faible) de a vaut 1. |
 | `binaire.masquer(a, valeur, masque)` | Remplace dans a les bits du masque par ceux de valeur. |
-| `binaire.longueur(donnees)` | Longueur en octets (#chaine compte les caractères UTF-8). |
-| `binaire.octet(donnees, [i])` | Valeur (0-255) de l'octet i (à partir de 1) ; nul hors limites. |
-| `binaire.crc32(donnees)` | Somme de contrôle CRC-32 (celle de zip et PNG). |
-| `binaire.extraire(donnees, debut, [n])` | Sous-chaîne d'octets : n octets (tous par défaut) à partir de l'octet debut (à partir de 1). |
-| `binaire.octets(donnees, [debut, n])` | Liste des valeurs des octets. |
+| `binaire.longueur(données)` | Longueur en octets (#chaine compte les caractères UTF-8). |
+| `binaire.octet(données, [i])` | Valeur (0-255) de l'octet i (à partir de 1) ; nul hors limites. |
+| `binaire.crc32(données)` | Somme de contrôle CRC-32 (celle de zip et PNG). |
+| `binaire.extraire(données, début, [n])` | Sous-chaîne d'octets : n octets (tous par défaut) à partir de l'octet début (à partir de 1). |
+| `binaire.octets(données, [début, n])` | Liste des valeurs des octets. |
 | `binaire.depuisoctets(liste)` | Chaîne d'octets à partir d'une liste de valeurs (0-255). |
-| `binaire.mots(donnees)` | Liste des mots de 16 bits petit-boutistes. |
+| `binaire.mots(données)` | Liste des mots de 16 bits petit-boutistes. |
 | `binaire.depuismots(liste)` | Mots de 16 bits petit-boutistes à partir d'une liste. |
 
 ### Paquet `json`
@@ -2207,9 +2224,9 @@ JSON - disponible par son nom (`json.…`) ou par `paquet("json")`.
 | Appel | Rôle |
 | --- | --- |
 | `json.encoder(valeur, [joli])` | Texte JSON ; une liste 1..n devient un tableau, sinon un objet (joli = vrai : indenté). |
-| `json.decoder(texte, [exact])` | Valeur Lexis+ ; les clefs d'objets sont mises en majuscules sauf si exact = vrai. |
+| `json.décoder(texte, [exact])` | Valeur Lexis+ ; les clefs d'objets sont mises en majuscules sauf si exact = vrai. |
 | `json.lire(chemin, [exact])` | Lit et décode un fichier JSON. |
-| `json.ecrire(chemin, valeur, [joli])` | Encode et écrit un fichier JSON (indenté par défaut). |
+| `json.écrire(chemin, valeur, [joli])` | Encode et écrit un fichier JSON (indenté par défaut). |
 | `json.nul` | Valeur représentant null dans les données à encoder. |
 
 ### Paquet `csv`
@@ -2218,27 +2235,27 @@ Fichiers CSV - disponible par son nom (`csv.…`) ou par `paquet("csv")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `csv.analyser(texte, [options])` | Liste des lignes d'un texte CSV. options : sep (","), entete (faux : lignes = listes ; vrai : lignes = tables par nom de colonne, et lignes.entete donne les noms), convertir (vrai : nombres convertis). |
+| `csv.analyser(texte, [options])` | Liste des lignes d'un texte CSV. options : sep (","), entete (faux : lignes = listes ; vrai : lignes = tables par nom de colonne, et lignes.entête donne les noms), convertir (vrai : nombres convertis). |
 | `csv.lire(chemin, [options])` | Lit un fichier CSV (mêmes options). |
 | `csv.encoder(lignes, [options])` | Texte CSV. options : sep, entete (liste des colonnes, ou vrai pour les déduire). |
-| `csv.ecrire(chemin, lignes, [options])` | Écrit un fichier CSV. |
+| `csv.écrire(chemin, lignes, [options])` | Écrit un fichier CSV. |
 
-### Paquet `reseau`
+### Paquet `réseau`
 
-Sockets TCP/UDP - disponible par son nom (`reseau.…`) ou par `paquet("reseau")`.
+Sockets TCP/UDP - disponible par son nom (`réseau.…`) ou par `paquet("reseau")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `reseau.connecter(hote, port, [options])` | Connexion TCP. options : tls (vrai pour TLS, -d:ssl), delai (secondes). |
-| `reseau.ecouter(port, [hote])` | Socket serveur TCP. |
-| `reseau.udp([port], [hote])` | Socket UDP, éventuellement lié à un port. |
-| `reseau.resoudre(hote)` | Adresse IP d'un nom. |
-| `reseau.nomhote()` | Nom de la machine. |
-| `s:envoyer(donnees)` | Envoie des octets ; renvoie le nombre envoyé. |
+| `réseau.connecter(hôte, port, [options])` | Connexion TCP. options : tls (vrai pour TLS, -d:ssl), delai (secondes). |
+| `réseau.écouter(port, [hôte])` | Socket serveur TCP. |
+| `réseau.udp([port], [hôte])` | Socket UDP, éventuellement lié à un port. |
+| `réseau.résoudre(hôte)` | Adresse IP d'un nom. |
+| `réseau.nomhôte()` | Nom de la machine. |
+| `s:envoyer(données)` | Envoie des octets ; renvoie le nombre envoyé. |
 | `s:recevoir([mode])` | Reçoit : "l" une ligne (défaut), "t" tout jusqu'à la fermeture, ou un nombre d'octets ; nul si la connexion est fermée. |
-| `s:delai(secondes)` | Délai maximal des réceptions (nul = aucun). |
+| `s:délai(secondes)` | Délai maximal des réceptions (nul = aucun). |
 | `s:accepter()` | Attend un client (socket serveur) ; renvoie son socket. |
-| `s:envoyervers(donnees, port, hote)` | Envoi UDP. |
+| `s:envoyervers(données, port, hôte)` | Envoi UDP. |
 | `s:recevoirde([taille])` | Réception UDP : {donnees, adresse, port}. |
 | `s:distant()` | {adresse, port} de l'autre extrémité. |
 | `s:fermer()` | Ferme le socket. |
@@ -2249,12 +2266,12 @@ Client HTTP/HTTPS - disponible par son nom (`http.…`) ou par `paquet("http")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `http.lire(url, [entetes])` | Requête GET ; renvoie le corps de la réponse. |
-| `http.envoyer(url, corps, [entetes])` | Requête POST ; renvoie le corps de la réponse. |
-| `http.requete{methode=, url=, entetes=, corps=, delai=}` | Requête quelconque ; renvoie {statut, raison, corps, entetes} (en-têtes en minuscules : r.entetes["content-type"]). |
-| `http.telecharger(url, chemin)` | Télécharge dans un fichier ; renvoie le statut. |
+| `http.lire(url, [entêtes])` | Requête GET ; renvoie le corps de la réponse. |
+| `http.envoyer(url, corps, [entêtes])` | Requête POST ; renvoie le corps de la réponse. |
+| `http.requête{méthode=, url=, entêtes=, corps=, délai=}` | Requête quelconque ; renvoie {statut, raison, corps, entêtes} (en-têtes en minuscules : r.entêtes["content-type"]). |
+| `http.télécharger(url, chemin)` | Télécharge dans un fichier ; renvoie le statut. |
 | `http.encoder(texte \| table)` | Encodage d'URL (une table devient a=1&b=2). |
-| `http.decoder(texte)` | Décodage d'URL. |
+| `http.décoder(texte)` | Décodage d'URL. |
 
 ### Paquet `ftp`
 
@@ -2262,13 +2279,13 @@ Client FTP - disponible par son nom (`ftp.…`) ou par `paquet("ftp")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `ftp.connecter{hote=, port=21, utilisateur="anonymous", motdepasse=""}` | Ouvre une session FTP (mode passif). |
-| `c:liste([chemin], [detail])` | Noms des fichiers (detail = vrai : format détaillé). |
+| `ftp.connecter{hôte=, port=21, utilisateur="anonymous", motdepasse=""}` | Ouvre une session FTP (mode passif). |
+| `c:liste([chemin], [détail])` | Noms des fichiers (détail = vrai : format détaillé). |
 | `c:lire(distant, [local])` | Télécharge : renvoie les données, ou les écrit dans le fichier local. |
 | `c:envoyer(local_ou_donnees, [distant], [sontdesdonnees])` | Envoie un fichier local (ou des données). |
 | `c:dossier(chemin)` | Change de dossier distant. |
 | `c:courant()` | Dossier distant courant. |
-| `c:creerdossier(chemin)` | Crée un dossier. |
+| `c:créerdossier(chemin)` | Crée un dossier. |
 | `c:supprimerdossier(chemin)` | Supprime un dossier. |
 | `c:supprimer(chemin)` | Supprime un fichier. |
 | `c:renommer(ancien, nouveau)` | Renomme. |
@@ -2280,13 +2297,13 @@ SSH (client OpenSSH) - disponible par son nom (`ssh.…`) ou par `paquet("ssh")`
 
 | Appel | Rôle |
 | --- | --- |
-| `ssh.connecter{hote=, utilisateur=, port=22, clef=, motdepasse=, options={}}` | Ouvre une session (vérifie la connexion). Authentification par clef ; motdepasse demande sshpass. |
-| `ssh.executer{hote=, utilisateur=, commande=, ...}` | Exécute une commande sans garder de session : {sortie, code}. |
-| `session:executer(commande)` | Exécute une commande distante : {sortie, code}. |
+| `ssh.connecter{hôte=, utilisateur=, port=22, clef=, motdepasse=, options={}}` | Ouvre une session (vérifie la connexion). Authentification par clef ; motdepasse demande sshpass. |
+| `ssh.exécuter{hôte=, utilisateur=, commande=, ...}` | Exécute une commande sans garder de session : {sortie, code}. |
+| `session:exécuter(commande)` | Exécute une commande distante : {sortie, code}. |
 | `session:lire(distant, [local])` | Télécharge un fichier ou dossier (scp). |
 | `session:envoyer(local, [distant])` | Envoie un fichier ou dossier (scp). |
 | `session:liste([chemin])` | Noms d'un dossier distant (sftp). |
-| `session:creerdossier(chemin)` | Crée un dossier distant (sftp). |
+| `session:créerdossier(chemin)` | Crée un dossier distant (sftp). |
 | `session:supprimerdossier(chemin)` | Supprime un dossier distant (sftp). |
 | `session:supprimer(chemin)` | Supprime un fichier distant (sftp). |
 | `session:renommer(ancien, nouveau)` | Renomme (sftp). |
@@ -2297,7 +2314,7 @@ SFTP : mêmes sessions que ssh - disponible par son nom (`sftp.…`) ou par `paq
 
 | Appel | Rôle |
 | --- | --- |
-| `sftp.connecter{hote=, utilisateur=, port=22, clef=, motdepasse=}` | Ouvre une session de transfert (identique à ssh.connecter). |
+| `sftp.connecter{hôte=, utilisateur=, port=22, clef=, motdepasse=}` | Ouvre une session de transfert (identique à ssh.connecter). |
 
 ### Paquet `sqlite`
 
@@ -2307,8 +2324,8 @@ Bases SQLite - disponible par son nom (`sqlite.…`) ou par `paquet("sqlite")`.
 | --- | --- |
 | `sqlite.ouvrir(chemin)` | Ouvre (ou crée) une base ; ":memoire:" pour une base en mémoire. |
 | `sqlite.version()` | Version de la bibliothèque SQLite. |
-| `db:executer(sql, ...)` | Exécute une instruction avec paramètres « ? » ; renvoie le nombre de lignes modifiées. Sans paramètre, accepte plusieurs instructions séparées par « ; ». |
-| `db:requete(sql, ...)` | Liste des lignes ; chaque ligne est une table colonne (majuscules) -> valeur. |
+| `db:exécuter(sql, ...)` | Exécute une instruction avec paramètres « ? » ; renvoie le nombre de lignes modifiées. Sans paramètre, accepte plusieurs instructions séparées par « ; ». |
+| `db:requête(sql, ...)` | Liste des lignes ; chaque ligne est une table colonne (majuscules) -> valeur. |
 | `db:premier(sql, ...)` | Première ligne ou nul. |
 | `db:lignes(sql, ...)` | Itérateur sur les lignes : pour chaque r dans db:lignes(sql) ... suivant. |
 | `db:dernierid()` | Identifiant de la dernière ligne insérée. |
@@ -2323,19 +2340,19 @@ Bases Firebird 3 à 5 (pilote réseau natif, sans fbclient) - disponible par son
 | Appel | Rôle |
 | --- | --- |
 | `firebird.connecter(base, utilisateur, motdepasse[, options])` | Connexion : "serveur:/chemin/base.fdb", "serveur/3050:alias" ou fichier local. Accepte aussi une table {base=, hote=, port=, utilisateur=, motdepasse=, role=, jeu="UTF8", isolation=, attente=, chiffrement=vrai\|faux\|"exige"}. Sans hôte, le serveur local (localhost:3050) est utilisé. |
-| `firebird.creer(base, utilisateur, motdepasse[, {taillepage=8192, jeu="UTF8"}])` | Crée une base puis s'y connecte. |
+| `firebird.créer(base, utilisateur, motdepasse[, {taillepage=8192, jeu="UTF8"}])` | Crée une base puis s'y connecte. |
 | `firebird.version()` | Version du pilote natif. |
 | `firebird.disponible()` | Toujours vrai : le pilote est intégré (aucune bibliothèque cliente requise). |
-| `db:executer(sql, ...)` | Exécute une instruction avec paramètres « ? » ; renvoie le nombre de lignes modifiées. Sans paramètre, accepte un script d'instructions séparées par « ; » (hors blocs PSQL). |
-| `db:requete(sql, ...)` | Liste des lignes ; chaque ligne est une table colonne (majuscules) -> valeur. Accepte INSERT ... RETURNING et EXECUTE PROCEDURE. |
+| `db:exécuter(sql, ...)` | Exécute une instruction avec paramètres « ? » ; renvoie le nombre de lignes modifiées. Sans paramètre, accepte un script d'instructions séparées par « ; » (hors blocs PSQL). |
+| `db:requête(sql, ...)` | Liste des lignes ; chaque ligne est une table colonne (majuscules) -> valeur. Accepte INSERT ... RETURNING et EXECUTE PROCEDURE. |
 | `db:premier(sql, ...)` | Première ligne ou nul. |
 | `db:valeur(sql, ...)` | Première colonne de la première ligne ou nul. |
-| `db:resultat(sql, ...)` | Résultat complet d'une instruction : {colonnes = noms dans l'ordre, lignes, modifications, genre = "selection", "procedure", "modification", "definition" ou "autre", tronque}. |
+| `db:résultat(sql, ...)` | Résultat complet d'une instruction : {colonnes = noms dans l'ordre, lignes, modifications, genre = "selection", "procedure", "modification", "definition" ou "autre", tronque}. |
 | `db:lignes(sql, ...)` | Itérateur sur les lignes : pour chaque r dans db:lignes(sql) ... suivant. |
 | `db:modifications()` | Lignes modifiées par le dernier executer(). |
-| `db:sequence(nom[, pas=1])` | Valeur suivante d'une séquence (générateur). |
+| `db:séquence(nom[, pas=1])` | Valeur suivante d'une séquence (générateur). |
 | `db:transaction(@proc[, options])` | Appelle proc(db) dans une transaction (validée, ou annulée en cas d'erreur). |
-| `db:debut([{isolation="lecturevalidee"\|"instantane"\|"serialisable", lecture=faux, attente=vrai\|faux\|secondes}])` | Commence une transaction explicite. |
+| `db:début([{isolation="lecturevalidee"\|"instantane"\|"serialisable", lecture=faux, attente=vrai\|faux\|secondes}])` | Commence une transaction explicite. |
 | `db:valider()` | Valide la transaction explicite. |
 | `db:annuler()` | Annule la transaction explicite. |
 | `db:entransaction()` | Vrai si une transaction explicite est en cours. |
@@ -2350,20 +2367,20 @@ Index de recherche plein texte (Lucene++) - disponible par son nom (`lucene.…`
 
 | Appel | Rôle |
 | --- | --- |
-| `lucene.ouvrir([dossier], [{analyseur=, schema=, creer=vrai}])` | Ouvre (ou crée) l'index Lucene du dossier (relatif : au dossier du programme) ; sans dossier, index en mémoire. analyseur : "standard" (défaut), "francais", "anglais", "allemand", "espagnol", "italien", "portugais", "neerlandais", "russe", "bresilien", "simple", "espaces". schema : {champ = type} avec les types "texte" (analysé, stocké), "cle" (valeur exacte, identifiant, tri), "entier", "reel" (intervalles, tri), "stocke" (non indexé), "index" (analysé, non stocké). Un champ absent du schéma prend son type à la première valeur (texte, entier, reel). Schéma et analyseur sont enregistrés dans l'index. |
-| `lucene.configurer({bibliotheque=})` | Avant le premier usage : chemin (ou dossier) de la bibliothèque wdlexis_lucene. Faux si elle est déjà chargée. |
+| `lucene.ouvrir([dossier], [{analyseur=, schéma=, créer=vrai}])` | Ouvre (ou crée) l'index Lucene du dossier (relatif : au dossier du programme) ; sans dossier, index en mémoire. analyseur : "standard" (défaut), "francais", "anglais", "allemand", "espagnol", "italien", "portugais", "neerlandais", "russe", "bresilien", "simple", "espaces". schéma : {champ = type} avec les types "texte" (analysé, stocké), "cle" (valeur exacte, identifiant, tri), "entier", "reel" (intervalles, tri), "stocke" (non indexé), "index" (analysé, non stocké). Un champ absent du schéma prend son type à la première valeur (texte, entier, reel). Schéma et analyseur sont enregistrés dans l'index. |
+| `lucene.configurer({bibliothèque=})` | Avant le premier usage : chemin (ou dossier) de la bibliothèque wdlexis_lucene. Faux si elle est déjà chargée. |
 | `lucene.disponible()` | Vrai si la bibliothèque Lucene++ (wdlexis_lucene) est trouvée. |
 | `lucene.erreur()` | Pourquoi Lucene n'est pas disponible (nul sinon). |
 | `lucene.version()` | Version de Lucene++ (ex. "Lucene++ 3.0.9"). |
 | `idx:ajouter(document)` | Ajoute un document : table champ = valeur (texte, nombre, booléen, ou liste pour un champ à plusieurs valeurs). |
 | `idx:remplacer(document, [champ])` | Remplace le document de même clé (premier champ « cle » du schéma, ou champ) ou l'ajoute. |
-| `idx:supprimer(requete) \| idx:supprimer(champ, valeur)` | Supprime les documents trouvés par la requête, ou ceux dont le champ vaut exactement valeur. |
-| `idx:chercher([requete], [{max=10, debut=0, tri=, inverse=faux, champs=}])` | Recherche (syntaxe Lucene : mots, "phrase exacte", champ:mot, ET/OU via AND OR NOT + -, joker* et ?, flou~, intervalles annee:[1800 TO 1900], annee:{1800 TO *}). Tous les mots sont requis par défaut ; sans champ, les champs « texte » sont interrogés (ou ceux de champs). Renvoie {total, resultats} ; chaque résultat : {score, numero, document}. tri : champ cle, entier ou reel (défaut : pertinence). |
-| `idx:compter([requete])` | Nombre de documents trouvés. |
-| `idx:analyser(requete)` | Requête Lucene produite (après analyse), pour comprendre un résultat. |
-| `idx:termes(champ, [prefixe], [max=20])` | Termes indexés d'un champ (après analyse) avec leur nombre de documents : {terme, documents} ; utile pour l'autocomplétion. |
+| `idx:supprimer(requête) \| idx:supprimer(champ, valeur)` | Supprime les documents trouvés par la requête, ou ceux dont le champ vaut exactement valeur. |
+| `idx:chercher([requête], [{max=10, début=0, tri=, inverse=faux, champs=}])` | Recherche (syntaxe Lucene : mots, "phrase exacte", champ:mot, ET/OU via AND OR NOT + -, joker* et ?, flou~, intervalles annee:[1800 TO 1900], annee:{1800 TO *}). Tous les mots sont requis par défaut ; sans champ, les champs « texte » sont interrogés (ou ceux de champs). Renvoie {total, resultats} ; chaque résultat : {score, numero, document}. tri : champ cle, entier ou reel (défaut : pertinence). |
+| `idx:compter([requête])` | Nombre de documents trouvés. |
+| `idx:analyser(requête)` | Requête Lucene produite (après analyse), pour comprendre un résultat. |
+| `idx:termes(champ, [préfixe], [max=20])` | Termes indexés d'un champ (après analyse) avec leur nombre de documents : {terme, documents} ; utile pour l'autocomplétion. |
 | `idx:nombre()` | Nombre de documents de l'index. |
-| `idx:schema()` | Types des champs : {champ = type}. |
+| `idx:schéma()` | Types des champs : {champ = type}. |
 | `idx:valider()` | Enregistre les modifications sur disque (commit) ; les recherches les voient déjà. |
 | `idx:vider()` | Supprime tous les documents. |
 | `idx:optimiser()` | Fusionne les segments (index plus compact, recherches plus rapides). |
@@ -2376,21 +2393,21 @@ Archives zip, tar, tar.gz et gzip, en Nim pur - disponible par son nom (`archive
 | Appel | Rôle |
 | --- | --- |
 | `archive.ouvrir(chemin)` | Ouvre une archive .zip, .tar, .tar.gz (.tgz) ou .gz (format reconnu au contenu) ; renvoie une archive. |
-| `archive.creer(chemin, [{format=, niveau=6, commentaire=}])` | Crée une archive à remplir (format d'après l'extension : .zip, .tar, .tar.gz, .tgz, .gz ; ou format = "zip", "tar", "targz", "gzip") ; niveau de compression 0 (stocké) à 9. Renvoie un archiveur, à fermer par w:fermer(). |
+| `archive.créer(chemin, [{format=, niveau=6, commentaire=}])` | Crée une archive à remplir (format d'après l'extension : .zip, .tar, .tar.gz, .tgz, .gz ; ou format = "zip", "tar", "targz", "gzip") ; niveau de compression 0 (stocké) à 9. Renvoie un archiveur, à fermer par w:fermer(). |
 | `archive.compresser(sources, chemin, [{format=, niveau=, racine=, motif=}])` | Crée une archive en une fois à partir d'un fichier, d'un dossier ou d'une liste ; racine : dossier de tête dans l'archive ; motif : "*.prg" ou liste de motifs (fichiers des dossiers retenus). Renvoie le nombre d'entrées. |
-| `archive.extraire(chemin, [dossier], [motif \| {noms} \| {motif=, ecraser=vrai, aplatir=faux}])` | Extrait tout ou partie d'une archive (dossier courant par défaut) ; renvoie la liste des fichiers écrits. Les chemins dangereux (.., absolus) sont refusés, les liens ignorés. |
+| `archive.extraire(chemin, [dossier], [motif \| {noms} \| {motif=, écraser=vrai, aplatir=faux}])` | Extrait tout ou partie d'une archive (dossier courant par défaut) ; renvoie la liste des fichiers écrits. Les chemins dangereux (.., absolus) sont refusés, les liens ignorés. |
 | `archive.liste(chemin)` | Contenu d'une archive : liste de {nom, chemin, taille, compresse, date, dossier, mode, lien}. |
 | `archive.format(chemin)` | "zip", "tar", "targz", "gzip" ou nul. |
-| `archive.gzip(donnees, [niveau])` | Compresse des données au format gzip. |
-| `archive.gunzip(donnees)` | Décompresse des données gzip (membres successifs acceptés). |
+| `archive.gzip(données, [niveau])` | Compresse des données au format gzip. |
+| `archive.gunzip(données)` | Décompresse des données gzip (membres successifs acceptés). |
 | `archive.gzipfichier(source, [destination], [niveau])` | Compresse un fichier (destination : source.gz) ; renvoie la destination. |
 | `archive.gunzipfichier(source, [destination])` | Décompresse un fichier .gz ; renvoie la destination. |
-| `archive.deflate(donnees, [niveau])` | Flux deflate brut (RFC 1951). |
-| `archive.inflate(donnees)` | Décompresse un flux deflate brut. |
-| `archive.zlib(donnees, [niveau])` | Flux zlib (RFC 1950). |
-| `archive.dezlib(donnees)` | Décompresse un flux zlib. |
-| `archive.crc32(donnees)` | Somme CRC-32 (entier). |
-| `archive.adler32(donnees)` | Somme Adler-32 (entier). |
+| `archive.deflate(données, [niveau])` | Flux deflate brut (RFC 1951). |
+| `archive.inflate(données)` | Décompresse un flux deflate brut. |
+| `archive.zlib(données, [niveau])` | Flux zlib (RFC 1950). |
+| `archive.dezlib(données)` | Décompresse un flux zlib. |
+| `archive.crc32(données)` | Somme CRC-32 (entier). |
+| `archive.adler32(données)` | Somme Adler-32 (entier). |
 | `archive.correspond(motif, nom)` | Vrai si le nom correspond au motif (* et ?, sans distinction de casse ; un motif sans / s'applique aussi au seul nom du fichier). |
 | `a:liste([motif])` | Entrées : liste de {nom, chemin, taille, compresse, date (secondes Unix), dossier, mode, lien}. |
 | `a:noms()` | Noms des fichiers (sans les dossiers). |
@@ -2398,7 +2415,7 @@ Archives zip, tar, tar.gz et gzip, en Nim pur - disponible par son nom (`archive
 | `a:existe(nom)` | Vrai si l'entrée existe. |
 | `a:infos(nom)` | Fiche d'une entrée ou nul. |
 | `a:lire([nom])` | Contenu d'une entrée (texte ou octets), nul si elle n'existe pas ; sans nom pour un .gz. |
-| `a:extraire([dossier], [motif \| {noms} \| {motif=, ecraser=, aplatir=}])` | Extrait tout ou partie ; renvoie la liste des fichiers écrits. |
+| `a:extraire([dossier], [motif \| {noms} \| {motif=, écraser=, aplatir=}])` | Extrait tout ou partie ; renvoie la liste des fichiers écrits. |
 | `a:extrairefichier(nom, chemin)` | Extrait une entrée vers un fichier ; faux si elle n'existe pas. |
 | `a:format()` | "zip", "tar", "targz" ou "gzip". |
 | `a:chemin()` | Chemin de l'archive. |
@@ -2417,25 +2434,25 @@ Protocole MQTT 3.1.1 (client et serveur), en Nim pur - disponible par son nom (`
 
 | Appel | Rôle |
 | --- | --- |
-| `mqtt.connecter([hote], [port], [{id=, utilisateur=, motdepasse=, tls=, maintien=60, propre=vrai, testament=, reconnecter=, delai=10}])` | Connexion à un serveur MQTT (port 1883, 8883 en TLS) ; renvoie un client. id : identifiant (aléatoire par défaut) ; maintien : secondes entre deux signes de vie ; propre = faux : session persistante (abonnements et messages QoS 1-2 gardés par le serveur) ; testament = {sujet=, message=, qos=, retenu=} : publié par le serveur si la connexion se perd ; reconnecter = vrai : reconnexion et réabonnement automatiques ; delai : attente maximale des réponses (secondes). |
-| `mqtt.serveur([port=1883], [{hote="0.0.0.0", utilisateurs={nom=motdepasse}, anonymes=vrai, file=1000}])` | Démarre un serveur MQTT (broker) sur son propre fil d'exécution : messages retenus, testaments, QoS 0 à 2, sessions persistantes (file : messages gardés par client absent), comptes (anonymes = faux : compte obligatoire). Port 0 : port libre choisi par le système. Arrêté à la fin du programme. |
+| `mqtt.connecter([hôte], [port], [{id=, utilisateur=, motdepasse=, tls=, maintien=60, propre=vrai, testament=, reconnecter=, délai=10}])` | Connexion à un serveur MQTT (port 1883, 8883 en TLS) ; renvoie un client. id : identifiant (aléatoire par défaut) ; maintien : secondes entre deux signes de vie ; propre = faux : session persistante (abonnements et messages QoS 1-2 gardés par le serveur) ; testament = {sujet=, message=, qos=, retenu=} : publié par le serveur si la connexion se perd ; reconnecter = vrai : reconnexion et réabonnement automatiques ; délai : attente maximale des réponses (secondes). |
+| `mqtt.serveur([port=1883], [{hôte="0.0.0.0", utilisateurs={nom=motdepasse}, anonymes=vrai, file=1000}])` | Démarre un serveur MQTT (broker) sur son propre fil d'exécution : messages retenus, testaments, QoS 0 à 2, sessions persistantes (file : messages gardés par client absent), comptes (anonymes = faux : compte obligatoire). Port 0 : port libre choisi par le système. Arrêté à la fin du programme. |
 | `mqtt.correspond(filtre, sujet)` | Vrai si le sujet correspond au filtre (+ : un niveau, # : tous les niveaux suivants). |
 | `c:publier(sujet, message, [{qos=0, retenu=faux, attendre=vrai}])` | Publie un message (texte, octets ; une table est encodée en JSON). QoS 1 et 2 : attend l'accusé du serveur (attendre = faux : sans attendre). retenu : le serveur garde le dernier message du sujet pour les futurs abonnés (message vide : l'efface). Aussi c:publier(sujet, message, qos, retenu). |
-| `c:abonner(filtre \| {filtres}, [qos], [@procedure])` | S'abonne (jokers + et #) ; la procédure reçoit chaque message {sujet, message, qos, retenu, doublon, horodatage} lors de c:traiter() ou c:attendre(). Renvoie la QoS accordée (faux si refusé), une liste pour plusieurs filtres. |
-| `c:desabonner(filtre \| {filtres})` | Se désabonne. |
+| `c:abonner(filtre \| {filtres}, [qos], [@procédure])` | S'abonne (jokers + et #) ; la procédure reçoit chaque message {sujet, message, qos, retenu, doublon, horodatage} lors de c:traiter() ou c:attendre(). Renvoie la QoS accordée (faux si refusé), une liste pour plusieurs filtres. |
+| `c:désabonner(filtre \| {filtres})` | Se désabonne. |
 | `c:abonnements()` | Liste de {filtre, qos, procedure}. |
-| `c:traiter([delai=0])` | Reçoit les messages arrivés (attente au plus delai secondes) et les distribue aux procédures des abonnements (ou à c:surmessage) ; maintient la connexion. Renvoie le nombre de messages distribués. À appeler régulièrement, par exemple par une minuterie. |
+| `c:traiter([délai=0])` | Reçoit les messages arrivés (attente au plus délai secondes) et les distribue aux procédures des abonnements (ou à c:surmessage) ; maintient la connexion. Renvoie le nombre de messages distribués. À appeler régulièrement, par exemple par une minuterie. |
 | `c:attendre(secondes)` | Traite les messages pendant la durée donnée (programmes sans fenêtre) ; renvoie le nombre distribué. |
-| `c:recevoir([delai])` | Message suivant sans procédure associée (attente au plus delai secondes ; sans délai : jusqu'à l'arrivée d'un message) ; nul sinon. |
+| `c:recevoir([délai])` | Message suivant sans procédure associée (attente au plus délai secondes ; sans délai : jusqu'à l'arrivée d'un message) ; nul sinon. |
 | `c:enattente()` | Nombre de messages reçus non encore lus. |
-| `c:surmessage(@procedure)` | Procédure appelée pour les messages qu'aucune procédure d'abonnement ne prend. |
-| `c:suretat(@procedure)` | Procédure appelée avec "deconnecte" ou "reconnecte" quand la connexion change. |
+| `c:surmessage(@procédure)` | Procédure appelée pour les messages qu'aucune procédure d'abonnement ne prend. |
+| `c:surétat(@procédure)` | Procédure appelée avec "deconnecte" ou "reconnecte" quand la connexion change. |
 | `c:connecte()` | Vrai si la connexion est ouverte. |
 | `c:reconnecter()` | Rouvre la connexion et rétablit les abonnements. |
-| `c:deconnecter()` | Ferme proprement la connexion (sans testament). |
+| `c:déconnecter()` | Ferme proprement la connexion (sans testament). |
 | `c:ping()` | Aller-retour avec le serveur, en secondes. |
 | `c:infos()` | {id, hote, port, tls, connecte, recus, envoyes, enattente, abonnements, session, erreur}. |
-| `s:arreter()` | Arrête le serveur. |
+| `s:arrêter()` | Arrête le serveur. |
 | `s:actif()` | Vrai tant que le serveur fonctionne. |
 | `s:port()` | Port d'écoute. |
 | `s:clients()` | Clients et sessions : liste de {id, adresse, connecte, utilisateur, enattente, abonnements = {{filtre, qos}}}. |
@@ -2453,15 +2470,15 @@ Texte des documents (PDF, HTML, Markdown, DOCX, ODT, EPUB), passages, mots-clés
 | `document.pdf(chemin, [pages])` | Texte d'un PDF : {texte, pages (liste, une entrée par page), titre, auteur, nombre}. |
 | `document.html(html, [url])` | Texte d'une page HTML (contenu principal, sans scripts ni menus) : {texte, titre, description, liens = {{texte, url}}} ; url : adresse de la page, pour rendre les liens absolus. |
 | `document.markdown(texte)` | Texte brut d'un document Markdown (sans balisage). |
-| `document.entites(texte)` | Remplace les entités HTML (&eacute; &#233; &amp;...). |
+| `document.entités(texte)` | Remplace les entités HTML (&eacute; &#233; &amp;...). |
 | `document.langue(texte)` | Langue probable : "fr", "en", "de", "es", "it" ou "". |
 | `document.mots(texte, [tous])` | Mots en minuscules (élisions retirées) ; sans les mots vides (le, de, the...) sauf si tous = vrai. |
-| `document.cle(mot)` | Clef de comparaison d'un mot : minuscules, sans accents, sans pluriel simple (« Données » -> « donnee »). |
+| `document.clé(mot)` | Clef de comparaison d'un mot : minuscules, sans accents, sans pluriel simple (« Données » -> « donnee »). |
 | `document.phrases(texte)` | Liste des phrases. |
-| `document.decouper(texte, [{taille=900, chevauchement=150}])` | Passages d'environ taille caractères, coupés entre paragraphes ou phrases et qui se recouvrent : liste de {texte, debut, fin, numero}. |
-| `document.motscles(texte, [max=20])` | Termes caractéristiques d'un texte (mots et expressions) : {terme, cle, nombre}. |
+| `document.découper(texte, [{taille=900, chevauchement=150}])` | Passages d'environ taille caractères, coupés entre paragraphes ou phrases et qui se recouvrent : liste de {texte, debut, fin, numero}. |
+| `document.motsclés(texte, [max=20])` | Termes caractéristiques d'un texte (mots et expressions) : {terme, cle, nombre}. |
 | `document.concepts(passages, [{max=40, min=2, liens=4, seuil=0.12}])` | Carte des concepts d'un ensemble de passages (textes ou {texte=, source=}) : {concepts = {{terme, cle, poids (0 à 1), frequence, passages, sources}}, liens = {{a, b, poids, nombre}}} ; a et b sont des clefs de concepts, reliés quand ils apparaissent dans les mêmes passages. |
-| `document.disposer(noeuds, liens, [{largeur=1200, hauteur=800, iterations=300}])` | Disposition d'un graphe par forces (noeuds : identifiants ou {id=, taille=, x=, y=} ; liens : {a=, b=, poids=}) ; renvoie {id = {x, y}}. Des nœuds déjà placés (x, y) bougent peu : une carte qui grandit reste reconnaissable. |
+| `document.disposer(noeuds, liens, [{largeur=1200, hauteur=800, itérations=300}])` | Disposition d'un graphe par forces (noeuds : identifiants ou {id=, taille=, x=, y=} ; liens : {a=, b=, poids=}) ; renvoie {id = {x, y}}. Des nœuds déjà placés (x, y) bougent peu : une carte qui grandit reste reconnaissable. |
 | `document.extraits(textes, question, [n=3])` | Phrases les plus proches d'une question (termes communs pondérés par leur rareté) : liste de {phrase, source, score}. textes : texte ou liste de {texte=, source=}. |
 
 ### Paquet `wdreka`
@@ -2470,10 +2487,10 @@ Solveur de contraintes CP-SAT de wdreka (langage NCP), en Nim pur - disponible p
 
 | Appel | Rôle |
 | --- | --- |
-| `wdreka.modele(texte)` | Compile un modèle NCP (var, let, const, constraint, forall, solve satisfy \| minimize \| maximize \| all ; contraintes alldifferent, cumulative, disjunctive, reservoir, windows, table, circuit, count, sum, min, max…). Erreur « wdreka : ligne N : … » si le texte est incorrect. |
-| `wdreka.resoudre(texte, [options])` | Compile et résout en une fois ; le résultat a en plus le champ modele. |
-| `wdreka.verifier(texte)` | nul si le modèle se compile, sinon {ligne, message}. |
-| `m:resoudre([{delai=0, solutions=0, solution=@proc}])` | Résout : délai en secondes (0 : sans limite), nombre maximal de solutions (solve all), procédure appelée à chaque solution ou amélioration avec {solution, objectif, duree} (renvoyer faux arrête). Renvoie {statut, solutions, complet, genre, objectif, duree, statistiques} ; statut : optimal, solution, toutes, infaisable, temps, arrete. |
+| `wdreka.modèle(texte)` | Compile un modèle NCP (var, let, const, constraint, forall, solve satisfy \| minimize \| maximize \| all ; contraintes alldifferent, cumulative, disjunctive, reservoir, windows, table, circuit, count, sum, min, max…). Erreur « wdreka : ligne N : … » si le texte est incorrect. |
+| `wdreka.résoudre(texte, [options])` | Compile et résout en une fois ; le résultat a en plus le champ modele. |
+| `wdreka.vérifier(texte)` | nul si le modèle se compile, sinon {ligne, message}. |
+| `m:résoudre([{délai=0, solutions=0, solution=@proc}])` | Résout : délai en secondes (0 : sans limite), nombre maximal de solutions (solve all), procédure appelée à chaque solution ou amélioration avec {solution, objectif, duree} (renvoyer faux arrête). Renvoie {statut, solutions, complet, genre, objectif, duree, statistiques} ; statut : optimal, solution, toutes, infaisable, temps, arrete. |
 | `m:valeur(nom)` | Valeur d'un nom du modèle dans la dernière solution : entier, booléen, ou liste (tableaux, imbriqués s'ils ont plusieurs dimensions) ; nul sans solution. |
 | `m:vrais(nom)` | Indices (base 0) des éléments vrais d'un tableau booléen ; pour un tableau à plusieurs dimensions, leurs coordonnées {i, j, …}. |
 | `m:contient(nom)` | Vrai si le modèle définit ce nom. |
@@ -2481,7 +2498,7 @@ Solveur de contraintes CP-SAT de wdreka (langage NCP), en Nim pur - disponible p
 | `m:objectif()` | Objectif de la dernière solution (nul sans objectif). |
 | `m:bornes()` | Bornes connues de l'objectif (deux valeurs). |
 | `m:progression()` | Pendant ou après la résolution (depuis un autre gestionnaire, par exemple une minuterie) : {encours, solutions, objectif, duree, conflits, decisions, statut}. |
-| `m:arreter()` | Arrête la résolution en cours ; la meilleure solution trouvée est gardée. |
+| `m:arrêter()` | Arrête la résolution en cours ; la meilleure solution trouvée est gardée. |
 | `m:statistiques()` | Taille et effort : {booleens, entiers, clauses, propagateurs, apprises, conflits, decisions, propagations, redemarrages}. |
 | `m:texte()` | Texte NCP du modèle. |
 
@@ -2493,19 +2510,19 @@ Accès direct aux périphériques USB (libusb-1.0) : pilotes en espace utilisate
 | --- | --- |
 | `usb.disponible()` | Vrai si la bibliothèque libusb-1.0 est chargée (voir usb.erreur()). |
 | `usb.erreur()` | Raison pour laquelle libusb n'a pas pu être chargée ("" sinon). |
-| `usb.peripheriques([vendeur, produit])` | Liste des périphériques : {bus, adresse, vendeur, produit, id ("04a9:190e"), version (bcdDevice), usb (bcdUSB), classe, vitesse}. |
-| `usb.ouvrir(vendeur, produit, [{bus=, adresse=, interface=0, reclamer=vrai, configuration=}])` | Ouvre le premier périphérique correspondant (nul s'il est absent) et réclame son interface (le pilote du système est détaché sous Linux). Erreur explicite si l'accès est refusé. |
+| `usb.périphériques([vendeur, produit])` | Liste des périphériques : {bus, adresse, vendeur, produit, id ("04a9:190e"), version (bcdDevice), usb (bcdUSB), classe, vitesse}. |
+| `usb.ouvrir(vendeur, produit, [{bus=, adresse=, interface=0, réclamer=vrai, configuration=}])` | Ouvre le premier périphérique correspondant (nul s'il est absent) et réclame son interface (le pilote du système est détaché sous Linux). Erreur explicite si l'accès est refusé. |
 | `p:descripteur()` | Description : bus, adresse, vendeur, produit, version, vitesse, fabricant, nom, serie. |
 | `p:points()` | Points de terminaison de la configuration active : {adresse, sens (entree, sortie), genre (controle, isochrone, bulk, interruption), taille, interface}. |
 | `p:configuration([n])` | Configuration active (la change si n est donné). |
-| `p:reclamer([interface])` | Réclame une interface (0 par défaut). |
-| `p:liberer([interface])` | Libère une interface. |
-| `p:controle(type, requete, valeur, index, donnees \| longueur, [delai_ms=5000])` | Transfert de contrôle. Sens donné par le bit 7 de type : entrant (0x80) → renvoie les octets lus (longueur demandée) ; sortant → envoie donnees (octets) et renvoie le nombre envoyé. |
-| `p:lire(point, longueur, [delai_ms=30000])` | Transfert bulk entrant : renvoie les octets reçus (au plus longueur). |
-| `p:ecrire(point, donnees, [delai_ms=30000])` | Transfert bulk sortant : renvoie le nombre d'octets envoyés. |
-| `p:interruption(point, longueur, [delai_ms=1000])` | Transfert d'interruption entrant ; nul si rien n'arrive dans le délai. |
-| `p:debloquer(point)` | Efface l'état bloqué (halt) d'un point de terminaison. |
-| `p:reinitialiser()` | Réinitialise le périphérique (réénumération USB). |
+| `p:réclamer([interface])` | Réclame une interface (0 par défaut). |
+| `p:libérer([interface])` | Libère une interface. |
+| `p:contrôle(type, requête, valeur, index, données \| longueur, [délai_ms=5000])` | Transfert de contrôle. Sens donné par le bit 7 de type : entrant (0x80) → renvoie les octets lus (longueur demandée) ; sortant → envoie données (octets) et renvoie le nombre envoyé. |
+| `p:lire(point, longueur, [délai_ms=30000])` | Transfert bulk entrant : renvoie les octets reçus (au plus longueur). |
+| `p:écrire(point, données, [délai_ms=30000])` | Transfert bulk sortant : renvoie le nombre d'octets envoyés. |
+| `p:interruption(point, longueur, [délai_ms=1000])` | Transfert d'interruption entrant ; nul si rien n'arrive dans le délai. |
+| `p:débloquer(point)` | Efface l'état bloqué (halt) d'un point de terminaison. |
+| `p:réinitialiser()` | Réinitialise le périphérique (réénumération USB). |
 | `p:tracer([chemin])` | Journalise chaque transfert dans un fichier (sans chemin : arrête) ; utile pour comparer avec une capture usbmon ou Wireshark. |
 | `p:statistiques()` | {transferts, octetslus, octetsecrits, ouvert}. |
 | `p:fermer()` | Libère les interfaces et ferme le périphérique (fait aussi à la fin du programme). |
@@ -2519,8 +2536,8 @@ Images matricielles 8 / 16 bits (scanner, capteur) : assemblage, retouches, PNG,
 | `trame.nouvelle(largeur, hauteur, [canaux=3, profondeur=8, {dpi=, cis=, valeur=}])` | Nouvelle image (canaux 1 ou 3, profondeur 8 ou 16 bits). hauteur 0 et cis = vrai : image à remplir par t:ajouter avec des lignes séparées R, G, B (capteur CIS). |
 | `trame.depuisoctets(octets, largeur, [hauteur, canaux=3, profondeur=8, {dpi=, cis=}])` | Image à partir de données brutes (lignes, canaux entrelacés, 16 bits petit-boutistes ; cis : une ligne par canal). |
 | `trame.mire(largeur, hauteur, [dpi=100])` | Mire de test en couleurs (bandes, dégradé, cercles, grille de 2 cm, lignes de texte). |
-| `trame.pdf(chemin, {trames}, [{qualite=85, sansperte=faux}])` | PDF d'une page par image (taille selon le dpi de chaque image) ; JPEG, ou Flate avec sansperte. |
-| `trame.mediane16(octets, lignes, elements, [centile=0.5])` | Pour des mots de 16 bits rangés en lignes : la valeur au centile de chaque colonne (moyenne robuste d'étalonnage). |
+| `trame.pdf(chemin, {trames}, [{qualité=85, sansperte=faux}])` | PDF d'une page par image (taille selon le dpi de chaque image) ; JPEG, ou Flate avec sansperte. |
+| `trame.médiane16(octets, lignes, éléments, [centile=0.5])` | Pour des mots de 16 bits rangés en lignes : la valeur au centile de chaque colonne (moyenne robuste d'étalonnage). |
 | `trame.moyennes16(octets, [segments=1])` | Moyenne des mots de 16 bits de chacun des segments consécutifs (ex. lignes R, G, B). |
 | `t:largeur()` | Largeur en pixels. |
 | `t:hauteur()` | Hauteur en pixels. |
@@ -2537,30 +2554,30 @@ Images matricielles 8 / 16 bits (scanner, capteur) : assemblage, retouches, PNG,
 | `t:gris()` | Nouvelle image en niveaux de gris (luminance). |
 | `t:trait([seuil=128])` | Nouvelle image noir et blanc (0 / 255). |
 | `t:pivoter(angle)` | Nouvelle image tournée de 90, 180 ou 270 degrés (sens horaire). |
-| `t:niveaux({gamma=1, luminosite=0, contraste=0, noir=0, blanc=1})` | Corrige l'image sur place : noir et blanc (fractions), gamma, contraste et luminosité (-100 à 100). |
+| `t:niveaux({gamma=1, luminosité=0, contraste=0, noir=0, blanc=1})` | Corrige l'image sur place : noir et blanc (fractions), gamma, contraste et luminosité (-100 à 100). |
 | `t:statistiques()` | Par canal : {min, max, moyenne}. |
 | `t:pixel(x, y)` | Valeurs des canaux d'un pixel. |
-| `t:enregistrer(chemin, [{qualite=88, dpi=, sansperte=}])` | Enregistre selon l'extension : .png (8 / 16 bits), .jpg (qualité 1 à 100), .tif (non compressé, 8 / 16 bits), .pnm / .ppm / .pgm, .pdf ; renvoie la taille du fichier. |
-| `t:capter({x=, y=, pixels=, resolution=, canal=, profondeur=16, lampe=vrai, gain=1, noir=0.03, bruit=0.004, decalage=0, vignetage=0.15, ombrage=, coefficient=0x4000, gamma=})` | Simulation d'un capteur de scanner lisant l'image comme un document posé sur la vitre : une ligne de pixels (16 ou 8 bits) à la position y (pouces), avec sensibilité inégale des pixels, courant d'obscurité, bruit, correction d'ombrage (4 octets par pixel : noir, gain) et table gamma comme le ferait le circuit du scanner. Sert à essayer un pilote sans le matériel. |
+| `t:enregistrer(chemin, [{qualité=88, dpi=, sansperte=}])` | Enregistre selon l'extension : .png (8 / 16 bits), .jpg (qualité 1 à 100), .tif (non compressé, 8 / 16 bits), .pnm / .ppm / .pgm, .pdf ; renvoie la taille du fichier. |
+| `t:capter({x=, y=, pixels=, résolution=, canal=, profondeur=16, lampe=vrai, gain=1, noir=0.03, bruit=0.004, décalage=0, vignetage=0.15, ombrage=, coefficient=0x4000, gamma=})` | Simulation d'un capteur de scanner lisant l'image comme un document posé sur la vitre : une ligne de pixels (16 ou 8 bits) à la position y (pouces), avec sensibilité inégale des pixels, courant d'obscurité, bruit, correction d'ombrage (4 octets par pixel : noir, gain) et table gamma comme le ferait le circuit du scanner. Sert à essayer un pilote sans le matériel. |
 
-### Paquet `tache`
+### Paquet `tâche`
 
-Tâches coopératives - disponible par son nom (`tache.…`) ou par `paquet("tache")`.
+Tâches coopératives - disponible par son nom (`tâche.…`) ou par `paquet("tache")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `tache.lancer(@proc, ...)` | Crée une tâche qui exécutera proc(...) ; elle démarre au prochain tache.executer(), tache.attendre() ou attente. |
-| `tache.executer()` | Fait tourner les tâches jusqu'à ce qu'elles soient toutes terminées. |
-| `tache.attendre(secondes)` | Dans une tâche : la suspend ; ailleurs : attend en faisant tourner les tâches. |
-| `tache.ceder()` | Rend la main aux autres tâches. |
-| `tache.canal([capacite])` | Canal de communication (capacité 0 = illimitée). |
-| `tache.nombre()` | Nombre de tâches en cours. |
-| `tache.maintenant()` | Heure en secondes (avec décimales). |
+| `tâche.lancer(@proc, ...)` | Crée une tâche qui exécutera proc(...) ; elle démarre au prochain tâche.exécuter(), tâche.attendre() ou attente. |
+| `tâche.exécuter()` | Fait tourner les tâches jusqu'à ce qu'elles soient toutes terminées. |
+| `tâche.attendre(secondes)` | Dans une tâche : la suspend ; ailleurs : attend en faisant tourner les tâches. |
+| `tâche.céder()` | Rend la main aux autres tâches. |
+| `tâche.canal([capacité])` | Canal de communication (capacité 0 = illimitée). |
+| `tâche.nombre()` | Nombre de tâches en cours. |
+| `tâche.maintenant()` | Heure en secondes (avec décimales). |
 | `t:attendre()` | Attend la fin d'une tâche et renvoie son résultat. |
-| `t:etat()` | "suspendue", "en cours", "terminee" ou "erreur". |
+| `t:état()` | "suspendue", "en cours", "terminee" ou "erreur". |
 | `t:annuler()` | Arrête une tâche suspendue. |
 | `c:envoyer(valeur)` | Envoie une valeur (attend si le canal est plein). |
-| `c:recevoir([delai])` | Reçoit une valeur (attend si vide) ; nul après le délai. |
+| `c:recevoir([délai])` | Reçoit une valeur (attend si vide) ; nul après le délai. |
 | `c:nombre()` | Nombre de valeurs en attente. |
 
 ### Paquet `fil`
@@ -2569,15 +2586,15 @@ Fils d'exécution du système (interpréteurs séparés, messages) - disponible 
 
 | Appel | Rôle |
 | --- | --- |
-| `fil.demarrer(code_ou_fichier, ...)` | Lance un fil qui exécute du code Lexis+ (chaîne) ou un fichier .prg, avec ses propres variables ; renvoie le fil. |
+| `fil.démarrer(code_ou_fichier, ...)` | Lance un fil qui exécute du code Lexis+ (chaîne) ou un fichier .prg, avec ses propres variables ; renvoie le fil. |
 | `fil.envoyer(valeur)` | Dans le fil : envoie une valeur au programme qui l'a lancé. |
-| `fil.recevoir([delai])` | Dans le fil : reçoit une valeur (nul après le délai). |
-| `fil.estenfant()` | Vrai dans un fil lancé par fil.demarrer. |
+| `fil.recevoir([délai])` | Dans le fil : reçoit une valeur (nul après le délai). |
+| `fil.estenfant()` | Vrai dans un fil lancé par fil.démarrer. |
 | `f:envoyer(valeur)` | Envoie une valeur au fil (tables, chaînes, nombres, logiques). |
-| `f:recevoir([delai])` | Reçoit une valeur du fil ; nul après le délai. |
+| `f:recevoir([délai])` | Reçoit une valeur du fil ; nul après le délai. |
 | `f:actif()` | Vrai tant que le fil s'exécute. |
 | `f:joindre()` | Attend la fin du fil ; son erreur éventuelle est relevée. |
-| `f:arreter()` | Demande l'arrêt du fil. |
+| `f:arrêter()` | Demande l'arrêt du fil. |
 
 ### Paquet `llm`
 
@@ -2588,57 +2605,57 @@ Modèles de langage GGUF (Llama 3, Mistral, Qwen) : dialogue, pièces jointes, J
 | `llm.charger(chemin, {fils=0, verbeux=faux})` | Charge un modèle GGUF (fichier « mappé » : quasi instantané) ; renvoie un modèle. |
 | `llm.version()` | Version de la bibliothèque nimllm. |
 | `llm.fils([n])` | Nombre de fils de calcul (0 = tous les cœurs) ; renvoie le nombre utilisé. |
-| `llm.echantillonnage([table])` | Réglages d'échantillonnage par défaut (complétés par la table) : temperature, topk, topp, minp, repetition, fenetre, presence, frequence, graine, biais. |
+| `llm.échantillonnage([table])` | Réglages d'échantillonnage par défaut (complétés par la table) : temperature, topk, topp, minp, repetition, fenetre, presence, frequence, graine, biais. |
 | `llm.glouton([table])` | Réglages du décodage glouton (déterministe). |
-| `llm.echantillonneur([reglages])` | Échantillonneur manuel : s:tirer(logits), s:accepter(id). |
+| `llm.échantillonneur([réglages])` | Échantillonneur manuel : s:tirer(logits), s:accepter(id). |
 | `llm.joindre(chemin)` | Pièce jointe lue sur le disque (texte, CSV, JSON, PDF, PNG/BMP, WAV...). |
 | `llm.joindretexte(nom, contenu)` | Pièce jointe construite en mémoire. |
-| `llm.joindredonnees(nom, octets)` | Pièce jointe à partir d'octets (le type est déduit du nom et du contenu). |
+| `llm.joindredonnées(nom, octets)` | Pièce jointe à partir d'octets (le type est déduit du nom et du contenu). |
 | `llm.extrairejson(texte)` | Premier objet JSON trouvé dans un texte (table) ou nul. |
 | `llm.sansbalises(texte)` | Retire les balises ``` d'un bloc de code. |
-| `llm.similarite(v1, v2)` | Similarité cosinus de deux vecteurs (m:vecteur). |
+| `llm.similarité(v1, v2)` | Similarité cosinus de deux vecteurs (m:vecteur). |
 | `llm.prompt(gabarit, messages[, suite=vrai])` | Texte d'un dialogue {{role=, contenu=}...} mis en forme (llama3, chatml, mistral, llama2, gemma, phi3). |
 | `llm.gabarits()` | Liste des gabarits de conversation. |
 | `llm.tokeniseur(chemin)` | Tokeniseur seul lu dans un fichier GGUF. |
-| `llm.predecouper(texte[, mode])` | Pré-découpage avant BPE (llama3, qwen2, gpt2). |
-| `m:conversation({systeme=, contexte=4096, maxtokens=512, echantillonnage=, gabarit="auto", langue="fr", arrets=})` | Nouvelle conversation (le texte seul est accepté comme prompt système). |
+| `llm.prédécouper(texte[, mode])` | Pré-découpage avant BPE (llama3, qwen2, gpt2). |
+| `m:conversation({système=, contexte=4096, maxtokens=512, échantillonnage=, gabarit="auto", langue="fr", arrêts=})` | Nouvelle conversation (le texte seul est accepté comme prompt système). |
 | `m:contexte([taille])` | Contexte brut (cache KV) : evaluer, completer, generer. |
-| `m:decrire()` | Résumé du modèle. |
+| `m:décrire()` | Résumé du modèle. |
 | `m:vecteur(texte)` | Vecteur (embedding) d'un texte. |
-| `m:perplexite(texte)` | Perplexité d'un texte (plus elle est basse, plus le texte est attendu). |
+| `m:perplexité(texte)` | Perplexité d'un texte (plus elle est basse, plus le texte est attendu). |
 | `m:appliquerlora(chemin)` | Applique un adaptateur LoRA (.lora.gguf) à la volée. |
 | `m:retirerlora()` | Retire l'adaptateur LoRA. |
 | `m:fermer()` | Libère le modèle. |
 | `m.tokeniseur` | Tokeniseur du modèle (propriétés : nom, architecture, couches, dimension, vocabulaire, contexte_max, parametres, gabarit). |
 | `c:demander(question[, options \| @flux])` | Réponse (fiche texte, brut, fichiers, json, tokensprompt, tokensgeneres, arret, secondes, vitesse ; s'affiche comme son texte). Options : pieces, format (texte, markdown, json, image, audio, fichier), sortie, schema, maxtokens, flux=@proc(morceau) qui renvoie faux pour interrompre. |
-| `c:demanderjson(question[, schema])` | Réponse JSON convertie en table (clefs en majuscules). |
-| `c:regenerer([@flux])` | Nouveau tirage de la dernière réponse. |
+| `c:demanderjson(question[, schéma])` | Réponse JSON convertie en table (clefs en majuscules). |
+| `c:régénérer([@flux])` | Nouveau tirage de la dernière réponse. |
 | `c:prolonger([maxtokens, @flux])` | Prolonge la dernière réponse. |
-| `c:generer([options \| @flux])` | Réponse de l'assistant à l'historique actuel (après c:ajouter). |
-| `c:ajouter(role, texte)` | Ajoute un message (systeme, utilisateur, assistant) : exemples « few-shot », résultats d'outils. |
+| `c:générer([options \| @flux])` | Réponse de l'assistant à l'historique actuel (après c:ajouter). |
+| `c:ajouter(rôle, texte)` | Ajoute un message (systeme, utilisateur, assistant) : exemples « few-shot », résultats d'outils. |
 | `c:annuler()` | Retire le dernier échange. |
-| `c:reinitialiser()` | Oublie l'historique (garde le prompt système). |
+| `c:réinitialiser()` | Oublie l'historique (garde le prompt système). |
 | `c:enregistrer(chemin)` | Enregistre la conversation (JSON). |
 | `c:charger(chemin)` | Recharge une conversation ; renvoie le nombre de messages. |
-| `c:etat()` | État du contexte (tokens, messages, vitesse). |
+| `c:état()` | État du contexte (tokens, messages, vitesse). |
 | `c:prompt([question])` | Texte exact envoyé au modèle. |
 | `c:tokensprompt()` | Tokens de l'historique mis en forme. |
-| `c.systeme` | Propriétés : systeme, maxtokens, arrets, echantillonnage, tailleimage, voix, essaisjson, langue, sansreflexion, gabarit ; lecture seule : historique, messages, tokens, contexte, memoire. |
-| `x:evaluer(ids)` | Ajoute des tokens au contexte et renvoie les logits du dernier. |
-| `x:completer(texte[, options \| @flux])` | Complétion brute (sans gabarit de conversation). |
-| `x:generer(ids[, options \| @flux])` | Génère une suite à partir de tokens. |
-| `x:reinitialiser()` | Vide le contexte. |
+| `c.système` | Propriétés : systeme, maxtokens, arrets, echantillonnage, tailleimage, voix, essaisjson, langue, sansreflexion, gabarit ; lecture seule : historique, messages, tokens, contexte, memoire. |
+| `x:évaluer(ids)` | Ajoute des tokens au contexte et renvoie les logits du dernier. |
+| `x:compléter(texte[, options \| @flux])` | Complétion brute (sans gabarit de conversation). |
+| `x:générer(ids[, options \| @flux])` | Génère une suite à partir de tokens. |
+| `x:réinitialiser()` | Vide le contexte. |
 | `x:tronquer(n)` | Ne garde que les n premiers tokens. |
 | `l:meilleurs([n])` | Les n tokens les plus probables : {{id=, proba=}...}. |
 | `l:valeur(id)` | Logit d'un token. |
 | `l:argmax()` | Token le plus probable. |
 | `s:tirer(logits)` | Tire un token selon les réglages. |
 | `s:accepter(id)` | Mémorise un token (pénalités de répétition). |
-| `t:encoder(texte[, bos=faux, speciaux=vrai])` | Liste des identifiants de tokens. |
-| `t:decoder(ids[, speciaux=faux])` | Texte d'une liste de tokens. |
-| `t:morceau(id[, special=faux])` | Texte d'un token. |
+| `t:encoder(texte[, bos=faux, spéciaux=vrai])` | Liste des identifiants de tokens. |
+| `t:décoder(ids[, spéciaux=faux])` | Texte d'une liste de tokens. |
+| `t:morceau(id[, spécial=faux])` | Texte d'un token. |
 | `t:id(texte)` | Identifiant d'un token (nul s'il n'existe pas). |
-| `t:estspecial(id)` | Vrai pour un token spécial. |
+| `t:estspécial(id)` | Vrai pour un token spécial. |
 | `t:enregistrer(chemin)` | Enregistre le tokeniseur dans un fichier GGUF. |
 | `t.taille` | Propriétés : taille, bos, eos, pad, inconnu, fins, fusions, type, gabarit, ajoutebos. |
 | `p:texte([max])` | Texte inséré dans le message (propriétés : nom, type, mime, contenu, taille, largeur, hauteur, image). |
@@ -2650,18 +2667,18 @@ Fichiers GGUF : métadonnées, tenseurs, quantification, fusion LoRA - disponibl
 | Appel | Rôle |
 | --- | --- |
 | `gguf.ouvrir(chemin)` | Ouvre un fichier GGUF (lecture seule, mappé en mémoire). |
-| `gguf.quantifiermodele(entree, sortie[, type="q4_k", garder_sortie=vrai])` | Re-quantifie un modèle (f32, f16, bf16, q8_0, q6_k, q5_k, q5_0, q5_1, q4_k, q4_0, q4_1...). |
+| `gguf.quantifiermodèle(entrée, sortie[, type="q4_k", garder_sortie=vrai])` | Re-quantifie un modèle (f32, f16, bf16, q8_0, q6_k, q5_k, q5_0, q5_1, q4_k, q4_0, q4_1...). |
 | `gguf.fusionnerlora(base, adaptateur, sortie[, type="q8_0"])` | Fusionne un adaptateur LoRA dans un nouveau modèle autonome. |
 | `gguf.types()` | Types de poids utilisables pour la quantification. |
 | `gguf.bitsparpoids(type)` | Nombre moyen de bits par poids d'un type. |
 | `gguf.quantifier(type, valeurs)` | Quantifie puis relit une liste : {octets=, valeurs=, erreur=}. |
-| `g:decrire([max_tenseurs])` | Résumé du fichier. |
-| `g:existe(cle)` | Vrai si la métadonnée existe. |
-| `g:valeur(cle)` | Valeur d'une métadonnée (nombre, texte, logique ou liste). |
-| `g:texte(cle[, defaut])` | Métadonnée texte. |
-| `g:entier(cle[, defaut])` | Métadonnée entière. |
-| `g:reel(cle[, defaut])` | Métadonnée réelle. |
-| `g:cles()` | Liste des clefs de métadonnées. |
+| `g:décrire([max_tenseurs])` | Résumé du fichier. |
+| `g:existe(clé)` | Vrai si la métadonnée existe. |
+| `g:valeur(clé)` | Valeur d'une métadonnée (nombre, texte, logique ou liste). |
+| `g:texte(clé[, défaut])` | Métadonnée texte. |
+| `g:entier(clé[, défaut])` | Métadonnée entière. |
+| `g:réel(clé[, défaut])` | Métadonnée réelle. |
+| `g:clés()` | Liste des clefs de métadonnées. |
 | `g:tenseurs()` | Liste des tenseurs : {nom=, type=, dims=, elements=, octets=}. |
 | `g:tenseur(nom[, max])` | Valeurs d'un tenseur (déquantifiées). |
 | `g:fermer()` | Ferme le fichier (propriétés : version, chemin, alignement, architecture). |
@@ -2683,15 +2700,15 @@ Images BMP/PPM/PNG, rendu SVG et dessin vectoriel - disponible par son nom (`des
 | `t:cercle(cx, cy, rayon, couleur)` | Disque. |
 | `t:ellipse(cx, cy, rx, ry, couleur)` | Ellipse pleine. |
 | `t:polygone(points, couleur)` | Polygone plein ; points : {{x, y}, ...}. |
-| `t:ligne(x0, y0, x1, y1, epaisseur, couleur)` | Segment. |
-| `t:polyligne(points, epaisseur, couleur[, fermee])` | Ligne brisée. |
+| `t:ligne(x0, y0, x1, y1, épaisseur, couleur)` | Segment. |
+| `t:polyligne(points, épaisseur, couleur[, fermée])` | Ligne brisée. |
 | `t:terminer()` | Termine le dessin et renvoie l'image. |
 | `img:enregistrer(chemin)` | Enregistre selon l'extension (.bmp ou .ppm). |
 | `img:enregistrerbmp(chemin)` | Enregistre en BMP. |
 | `img:enregistrerppm(chemin)` | Enregistre en PPM. |
 | `img:pixel(x, y)` | Couleur d'un pixel : {r=, g=, b=}. |
 | `img:fixerpixel(x, y, couleur)` | Colore un pixel. |
-| `img:decrire([largeur])` | Description textuelle (couleurs, aperçu en caractères) ; propriétés largeur, hauteur. |
+| `img:décrire([largeur])` | Description textuelle (couleurs, aperçu en caractères) ; propriétés largeur, hauteur. |
 
 ### Paquet `audio`
 
@@ -2699,18 +2716,18 @@ Synthèse vocale, mélodies et fichiers WAV - disponible par son nom (`audio.…
 
 | Appel | Rôle |
 | --- | --- |
-| `audio.parler(texte[, {langue="fr", hauteur=115, vitesse=1, frequence=16000}])` | Synthèse vocale (fr ou en) ; renvoie un son. |
-| `audio.melodie(notation[, bpm=120])` | Mélodie : « C4 E4 G4:2 R » (note+octave[:temps], R = silence). |
-| `audio.nouveau([frequence])` | Son vide. |
+| `audio.parler(texte[, {langue="fr", hauteur=115, vitesse=1, fréquence=16000}])` | Synthèse vocale (fr ou en) ; renvoie un son. |
+| `audio.mélodie(notation[, bpm=120])` | Mélodie : « C4 E4 G4:2 R » (note+octave[:temps], R = silence). |
+| `audio.nouveau([fréquence])` | Son vide. |
 | `audio.lire(chemin)` | Lit un fichier WAV PCM 16 bits. |
 | `audio.infos(chemin)` | En-tête d'un WAV : {frequence=, canaux=, bits=, duree=}. |
-| `audio.phonemes(texte[, langue])` | Transcription phonétique utilisée par la synthèse. |
+| `audio.phonèmes(texte[, langue])` | Transcription phonétique utilisée par la synthèse. |
 | `audio.enlettres(n[, langue])` | Nombre écrit en toutes lettres. |
-| `audio.frequencenote(note)` | Fréquence d'une note (« A4 » = 440). |
+| `audio.fréquencenote(note)` | Fréquence d'une note (« A4 » = 440). |
 | `s:enregistrer(chemin)` | Écrit un fichier WAV (16 bits mono). |
 | `s:silence(secondes)` | Ajoute un silence. |
 | `s:ajouter(autre)` | Ajoute un autre son à la suite (rééchantillonné si besoin). |
-| `s:normaliser([crete=0.9])` | Ajuste le volume. |
+| `s:normaliser([crête=0.9])` | Ajuste le volume. |
 | `s:copier()` | Copie du son (propriétés : duree, frequence, echantillons). |
 
 ### Paquet `tenseur`
@@ -2721,77 +2738,77 @@ Tenseurs à différentiation automatique et optimiseurs (apprentissage) - dispon
 | --- | --- |
 | `tenseur.depuis(valeurs[, forme, gradient=faux, nom])` | Tenseur à partir d'une liste ; forme {lignes, colonnes}. |
 | `tenseur.plein(forme[, valeur=0, gradient=faux, nom])` | Tenseur rempli d'une valeur. |
-| `tenseur.zeros(forme[, gradient=faux, nom])` | Tenseur nul. |
+| `tenseur.zéros(forme[, gradient=faux, nom])` | Tenseur nul. |
 | `tenseur.scalaire(v[, gradient=faux])` | Tenseur d'une seule valeur. |
-| `tenseur.aleatoire(forme[, ecart=1, gradient=vrai, nom])` | Valeurs gaussiennes N(0, écart²). |
-| `tenseur.parametre(forme[, ecart=0.1, nom])` | Paramètre entraînable initialisé au hasard. |
+| `tenseur.aléatoire(forme[, écart=1, gradient=vrai, nom])` | Valeurs gaussiennes N(0, écart²). |
+| `tenseur.paramètre(forme[, écart=0.1, nom])` | Paramètre entraînable initialisé au hasard. |
 | `tenseur.graine(n)` | Fixe la graine du générateur aléatoire du paquet. |
 | `tenseur.hasard([max \| "gauss"])` | Nombre aléatoire du générateur du paquet. |
-| `tenseur.lineaire(x, w[, b])` | x · wᵀ + b (x : {n, entrées}, w : {sorties, entrées}). |
+| `tenseur.linéaire(x, w[, b])` | x · wᵀ + b (x : {n, entrées}, w : {sorties, entrées}). |
 | `tenseur.produit(a, b)` | Produit matriciel {n, k} · {k, m}. |
-| `tenseur.echelle(t, s)` | Multiplie par un nombre (aussi : t * s). |
+| `tenseur.échelle(t, s)` | Multiplie par un nombre (aussi : t * s). |
 | `tenseur.somme(t)` | Somme des éléments. |
 | `tenseur.moyenne(t)` | Moyenne des éléments. |
 | `tenseur.relu(t)` | max(0, x). |
 | `tenseur.silu(t)` | x · sigmoïde(x). |
-| `tenseur.sigmoide(t)` | 1 / (1 + e^-x). |
+| `tenseur.sigmoïde(t)` | 1 / (1 + e^-x). |
 | `tenseur.tanh(t)` | Tangente hyperbolique. |
 | `tenseur.gelu(t)` | GELU. |
 | `tenseur.softmax(t)` | Softmax par ligne. |
 | `tenseur.mse(prediction, cible)` | Erreur quadratique moyenne. |
-| `tenseur.entropiecroisee(logits, classes)` | Entropie croisée (classes : liste d'entiers à partir de 0 ; -1 = ignorée). |
-| `tenseur.concatener(a, b)` | Concaténation des colonnes. |
-| `tenseur.decrochage(t, p)` | Dropout (entraînement). |
+| `tenseur.entropiecroisée(logits, classes)` | Entropie croisée (classes : liste d'entiers à partir de 0 ; -1 = ignorée). |
+| `tenseur.concaténer(a, b)` | Concaténation des colonnes. |
+| `tenseur.décrochage(t, p)` | Dropout (entraînement). |
 | `tenseur.sansgradient(@proc, ...)` | Appelle proc sans construire de graphe (inférence). |
-| `tenseur.verifiergradient(@proc, t[, eps, echantillons])` | Écart relatif entre gradient calculé et différence finie. |
-| `tenseur.operation(parents, valeurs, forme, @retro)` | Opération personnalisée ; retro(resultat, parents) appelle p:ajoutergradient(). |
+| `tenseur.vérifiergradient(@proc, t[, eps, échantillons])` | Écart relatif entre gradient calculé et différence finie. |
+| `tenseur.opération(parents, valeurs, forme, @retro)` | Opération personnalisée ; retro(resultat, parents) appelle p:ajoutergradient(). |
 | `tenseur.gradientrequis(t, ...)` | Vrai si l'un des tenseurs demande un gradient. |
-| `tenseur.adamw(parametres[, {lr=3e-4, beta1=0.9, beta2=0.95, decroissance=0.1}])` | Optimiseur AdamW. |
-| `tenseur.sgd(parametres[, {lr=0.01, moment=0.9, decroissance=0}])` | Descente de gradient avec moment. |
-| `tenseur.lrcosinus(etape, echauffement, total, lrmax[, lrmin])` | Taux d'apprentissage (échauffement + cosinus). |
-| `tenseur.normegradient(parametres)` | Norme globale des gradients. |
-| `t:retropropager()` | Calcule les gradients de tout le graphe (t scalaire). |
+| `tenseur.adamw(paramètres[, {lr=3e-4, beta1=0.9, beta2=0.95, décroissance=0.1}])` | Optimiseur AdamW. |
+| `tenseur.sgd(paramètres[, {lr=0.01, moment=0.9, décroissance=0}])` | Descente de gradient avec moment. |
+| `tenseur.lrcosinus(étape, échauffement, total, lrmax[, lrmin])` | Taux d'apprentissage (échauffement + cosinus). |
+| `tenseur.normegradient(paramètres)` | Norme globale des gradients. |
+| `t:rétropropager()` | Calcule les gradients de tout le graphe (t scalaire). |
 | `t:valeur([i=1])` | Valeur d'un élément. |
-| `t:donnees()` | Liste des valeurs. |
+| `t:données()` | Liste des valeurs. |
 | `t:gradient()` | Liste du gradient (nul s'il n'a pas été calculé). |
 | `t:forme()` | Forme (liste des dimensions). |
 | `t:taille()` | Nombre d'éléments. |
 | `t:zerograd()` | Remet le gradient à zéro. |
-| `t:detacher()` | Copie sans gradient. |
+| `t:détacher()` | Copie sans gradient. |
 | `t:remodeler(forme)` | Même données, autre forme. |
 | `t:ajoutergradient(valeurs)` | Ajoute au gradient (opérations personnalisées) ; propriétés : nom, gradientrequis. |
 | `o:zerograd()` | Remet à zéro les gradients des paramètres. |
-| `o:etape()` | Met à jour les paramètres. |
-| `o:ecreter(norme_max)` | Limite la norme des gradients ; renvoie la norme d'origine. |
+| `o:étape()` | Met à jour les paramètres. |
+| `o:écrêter(norme_max)` | Limite la norme des gradients ; renvoie la norme d'origine. |
 | `o:enregistrer(chemin)` | Enregistre l'état (moments) de l'optimiseur. |
 | `o:charger(chemin)` | Recharge l'état ; propriétés : pas, lr (modifiable), type. |
 
-### Paquet `entrainement`
+### Paquet `entraînement`
 
-Créer et entraîner des modèles de langage : tokeniseur, Transformer, LoRA, GGUF - disponible par son nom (`entrainement.…`) ou par `paquet("entrainement")`.
+Créer et entraîner des modèles de langage : tokeniseur, Transformer, LoRA, GGUF - disponible par son nom (`entraînement.…`) ou par `paquet("entrainement")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `entrainement.tokeniseur(textes[, {taille=2048, speciaux=, frequencemin=2, mode="llama3"}])` | Apprend un tokeniseur BPE niveau octet (compatible llama.cpp). |
-| `entrainement.tokeniseuroctets([speciaux])` | Tokeniseur minimal (256 octets + spéciaux). |
-| `entrainement.nouveau(tok, {dimension=256, couches=4, tetes=4, tetes_kv=, cache=, contexte=256, nom=, graine=42})` | Nouveau modèle Transformer (architecture Llama). |
-| `entrainement.charger(chemin[, {mode="lora", rang=8, alpha=16, cibles={"q","k","v","o"}}])` | Charge un GGUF à spécialiser : LoRA (poids gelés) ou complet. |
-| `entrainement.textes(tok, texte[, {graine=, bos=vrai}])` | Données de pré-entraînement (texte continu). |
-| `entrainement.fichiers(tok, chemins)` | Données de pré-entraînement lues dans des fichiers. |
-| `entrainement.dialogues(tok, gabarit, dialogues[, {systeme=}])` | Données de dialogue (seules les réponses sont apprises). |
-| `entrainement.jsonl(chemin, tok[, gabarit="auto", systeme])` | Dialogues lus dans un fichier JSONL. |
-| `entrainement.gabarit(tok)` | Gabarit de conversation adapté au tokeniseur. |
-| `entrainement.configuration()` | Réglages d'entraînement par défaut. |
-| `m:entrainer(donnees[, {etapes, lot, sequence, accumulation, lr, lrmin, echauffement, decroissance, ecretage, evaluation, lotsevaluation, journal, sauvegarde, chemin, echantillon, amorce, graine, validation, optimiseur, rappel}])` | Entraîne le modèle ; renvoie l'optimiseur (pour reprendre). rappel=@proc(journal) reçoit {etape, perte, validation, lr, norme, vitesse, duree}. |
-| `m:parametres()` | Liste des tenseurs entraînables. |
-| `m:nombreparametres([tous=faux])` | Nombre de paramètres. |
-| `m:optimiseur([{lr=, decroissance=}])` | AdamW sur les paramètres du modèle. |
+| `entraînement.tokeniseur(textes[, {taille=2048, spéciaux=, fréquencemin=2, mode="llama3"}])` | Apprend un tokeniseur BPE niveau octet (compatible llama.cpp). |
+| `entraînement.tokeniseuroctets([spéciaux])` | Tokeniseur minimal (256 octets + spéciaux). |
+| `entraînement.nouveau(tok, {dimension=256, couches=4, têtes=4, têtes_kv=, cache=, contexte=256, nom=, graine=42})` | Nouveau modèle Transformer (architecture Llama). |
+| `entraînement.charger(chemin[, {mode="lora", rang=8, alpha=16, cibles={"q","k","v","o"}}])` | Charge un GGUF à spécialiser : LoRA (poids gelés) ou complet. |
+| `entraînement.textes(tok, texte[, {graine=, bos=vrai}])` | Données de pré-entraînement (texte continu). |
+| `entraînement.fichiers(tok, chemins)` | Données de pré-entraînement lues dans des fichiers. |
+| `entraînement.dialogues(tok, gabarit, dialogues[, {système=}])` | Données de dialogue (seules les réponses sont apprises). |
+| `entraînement.jsonl(chemin, tok[, gabarit="auto", système])` | Dialogues lus dans un fichier JSONL. |
+| `entraînement.gabarit(tok)` | Gabarit de conversation adapté au tokeniseur. |
+| `entraînement.configuration()` | Réglages d'entraînement par défaut. |
+| `m:entraîner(données[, {étapes, lot, séquence, accumulation, lr, lrmin, échauffement, décroissance, écrêtage, évaluation, lotsevaluation, journal, sauvegarde, chemin, échantillon, amorce, graine, validation, optimiseur, rappel}])` | Entraîne le modèle ; renvoie l'optimiseur (pour reprendre). rappel=@proc(journal) reçoit {etape, perte, validation, lr, norme, vitesse, duree}. |
+| `m:paramètres()` | Liste des tenseurs entraînables. |
+| `m:nombreparamètres([tous=faux])` | Nombre de paramètres. |
+| `m:optimiseur([{lr=, décroissance=}])` | AdamW sur les paramètres du modèle. |
 | `m:enregistrer(chemin[, type="f32"])` | Exporte un vrai fichier GGUF (llm.charger, llama.cpp, Ollama). |
 | `m:enregistrerlora(chemin)` | Enregistre l'adaptateur LoRA. |
-| `m:sauvegarder(optimiseur, prefixe)` | Point de sauvegarde (modèle ou adaptateur + optimiseur). |
-| `m:evaluer(donnees[, lots=4, lot=8, sequence=64])` | Perte moyenne (exp(perte) = perplexité). |
-| `m:generer(amorce[, {maxtokens=50, temperature=0.8}])` | Génère un texte (surveillance de l'entraînement) ; propriétés : tokeniseur, mode, config, gabarit. |
-| `d:separer([fraction=0.1])` | Sépare en {entrainement, validation}. |
+| `m:sauvegarder(optimiseur, préfixe)` | Point de sauvegarde (modèle ou adaptateur + optimiseur). |
+| `m:évaluer(données[, lots=4, lot=8, séquence=64])` | Perte moyenne (exp(perte) = perplexité). |
+| `m:générer(amorce[, {maxtokens=50, température=0.8}])` | Génère un texte (surveillance de l'entraînement) ; propriétés : tokeniseur, mode, config, gabarit. |
+| `d:séparer([fraction=0.1])` | Sépare en {entrainement, validation}. |
 | `d:taille()` | Nombre de tokens (texte) ou de dialogues. |
 | `d:pluslong()` | Longueur du plus long dialogue (tokens). |
 
@@ -2801,21 +2818,21 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 
 | Appel | Rôle |
 | --- | --- |
-| `interface.fenetre{titre=, largeur=, hauteur=, disposition=, theme=, sombre=, densite=, x=, y=, etat=, parent=, modale=}` | Crée une fenêtre. disposition : vertical, horizontal, grille, flux, bordure, pile, absolue ; theme : windows, macos, linux, natif ; densite : `compacte` (marges, espacements et hauteurs de contrôle réduits) ; x, y : position à l'écran (sinon centrée) ; etat : `normale`, `agrandie`, `reduite` ou `pleinecran` à l'ouverture ; `parent = fen` : fenêtre rattachée (centrée dans le tiers supérieur de son parent, fermée avec lui, le clavier lui revient à la fermeture), `modale = vrai` : bloque les autres fenêtres. `fen.marge` et `fen.espacement` règlent ceux de la fenêtre elle-même (0 : contenu collé aux bords). |
-| `interface.executer()` | Attend la fermeture des fenêtres (atelier) ou lance la boucle de wdgui (runtime). |
+| `interface.fenêtre{titre=, largeur=, hauteur=, disposition=, thème=, sombre=, densité=, x=, y=, état=, parent=, modale=}` | Crée une fenêtre. disposition : vertical, horizontal, grille, flux, bordure, pile, absolue ; thème : windows, macos, linux, natif ; densité : `compacte` (marges, espacements et hauteurs de contrôle réduits) ; x, y : position à l'écran (sinon centrée) ; état : `normale`, `agrandie`, `reduite` ou `pleinécran` à l'ouverture ; `parent = fen` : fenêtre rattachée (centrée dans le tiers supérieur de son parent, fermée avec lui, le clavier lui revient à la fermeture), `modale = vrai` : bloque les autres fenêtres. `fen.marge` et `fen.espacement` règlent ceux de la fenêtre elle-même (0 : contenu collé aux bords). |
+| `interface.exécuter()` | Attend la fermeture des fenêtres (atelier) ou lance la boucle de wdgui (runtime). |
 | `interface.quitter()` | Ferme toutes les fenêtres du programme. |
-| `interface.fenetres()` | Nombre de fenêtres ouvertes. |
-| `interface.minuterie(millisecondes, @PROCEDURE, [repeter])` | Appelle la procédure (avec `ev.tops`, le nombre d'appels) toutes les n millisecondes, comme un gestionnaire d'événement (sur son propre fil, sérialisé avec les autres) ; `repeter = faux` : une seule fois. Renvoie la minuterie : `m:arreter()`, `m:actif()`, `m:tops()`. Elle s'arrête avec le programme, ou si la procédure lève une erreur. |
-| `interface.icone(chemin)` | Icône des fenêtres du programme (PNG ou JPEG, carrée, 256 px conseillé) : barre de titre, barre des tâches, Dock. Rend faux si l'image est illisible. Sans effet sur les fenêtres de l'atelier quand le programme y est exécuté. |
+| `interface.fenêtres()` | Nombre de fenêtres ouvertes. |
+| `interface.minuterie(millisecondes, @PROCEDURE, [répéter])` | Appelle la procédure (avec `ev.tops`, le nombre d'appels) toutes les n millisecondes, comme un gestionnaire d'événement (sur son propre fil, sérialisé avec les autres) ; `répéter = faux` : une seule fois. Renvoie la minuterie : `m:arrêter()`, `m:actif()`, `m:tops()`. Elle s'arrête avec le programme, ou si la procédure lève une erreur. |
+| `interface.icône(chemin)` | Icône des fenêtres du programme (PNG ou JPEG, carrée, 256 px conseillé) : barre de titre, barre des tâches, Dock. Rend faux si l'image est illisible. Sans effet sur les fenêtres de l'atelier quand le programme y est exécuté. |
 | `interface.tracer([actif])` | Affiche dans la console chaque événement reçu (diagnostic). |
-| `interface.etiquette(texte, [alignement])` | Libellé (alignement : gauche, centre, droite). |
-| `interface.bouton(libelle, [{defaut=, annuler=, plat=}])` | Bouton. `plat = vrai` : bouton de barre d'outils (relief au survol, largeur ajustée au libellé). |
+| `interface.étiquette(texte, [alignement])` | Libellé (alignement : gauche, centre, droite). |
+| `interface.bouton(libellé, [{défaut=, annuler=, plat=}])` | Bouton. `plat = vrai` : bouton de barre d'outils (relief au survol, largeur ajustée au libellé). |
 | `interface.saisie(texte \| {texte=, indication=, multiligne=, motdepasse=})` | Champ de saisie ; `motdepasse = vrai` : caractères masqués, copie interdite. |
-| `interface.demandersecret(message, [{memoriser=, coche=, titre=}])` | Boîte de saisie masquée (mot de passe), avec une case à cocher facultative (`memoriser` : son libellé) ; nul si annulée, sinon `{valeur, memoriser}`. |
+| `interface.demandersecret(message, [{mémoriser=, coche=, titre=}])` | Boîte de saisie masquée (mot de passe), avec une case à cocher facultative (`mémoriser` : son libellé) ; nul si annulée, sinon `{valeur, mémoriser}`. |
 | `interface.cases(option, ...)` | Cases à cocher ; valeur = masque de bits. |
 | `interface.radio(option, ...)` | Boutons radio ; valeur = index choisi. |
 | `interface.liste([multi])` | Liste. |
-| `interface.combo(element, ...)` | Liste déroulante. |
+| `interface.combo(élément, ...)` | Liste déroulante. |
 | `interface.tableau()` | Tableau simple. |
 | `interface.arbre()` | Arbre. |
 | `interface.grille{multi=, remplissage="programme\|manuel\|automatique"}` | Grille de saisie. |
@@ -2830,165 +2847,165 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `interface.graphe([genre], [titre])` | Graphe : colonnes, lignes, aires, secteurs. |
 | `interface.calendrier(["AAAAMMJJ"])` | Calendrier. |
 | `interface.kanban()` | Kanban. |
-| `interface.mosaique()` | Mosaïque proportionnelle (treemap). |
-| `interface.gantt()` | Diagramme de Gantt : `g:ajoutertache(libelle, debut, duree, [avancement], [couleur], [detail])` (renvoie le numéro de la tâche ; `couleur` `"#RRGGBB"`, `detail` écrit au bout de la barre), `g:fixeravancement(i, a)`, `g:vider()`, `g:horaire([b])` (unités en heures, axe gradué en HH:MM), `g:largeurlibelles(px)` ; `surselection` : `ev.index`. |
+| `interface.mosaïque()` | Mosaïque proportionnelle (treemap). |
+| `interface.gantt()` | Diagramme de Gantt : `g:ajoutertâche(libellé, début, durée, [avancement], [couleur], [détail])` (renvoie le numéro de la tâche ; `couleur` `"#RRGGBB"`, `détail` écrit au bout de la barre), `g:fixeravancement(i, a)`, `g:vider()`, `g:horaire([b])` (unités en heures, axe gradué en HH:MM), `g:largeurlibellés(px)` ; `sursélection` : `ev.index`. |
 | `interface.barremenu()` | Barre de menus. |
 | `interface.onglets()` | Onglets. |
-| `interface.separateur{vertical=, position=}` | Séparateur (deux enfants). Si l'un est masqué (`visible = faux`), l'autre prend toute la place et la position est conservée. |
+| `interface.séparateur{vertical=, position=}` | Séparateur (deux enfants). Si l'un est masqué (`visible = faux`), l'autre prend toute la place et la position est conservée. |
 | `interface.conteneur([disposition], [colonnes])` | Conteneur. |
-| `interface.colonne()` | Conteneur vertical (`c.fond = "#RRGGBB"` : fond coloré, comme pour `rangee` et `conteneur`). |
-| `interface.rangee()` | Conteneur horizontal. |
+| `interface.colonne()` | Conteneur vertical (`c.fond = "#RRGGBB"` : fond coloré, comme pour `rangée` et `conteneur`). |
+| `interface.rangée()` | Conteneur horizontal. |
 | `interface.superconteneur([disposition])` | Conteneur sans marge. |
 | `interface.cadre(titre, [disposition])` | Cadre de groupe. |
-| `interface.panneau{disposition=, defilement=, colonnes=}` | Conteneur défilant (defilement : toujours, automatique, masque, vertical — défilement vertical seul, le contenu prend la largeur du panneau). Un contenu plus petit que le panneau le remplit ; les contrôles qui ont un poids se partagent la place restante. |
+| `interface.panneau{disposition=, défilement=, colonnes=}` | Conteneur défilant (défilement : toujours, automatique, masque, vertical — défilement vertical seul, le contenu prend la largeur du panneau). Un contenu plus petit que le panneau le remplit ; les contrôles qui ont un poids se partagent la place restante. |
 | `interface.pdf()` | Visionneuse PDF (PDFium). |
-| `interface.editeur([{minicarte=, taille=, numeros=, raccourcis=, onglets=, ajuster=, lignesmin=, lignesmax=}])` | Éditeur de code à onglets (`onglets = faux` : sans barre d'onglets, la molette passe au conteneur quand tout le texte est visible, Maj+Entrée envoie `"cmd:shiftenter"` et Ctrl+Entrée `"cmd:ctrlenter"` — cellule de carnet ; `ajuster = vrai` : la hauteur suit le nombre de lignes, entre `lignesmin` et `lignesmax` ; coloration, complétion, structure, minicarte, points d'arrêt) : Lexis+, SQL, Markdown et tout langage défini par `interface.definirlangage` ; `numeros = "simples"` : numéros de ligne sans les repères de l'atelier ; `raccourcis = "palette"` : F1 et Ctrl+Maj+P envoient `"cmd:palette"`, Ctrl+P `"cmd:quickopen"`, Ctrl+W `"cmd:closetab"`, Ctrl+Maj+O `"cmd:symbols"` (et Ctrl+N / Ctrl+O même sans document). `valeur` : texte du document actif ; `surchangement` : texte modifié ; `surselection` : signal dans `ev.texte` (`"pos:L:C"`, `"doc:UID"`, `"cmd:save"`, `"cmd:run"`...). |
-| `interface.markdown(texte \| {texte=, fichier=, ajuster=, hauteurmax=})` | Visionneuse Markdown en lecture seule (titres, listes, citations, code, gras, italique, liens, tableaux `| a | b |` avec alignement `:--`, `:-:`, `--:`, encadrés `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` — ou `[!REMARQUE]`, `[!ASTUCE]`, `[!ATTENTION]`, `[!DANGER]` —, titre facultatif après le marqueur), retour à la ligne automatique et ascenseur vertical ; `ajuster = vrai` : la hauteur suit le contenu (sans ascenseur ; la molette passe au conteneur), jusqu'à `hauteurmax` pixels s'il est donné (ascenseur au-delà) ; `surselection` reçoit l'URL d'un lien cliqué (`ev.texte`) ; `fichier` relatif au dossier du programme. |
-| `interface.alerte(message, [icone], [titre])` | Message (icone : information, question, attention, stop, aucune). |
-| `interface.confirmer(message, [icone])` | OK / Annuler ; renvoie un logique. |
-| `interface.demander(message, [defaut])` | Saisie d'un texte. |
+| `interface.éditeur([{minicarte=, taille=, numéros=, raccourcis=, onglets=, ajuster=, lignesmin=, lignesmax=}])` | Éditeur de code à onglets (`onglets = faux` : sans barre d'onglets, la molette passe au conteneur quand tout le texte est visible, Maj+Entrée envoie `"cmd:shiftenter"` et Ctrl+Entrée `"cmd:ctrlenter"` — cellule de carnet ; `ajuster = vrai` : la hauteur suit le nombre de lignes, entre `lignesmin` et `lignesmax` ; coloration, complétion, structure, minicarte, points d'arrêt) : Lexis+, SQL, Markdown et tout langage défini par `interface.définirlangage` ; `numéros = "simples"` : numéros de ligne sans les repères de l'atelier ; `raccourcis = "palette"` : F1 et Ctrl+Maj+P envoient `"cmd:palette"`, Ctrl+P `"cmd:quickopen"`, Ctrl+W `"cmd:closetab"`, Ctrl+Maj+O `"cmd:symbols"` (et Ctrl+N / Ctrl+O même sans document). `valeur` : texte du document actif ; `surchangement` : texte modifié ; `sursélection` : signal dans `ev.texte` (`"pos:L:C"`, `"doc:UID"`, `"cmd:save"`, `"cmd:run"`...). |
+| `interface.markdown(texte \| {texte=, fichier=, ajuster=, hauteurmax=})` | Visionneuse Markdown en lecture seule (titres, listes, citations, code, gras, italique, liens, tableaux `| a | b |` avec alignement `:--`, `:-:`, `--:`, encadrés `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` — ou `[!REMARQUE]`, `[!ASTUCE]`, `[!ATTENTION]`, `[!DANGER]` —, titre facultatif après le marqueur), retour à la ligne automatique et ascenseur vertical ; `ajuster = vrai` : la hauteur suit le contenu (sans ascenseur ; la molette passe au conteneur), jusqu'à `hauteurmax` pixels s'il est donné (ascenseur au-delà) ; `sursélection` reçoit l'URL d'un lien cliqué (`ev.texte`) ; `fichier` relatif au dossier du programme. |
+| `interface.alerte(message, [icône], [titre])` | Message (icône : information, question, attention, stop, aucune). |
+| `interface.confirmer(message, [icône])` | OK / Annuler ; renvoie un logique. |
+| `interface.demander(message, [défaut])` | Saisie d'un texte. |
 | `interface.ouvrirfichier{titre=, filtre=, dossier=}` | Choix d'un fichier à ouvrir ; nul si annulé. |
 | `interface.enregistrerfichier{nom=, filtre=}` | Choix d'un fichier à enregistrer ; nul si annulé. |
-| `interface.rechercher{texte=, remplacement=, remplacer=, casse=, motentier=}` | Boîte Rechercher (et Remplacer) ; renvoie `{action, texte, remplacement, casse, motentier, arriere}` ou nul ; `action` : chercher, remplacer, toutremplacer. |
+| `interface.rechercher{texte=, remplacement=, remplacer=, casse=, motentier=}` | Boîte Rechercher (et Remplacer) ; renvoie `{action, texte, remplacement, casse, motentier, arrière}` ou nul ; `action` : chercher, remplacer, toutremplacer. |
 | `interface.couleur(["#RRGGBB"])` | Sélecteur de couleur. |
 | `interface.police([famille], [taille])` | Sélecteur de police : {famille, taille, gras, italique}. |
 | `interface.sep` | Séparateur des chemins d'arbre et de menu. |
 | `c:ajouter(enfant, ...)` | Ajoute des contrôles à un conteneur ou une fenêtre ; renvoie le premier. |
 | `c:focus()` | Donne le focus. |
-| `c:menucontextuel(element, ...)` | Menu contextuel ; le choix arrive dans surselection. |
+| `c:menucontextuel(élément, ...)` | Menu contextuel ; le choix arrive dans surselection. |
 | `c:redessiner()` | Redessine le contrôle. |
 | `fen:fermer()` | Ferme la fenêtre. |
 | `fen:agrandir()` | Agrandit (maximise) la fenêtre ; aussi `fen:maximiser()`. |
-| `fen:reduire()` | Réduit (minimise) la fenêtre dans le Dock ou la barre des tâches ; aussi `fen:minimiser()`. |
+| `fen:réduire()` | Réduit (minimise) la fenêtre dans le Dock ou la barre des tâches ; aussi `fen:minimiser()`. |
 | `fen:restaurer()` | Rend à la fenêtre sa taille normale (après agrandir, réduire ou plein écran). |
-| `fen:pleinecran([actif])` | Plein écran ; `fen:pleinecran(faux)` : retour à la fenêtre normale. |
-| `fen.etatfenetre` | État de la fenêtre : `normale`, `agrandie`, `reduite` ou `pleinecran` (lecture et écriture). Un changement d'état déclenche `surredimension` (`ev.texte` : le nouvel état). |
-| `fen:fixertheme(nom, [sombre], [densite])` | Change le thème (densite : `compacte`). |
+| `fen:pleinécran([actif])` | Plein écran ; `fen:pleinécran(faux)` : retour à la fenêtre normale. |
+| `fen.étatfenêtre` | État de la fenêtre : `normale`, `agrandie`, `reduite` ou `pleinecran` (lecture et écriture). Un changement d'état déclenche `surredimension` (`ev.texte` : le nouvel état). |
+| `fen:fixerthème(nom, [sombre], [densité])` | Change le thème (densité : `compacte`). |
 | `onglets:ajouterpage(titre, [disposition])` | Ajoute une page ; renvoie son conteneur. |
-| `liste:ajouter(element, ...)` | Ajoute (listes et combos). |
-| `liste:inserer(i, element)` | Insère. |
+| `liste:ajouter(élément, ...)` | Ajoute (listes et combos). |
+| `liste:insérer(i, élément)` | Insère. |
 | `liste:supprimer(i)` | Supprime. |
 | `liste:vider()` | Vide. |
-| `liste:selectionner(i)` | Sélectionne. |
-| `liste:selection()` | Index sélectionné. |
+| `liste:sélectionner(i)` | Sélectionne. |
+| `liste:sélection()` | Index sélectionné. |
 | `liste:nombre()` | Nombre d'éléments. |
-| `liste:element(i)` | Texte d'un élément. |
+| `liste:élément(i)` | Texte d'un élément. |
 | `liste:modifier(i, texte)` | Modifie. |
 | `liste:chercher(texte)` | Recherche. |
 | `tableau:ajoutercolonne(titre, [largeur], [alignement])` | Ajoute une colonne. |
 | `tableau:ajouterligne(cellule, ...)` | Ajoute une ligne. |
 | `tableau:cellule(ligne, colonne)` | Texte d'une cellule. |
 | `tableau:fixercellule(ligne, colonne, texte)` | Modifie une cellule. |
-| `tableau:selection()` | Ligne sélectionnée. |
+| `tableau:sélection()` | Ligne sélectionnée. |
 | `tableau:trier(colonne, [croissant])` | Trie. |
 | `arbre:ajouter(chemin...)` | Ajoute un nœud ("A", "B" ou "A/B"). |
-| `arbre:deplier(chemin...)` | Déplie. |
+| `arbre:déplier(chemin...)` | Déplie. |
 | `arbre:replier(chemin...)` | Replie. |
 | `arbre:supprimer(chemin...)` | Supprime. |
 | `arbre:vider()` | Vide. |
 | `barremenu:ajouter(chemin...)` | Ajoute un élément de menu ("Fichier", "Ouvrir") ; le choix arrive dans surselection (ev.chemin). |
 | `cases:coche([i])` | État d'une case. |
 | `cases:cocher(i, [b])` | Coche une case. |
-| `graphe:ajouterdonnee(serie, categorie, valeur)` | Ajoute une donnée. |
-| `graphe:libellecategorie(i, texte)` | Libellé de catégorie. |
-| `graphe:libelleserie(i, texte)` | Libellé de série. |
+| `graphe:ajouterdonnée(série, catégorie, valeur)` | Ajoute une donnée. |
+| `graphe:libellécatégorie(i, texte)` | Libellé de catégorie. |
+| `graphe:libellésérie(i, texte)` | Libellé de série. |
 | `graphe:fixergenre(genre)` | Genre de graphe. |
-| `grille:ajoutercolonne{nom=, titre=, genre=, largeur=, choix=, decimales=}` | Ajoute une colonne (genre : texte, nombre, date, image, bouton, combo, case) ; renvoie la colonne. |
+| `grille:ajoutercolonne{nom=, titre=, genre=, largeur=, choix=, décimales=}` | Ajoute une colonne (genre : texte, nombre, date, image, bouton, combo, case) ; renvoie la colonne. |
 | `grille:ajouterligne(cellule, ...)` | Ajoute une ligne. |
 | `grille:remplacerlignes(lignes)` | Remplace toutes les lignes en un appel ({{cellule, ...}, ...}) ; renvoie le nombre de lignes. |
 | `grille:cellule(ligne, colonne)` | Valeur d'une cellule (colonne = nom ou index). |
 | `grille:fixercellule(ligne, colonne, valeur)` | Modifie une cellule. |
 | `grille:nombre()` | Nombre de lignes. |
 | `grille:trier(colonne, [croissant])` | Trie. |
-| `grille:chercher(colonne, valeur, [exact], [debut])` | Cherche une ligne. |
+| `grille:chercher(colonne, valeur, [exact], [début])` | Cherche une ligne. |
 | `grille:fixerpied(colonne, genre)` | Pied de colonne : somme, moyenne, min, max, nombre. |
-| `grille:ajouterformat(colonne, operateur, valeur, {fond=, texte=, ligneentiere=})` | Mise en forme conditionnelle. |
+| `grille:ajouterformat(colonne, opérateur, valeur, {fond=, texte=, ligneentière=})` | Mise en forme conditionnelle. |
 | `grille:fixermodifiable([b])` | Mode saisie. |
 | `grille:verscsv([sep])` | Export CSV. |
 | `grille:chargercsv(chemin, [sep])` | Import CSV. |
 | `grille:versjson()` | Export JSON. |
 | `grille:chargerjson(chemin)` | Import JSON. |
-| `panneau:defilera(x, y)` | Fait défiler. |
+| `panneau:défilera(x, y)` | Fait défiler. |
 | `panneau:defilerde(dx, dy)` | Fait défiler d'un décalage. |
 | `panneau:position()` | `{x, y}` : défilement ; `{largeur, hauteur}` : taille du contenu ; `{vuelargeur, vuehauteur}` : zone visible. |
-| `panneau:volet(controle, [largeur])` | Volet latéral : `controle`, déjà ajouté au panneau, est placé à droite de la zone visible, juste avant l'ascenseur vertical, sur toute la hauteur ; il ne défile pas et ne compte pas dans le contenu (`largeur` par défaut : sa `largeurfixe`, sinon 120). `panneau:volet(nul)` l'enlève ; `controle.visible = faux` le cache et rend la place. |
+| `panneau:volet(contrôle, [largeur])` | Volet latéral : `contrôle`, déjà ajouté au panneau, est placé à droite de la zone visible, juste avant l'ascenseur vertical, sur toute la hauteur ; il ne défile pas et ne compte pas dans le contenu (`largeur` par défaut : sa `largeurfixe`, sinon 120). `panneau:volet(nul)` l'enlève ; `contrôle.visible = faux` le cache et rend la place. |
 | `pdf:ouvrir(chemin)` | Ouvre un PDF. |
 | `pdf:enregistrer([chemin])` | Enregistre. |
-| `editeur:ouvrir(chemin, [creer])` | Ouvre (ou active) un fichier dans un onglet ; renvoie l'uid du document. `creer = vrai` : fichier absent accepté. |
-| `editeur:nouveau([titre])` | Nouveau document vide ; renvoie son uid. |
-| `editeur:texte([uid])` | Texte d'un document (actif par défaut). |
-| `editeur:enregistrer([chemin], [uid])` | Écrit le document sur disque et le marque enregistré ; renvoie le chemin. |
-| `editeur:fermer([uid])`, `editeur:actif()`, `editeur:activer(uid)` | Ferme un document ; uid du document actif ; active un document. |
-| `editeur:documents()` | Documents ouverts : liste de `{uid, chemin, titre, modifie}`. |
-| `editeur:chemin([uid])`, `editeur:modifie([uid])`, `editeur:chercherdocument(chemin)` | Chemin ; modifications non enregistrées ; uid du document ouvert sur ce chemin (nul sinon). |
-| `editeur:aller(ligne, [colonne], [uid])`, `editeur:curseur()` | Place le curseur ; position `{ligne, colonne}` (à partir de 1). |
-| `editeur:inserer(texte)`, `editeur:selection()`, `editeur:motcourant()` | Insère au curseur ; texte sélectionné ; mot sous le curseur. |
-| `editeur:commande(nom)` | `annuler`, `retablir`, `couper`, `copier`, `coller`, `toutselectionner`, `dupliquer`, `commenter`, `indenter`, `desindenter`. |
-| `editeur:diagnostics(liste, [uid])` | Souligne des problèmes : liste de `{ligne, colonne, longueur, genre, message}` (celle de `lexis.verifier`). |
-| `editeur:pointsarret([uid])`, `editeur:taillepolice(taille)`, `editeur:minicarte([b])` | Lignes des points d'arrêt (F9) ; taille de la police ; minicarte. |
-| `editeur:chercher(texte, [{casse=, motentier=, arriere=}])` | Sélectionne l'occurrence suivante ; vrai si trouvée. |
-| `editeur:remplacer(texte, remplacement, [options])`, `editeur:remplacertout(...)` | Remplace la sélection puis cherche la suivante ; remplace tout (renvoie le nombre). |
-| `editeur:lignexecution([ligne], [uid])` | Surligne la ligne d'exécution du débogueur (sans ligne : l'efface). |
-| `editeur:basculerpointarret()`, `editeur:effacerpointsarret()` | Point d'arrêt sur la ligne du curseur ; retire tous les points d'arrêt. |
-| `editeur:pressepapiers(texte)` | Copie un texte dans le presse-papiers. |
+| `éditeur:ouvrir(chemin, [créer])` | Ouvre (ou active) un fichier dans un onglet ; renvoie l'uid du document. `créer = vrai` : fichier absent accepté. |
+| `éditeur:nouveau([titre])` | Nouveau document vide ; renvoie son uid. |
+| `éditeur:texte([uid])` | Texte d'un document (actif par défaut). |
+| `éditeur:enregistrer([chemin], [uid])` | Écrit le document sur disque et le marque enregistré ; renvoie le chemin. |
+| `éditeur:fermer([uid])`, `éditeur:actif()`, `éditeur:activer(uid)` | Ferme un document ; uid du document actif ; active un document. |
+| `éditeur:documents()` | Documents ouverts : liste de `{uid, chemin, titre, modifie}`. |
+| `éditeur:chemin([uid])`, `éditeur:modifie([uid])`, `éditeur:chercherdocument(chemin)` | Chemin ; modifications non enregistrées ; uid du document ouvert sur ce chemin (nul sinon). |
+| `éditeur:aller(ligne, [colonne], [uid])`, `éditeur:curseur()` | Place le curseur ; position `{ligne, colonne}` (à partir de 1). |
+| `éditeur:insérer(texte)`, `éditeur:sélection()`, `éditeur:motcourant()` | Insère au curseur ; texte sélectionné ; mot sous le curseur. |
+| `éditeur:commande(nom)` | `annuler`, `retablir`, `couper`, `copier`, `coller`, `toutselectionner`, `dupliquer`, `commenter`, `indenter`, `desindenter`. |
+| `éditeur:diagnostics(liste, [uid])` | Souligne des problèmes : liste de `{ligne, colonne, longueur, genre, message}` (celle de `lexis.vérifier`). |
+| `éditeur:pointsarrêt([uid])`, `éditeur:taillepolice(taille)`, `éditeur:minicarte([b])` | Lignes des points d'arrêt (F9) ; taille de la police ; minicarte. |
+| `éditeur:chercher(texte, [{casse=, motentier=, arrière=}])` | Sélectionne l'occurrence suivante ; vrai si trouvée. |
+| `éditeur:remplacer(texte, remplacement, [options])`, `éditeur:remplacertout(...)` | Remplace la sélection puis cherche la suivante ; remplace tout (renvoie le nombre). |
+| `éditeur:lignexécution([ligne], [uid])` | Surligne la ligne d'exécution du débogueur (sans ligne : l'efface). |
+| `éditeur:basculerpointarrêt()`, `éditeur:effacerpointsarrêt()` | Point d'arrêt sur la ligne du curseur ; retire tous les points d'arrêt. |
+| `éditeur:pressepapiers(texte)` | Copie un texte dans le presse-papiers. |
 | `markdown:charger(chemin)` | Remplace le contenu par celui d'un fichier .md (relatif au dossier du programme) et revient en haut. |
 | `markdown:ajouter(texte, ...)` | Ajoute du texte Markdown à la fin, chacun sur une nouvelle ligne ; le défilement est conservé. |
 | `markdown:vider()` | Efface le contenu. |
-| `markdown:defilera(position)` | Fait défiler : nombre de pixels depuis le haut, `"debut"` ou `"fin"`. |
+| `markdown:défilera(position)` | Fait défiler : nombre de pixels depuis le haut, `"debut"` ou `"fin"`. |
 | `markdown:position()` | Défilement actuel en pixels depuis le haut. |
-| `c:detruire()` | Retire le contrôle (et son contenu) de sa fenêtre. |
-| `editeur:fixertexte(texte, [uid], [enregistre])` | Remplace le texte d'un document (annulable) ; `enregistre = vrai` le marque enregistré. |
-| `editeur:langage([langage], [uid])` | Langage d'un document : `"sql"` (coloration, complétion et commentaires `--` SQL), `"lexis"`, `"texte"` (sans coloration), un langage défini par `interface.definirlangage`, ou `"markdown"` (coloration Markdown ; la complétion propose les noms donnés par `editeur:noms`, « libellé<TAB>détail ») ; `""` : d'après l'extension (`.sql` = SQL). Sans argument : langage du document actif. |
-| `editeur:pastille(texte, [uid], [couleur])` | Pastille affichée après le titre de l'onglet (`""` : aucune) ; couleur `"#RRGGBB"`, par défaut celle du thème. |
-| `editeur:accueil(lignes)` | Texte centré affiché quand aucun onglet n'est ouvert (première ligne en couleur d'accent, deuxième ligne discrète) ; liste vide : accueil par défaut de l'atelier. |
-| `editeur:noms(liste)` | Noms proposés par la complétion ; en SQL, `"table"` et `"table.colonne"` (les colonnes sont proposées après `table.`). |
-| `editeur:lecture([uid])`, `editeur:lecture(b, [uid], [bords])` | Lecture seule d'un document ; `bords = vrai` : l'éditeur envoie `"cmd:edge:next"` / `"cmd:edge:prev"` (`surselection`) quand on cherche à dépasser la fin ou le début (flèches, Page suivante, molette) : consultation par blocs. |
-| `editeur:premiereligne([n], [uid])` | Numéro affiché pour la première ligne dans la marge (bloc d'un grand fichier). |
-| `editeur:defilement([ligne], [uid])` | Sans argument : `{premiere, visibles, total}` ; avec une ligne : la place en haut de la vue. |
-| `editeur:titre([texte], [uid])`, `editeur:marquer(modifie, [uid])` | Titre de l'onglet ; marque le document modifié (vrai) ou enregistré (faux). |
-| `editeur:blocs([uid])` | Blocs du diagramme de structure : liste de `{genre, debut, fin, niveau}` (genre : routine, condition, choix, boucle, essai, section, bloc). |
-| `editeur:analyser()` | Ré-analyse les documents ouverts (après `interface.definirlangage`). |
-| `interface.definirlangage(nom, {...})` | Définit (ou remplace) un langage pour les éditeurs. Coloration : `titre`, `extensions` (`{".py"}` ou un nom de fichier, `"makefile"`), `motscles`, `types`, `fonctions`, `constantes` (tables de mots ou texte « a b c »), `casse` (faux : insensible), `commentaire` (`{"//", "#"}`), `commentairebloc` (`{"/*", "*/"}`), `documentation` (préfixes de commentaires de documentation), `chaines` (`"\"'"`), `chaineslongues` (`{"\"\"\""}`), `echappement`, `directive` (`"#"` : ligne de préprocesseur), `annotation` (`"@"`), `variable` (`"$"`), `identificateurs` (caractères en plus), `definitions` (mots suivis d'un nom de routine), `appels` (`nom(` coloré), `balises` (HTML/XML). Structure : `blocs` (`accolades`, `indentation`, `motscles`, `balises`, ou plusieurs), `crochets` (`[ ]` ouvrent des blocs), `structure = {routines=, conditions=, boucles=, essais=, sections=, branches=, ouvrants=, fermants=, modificateurs=}` (nature des blocs d'après le premier mot de leur ligne d'en-tête). Édition : `commenter` (marque de Ctrl+B), `indenterapres` (fins de ligne qui indentent la suivante). Un document prend ce langage d'après son extension, ou par `ed:langage(nom)`. |
+| `c:détruire()` | Retire le contrôle (et son contenu) de sa fenêtre. |
+| `éditeur:fixertexte(texte, [uid], [enregistre])` | Remplace le texte d'un document (annulable) ; `enregistre = vrai` le marque enregistré. |
+| `éditeur:langage([langage], [uid])` | Langage d'un document : `"sql"` (coloration, complétion et commentaires `--` SQL), `"lexis"`, `"texte"` (sans coloration), un langage défini par `interface.définirlangage`, ou `"markdown"` (coloration Markdown ; la complétion propose les noms donnés par `éditeur:noms`, « libellé<TAB>détail ») ; `""` : d'après l'extension (`.sql` = SQL). Sans argument : langage du document actif. |
+| `éditeur:pastille(texte, [uid], [couleur])` | Pastille affichée après le titre de l'onglet (`""` : aucune) ; couleur `"#RRGGBB"`, par défaut celle du thème. |
+| `éditeur:accueil(lignes)` | Texte centré affiché quand aucun onglet n'est ouvert (première ligne en couleur d'accent, deuxième ligne discrète) ; liste vide : accueil par défaut de l'atelier. |
+| `éditeur:noms(liste)` | Noms proposés par la complétion ; en SQL, `"table"` et `"table.colonne"` (les colonnes sont proposées après `table.`). |
+| `éditeur:lecture([uid])`, `éditeur:lecture(b, [uid], [bords])` | Lecture seule d'un document ; `bords = vrai` : l'éditeur envoie `"cmd:edge:next"` / `"cmd:edge:prev"` (`sursélection`) quand on cherche à dépasser la fin ou le début (flèches, Page suivante, molette) : consultation par blocs. |
+| `éditeur:premièreligne([n], [uid])` | Numéro affiché pour la première ligne dans la marge (bloc d'un grand fichier). |
+| `éditeur:défilement([ligne], [uid])` | Sans argument : `{première, visibles, total}` ; avec une ligne : la place en haut de la vue. |
+| `éditeur:titre([texte], [uid])`, `éditeur:marquer(modifie, [uid])` | Titre de l'onglet ; marque le document modifié (vrai) ou enregistré (faux). |
+| `éditeur:blocs([uid])` | Blocs du diagramme de structure : liste de `{genre, début, fin, niveau}` (genre : routine, condition, choix, boucle, essai, section, bloc). |
+| `éditeur:analyser()` | Ré-analyse les documents ouverts (après `interface.définirlangage`). |
+| `interface.définirlangage(nom, {...})` | Définit (ou remplace) un langage pour les éditeurs. Coloration : `titre`, `extensions` (`{".py"}` ou un nom de fichier, `"makefile"`), `motsclés`, `types`, `fonctions`, `constantes` (tables de mots ou texte « a b c »), `casse` (faux : insensible), `commentaire` (`{"//", "#"}`), `commentairebloc` (`{"/*", "*/"}`), `documentation` (préfixes de commentaires de documentation), `chaînes` (`"\"'"`), `chaîneslongues` (`{"\"\"\""}`), `échappement`, `directive` (`"#"` : ligne de préprocesseur), `annotation` (`"@"`), `variable` (`"$"`), `identificateurs` (caractères en plus), `définitions` (mots suivis d'un nom de routine), `appels` (`nom(` coloré), `balises` (HTML/XML). Structure : `blocs` (`accolades`, `indentation`, `motsclés`, `balises`, ou plusieurs), `crochets` (`[ ]` ouvrent des blocs), `structure = {routines=, conditions=, boucles=, essais=, sections=, branches=, ouvrants=, fermants=, modificateurs=}` (nature des blocs d'après le premier mot de leur ligne d'en-tête). Édition : `commenter` (marque de Ctrl+B), `indenteraprès` (fins de ligne qui indentent la suivante). Un document prend ce langage d'après son extension, ou par `ed:langage(nom)`. |
 | `interface.langages()`, `interface.langagede(chemin)`, `interface.supprimerlangage(nom)` | Langages définis `{nom, titre, extensions}` ; langage d'un chemin (nul si aucun) ; retrait d'une définition. |
-| `interface.toile([{mode=, grille=, magnetisme=, taillegrille=}])` | Toile vectorielle : édition directe d'une scène SVG (rectangles, ellipses, lignes, flèches, chemins de Bézier, textes en boîte, images, SVG imbriqués). `mode` : `edition` (défaut), `galerie` (planche cliquable), `plateau` (cartes déplaçables), `lecture` (plein cadre, sans décor). Souris : clic, Maj+clic, rectangle de sélection, 8 poignées (Maj : proportions), magnétisme sur la grille, les guides et les formes voisines (guides intelligents). Clavier : Suppr, flèches (Maj : 10), Cmd+A/C/X/V/D/Z/Y/G (Maj+G : dégrouper), Cmd+0 ajuster, Cmd+1 100 %, Espace+glisser, Cmd+molette zoom. Double-clic sur un texte : saisie ; sur un chemin : nœuds. Événements : `surselection` (identifiants séparés par des virgules ; en galerie et plateau : le groupe `page-N`), `surchangement` (action : creation, deplace, redimension, noeud, texte, suppression…, détail par `t:action()`), `surdoubleclic`, `surclicdroit`. |
-| `toile:chargersvg(code[, dossier])` · `toile:chargerfichier(chemin)` · `toile:svg([{compact=, images=, selection=}])` | Charge ou produit du SVG standard (calques `data-calque`, groupes `data-groupe`, textes en boîte `data-boite`, liens `data-composant`). `images = vrai` incorpore les images (data:) ; `selection = vrai` : la sélection seule, recadrée. |
+| `interface.toile([{mode=, grille=, magnétisme=, taillegrille=}])` | Toile vectorielle : édition directe d'une scène SVG (rectangles, ellipses, lignes, flèches, chemins de Bézier, textes en boîte, images, SVG imbriqués). `mode` : `edition` (défaut), `galerie` (planche cliquable), `plateau` (cartes déplaçables), `lecture` (plein cadre, sans décor). Souris : clic, Maj+clic, rectangle de sélection, 8 poignées (Maj : proportions), magnétisme sur la grille, les guides et les formes voisines (guides intelligents). Clavier : Suppr, flèches (Maj : 10), Cmd+A/C/X/V/D/Z/Y/G (Maj+G : dégrouper), Cmd+0 ajuster, Cmd+1 100 %, Espace+glisser, Cmd+molette zoom. Double-clic sur un texte : saisie ; sur un chemin : nœuds. Événements : `sursélection` (identifiants séparés par des virgules ; en galerie et plateau : le groupe `page-N`), `surchangement` (action : creation, deplace, redimension, noeud, texte, suppression…, détail par `t:action()`), `surdoubleclic`, `surclicdroit`. |
+| `toile:chargersvg(code[, dossier])` · `toile:chargerfichier(chemin)` · `toile:svg([{compact=, images=, sélection=}])` | Charge ou produit du SVG standard (calques `data-calque`, groupes `data-groupe`, textes en boîte `data-boîte`, liens `data-composant`). `images = vrai` incorpore les images (data:) ; `sélection = vrai` : la sélection seule, recadrée. |
 | `toile:ajouter{genre=, ...}` · `toile:modifier(id \| {ids}, {props})` · `toile:forme(id)` · `toile:formes()` · `toile:supprimer([ids])` · `toile:vider()` | Formes et propriétés : genre (rectangle, ellipse, cercle, ligne, fleche, chemin, texte, image), nom, x, y, largeur, hauteur, rotation, opacite, remplissage (couleur ou `linear(angle,#c1,#c2)`), contour, epaisseur, pointilles, rayon, ombre, chemin (données SVG), flechedebut, flechefin, texte, police (Poppins, Lora, Mono), taille, gras, italique, alignement, interligne, image, calque, groupe, donnees, verrouille, masque. Les modifications successives d'une même propriété s'annulent en une fois. |
-| `toile:selection()` · `toile:selectionner(ids \| "groupe:g")` · `toile:boite([id])` · `toile:montrer(groupe, [decalage])` | Sélection, boîte englobante, défilement jusqu'à un groupe (avec decalage : le point situé à decalage sous son haut est amené en haut de la vue ; appliqué après l'ajustement si la vue vient d'être affichée ou rechargée). |
-| `toile:outil([nom, {href=, ratio=, donnees=, maintenir=}])` · `toile:style{remplissage=, contour=, epaisseur=, police=, taille=}` · `toile:ensaisie()` | Outil actif (selection, rectangle, ellipse, ligne, fleche, plume, texte, image, main, noeuds) et style des nouvelles formes ; vrai pendant la saisie d'un texte. |
-| `toile:aligner(gauche \| centre \| droite \| haut \| milieu \| bas \| repartirh \| repartirv)` · `toile:ordre(avant \| arriere \| premierplan \| arriereplan)` · `toile:grouper()` · `toile:degrouper()` · `toile:dupliquer()` · `toile:copier()` · `toile:coller()` · `toile:booleen(union \| difference \| intersection \| exclusion)` | Opérations sur la sélection (une forme seule s'aligne sur la planche). |
-| `toile:calques()` · `toile:calque(nom, {visible=, verrouille=, renommer=, supprimer=, monter=, descendre=})` | Calques (créé s'il n'existe pas). |
-| `toile:grille{taille=, visible=, magnetisme=, objets=}` · `toile:guide("v" \| "h", position)` · `toile:zoom([%])` · `toile:ajuster([largeur])` · `toile:dimensions([l, h])` · `toile:fond(couleur)` | Vue et planche. |
-| `toile:annuler()` · `toile:retablir()` · `toile:historique()` · `toile:memoriser()` · `toile:action()` · `toile:png(chemin[, largeur])` · `toile:versecran(x, y)` · `toile:versscene(x, y)` | Historique, dernière action, rendu PNG, conversions de repères. |
-| `toile:chargerpages({svg...}, {colonnes=, ecart=, legendes=, choisie=, garderposition=})` | Planche de pages ou de vignettes (aperçu de document, trieuse de diapositives, plateau de storyboard) : chaque page est le groupe `page-N`. |
+| `toile:sélection()` · `toile:sélectionner(ids \| "groupe:g")` · `toile:boîte([id])` · `toile:montrer(groupe, [décalage])` | Sélection, boîte englobante, défilement jusqu'à un groupe (avec decalage : le point situé à decalage sous son haut est amené en haut de la vue ; appliqué après l'ajustement si la vue vient d'être affichée ou rechargée). |
+| `toile:outil([nom, {href=, ratio=, données=, maintenir=}])` · `toile:style{remplissage=, contour=, épaisseur=, police=, taille=}` · `toile:ensaisie()` | Outil actif (selection, rectangle, ellipse, ligne, fleche, plume, texte, image, main, noeuds) et style des nouvelles formes ; vrai pendant la saisie d'un texte. |
+| `toile:aligner(gauche \| centre \| droite \| haut \| milieu \| bas \| repartirh \| repartirv)` · `toile:ordre(avant \| arriere \| premierplan \| arriereplan)` · `toile:grouper()` · `toile:dégrouper()` · `toile:dupliquer()` · `toile:copier()` · `toile:coller()` · `toile:booléen(union \| difference \| intersection \| exclusion)` | Opérations sur la sélection (une forme seule s'aligne sur la planche). |
+| `toile:calques()` · `toile:calque(nom, {visible=, verrouillé=, renommer=, supprimer=, monter=, descendre=})` | Calques (créé s'il n'existe pas). |
+| `toile:grille{taille=, visible=, magnétisme=, objets=}` · `toile:guide("v" \| "h", position)` · `toile:zoom([%])` · `toile:ajuster([largeur])` · `toile:dimensions([l, h])` · `toile:fond(couleur)` | Vue et planche. |
+| `toile:annuler()` · `toile:rétablir()` · `toile:historique()` · `toile:mémoriser()` · `toile:action()` · `toile:png(chemin[, largeur])` · `toile:versécran(x, y)` · `toile:versscène(x, y)` | Historique, dernière action, rendu PNG, conversions de repères. |
+| `toile:chargerpages({svg...}, {colonnes=, écart=, légendes=, choisie=, garderposition=})` | Planche de pages ou de vignettes (aperçu de document, trieuse de diapositives, plateau de storyboard) : chaque page est le groupe `page-N`. |
 | `interface.cadrage([texte])` | Cadrage carré d'une image (choix de l'icône d'une application ; images PNG, JPEG, GIF) : l'image entière avec un cadre ; glisser dans le cadre le déplace, la molette ou le coin bas droit change sa taille, un clic hors du cadre le centre là. `valeur` (ou `ev.texte` de `surchangement`) : « gauche,haut,cote » en fractions de l'image. |
 | `cadrage:charger(chemin, [cadrage])` | Affiche l'image avec le cadrage « gauche,haut,cote » (défaut : le plus grand carré centré) ; renvoie {largeur, hauteur}, nul si l'image est illisible. |
 | `cadrage:vider()` | Retire l'image. |
 | `cadrage:image()` | Vrai si une image est affichée. |
-| `interface.diagramme([{modifiable=, direction=}])` | Canevas de diagramme (nœuds et liens) : glisser un nœud le déplace, glisser le fond déplace la vue, la molette zoome ; en mode `modifiable`, glisser depuis la pastille d'un bord (titre ou ligne) vers un autre nœud crée un lien (`surchangement`, `d:action()`), Suppr demande une suppression. `direction` : `droite` (défaut) ou `bas`. `surselection` : `ev.texte` = id du nœud, `"lien:<id>"` ou `""` ; `ev.index` = ligne. |
-| `diagramme:noeud{id=, titre=, soustitre=, lignes=, x=, y=, couleur=, forme=, pastille=, jauge=}` | Ajoute ou met à jour un nœud. `lignes` : textes ou `{texte=, detail=, marque=}` (marque : PK, FK…) ; `forme` : `table` (défaut) ou `boite` ; `pastille` : texte en haut à droite ; `jauge` : 0 à 1 ; sans `x`/`y`, placé à droite de l'existant. |
-| `diagramme:lien{id=, de=, a=, deligne=, aligne=, libelle=, fleche=, pointille=, couleur=, epaisseur=}` | Ajoute ou met à jour un lien (`deligne`, `aligne` : lignes de départ et d'arrivée, 0 = le nœud) ; renvoie son id. |
-| `diagramme:supprimer(id)`, `:vider()`, `:noeuds()`, `:liens()` | Supprime un nœud (et ses liens) ou un lien ; tout ; liste `{id, titre, x, y, largeur, hauteur}` ; liste `{id, de, a, deligne, aligne, libelle}`. |
-| `diagramme:selection()`, `:selectionner([id], [ligne])` | `{genre = noeud \| lien \| "", id, ligne}` ; sélectionne un nœud et l'amène dans la vue. |
+| `interface.diagramme([{modifiable=, direction=}])` | Canevas de diagramme (nœuds et liens) : glisser un nœud le déplace, glisser le fond déplace la vue, la molette zoome ; en mode `modifiable`, glisser depuis la pastille d'un bord (titre ou ligne) vers un autre nœud crée un lien (`surchangement`, `d:action()`), Suppr demande une suppression. `direction` : `droite` (défaut) ou `bas`. `sursélection` : `ev.texte` = id du nœud, `"lien:<id>"` ou `""` ; `ev.index` = ligne. |
+| `diagramme:noeud{id=, titre=, soustitre=, lignes=, x=, y=, couleur=, forme=, pastille=, jauge=}` | Ajoute ou met à jour un nœud. `lignes` : textes ou `{texte=, détail=, marque=}` (marque : PK, FK…) ; `forme` : `table` (défaut) ou `boite` ; `pastille` : texte en haut à droite ; `jauge` : 0 à 1 ; sans `x`/`y`, placé à droite de l'existant. |
+| `diagramme:lien{id=, de=, a=, deligne=, aligne=, libellé=, flèche=, pointillé=, couleur=, épaisseur=}` | Ajoute ou met à jour un lien (`deligne`, `aligne` : lignes de départ et d'arrivée, 0 = le nœud) ; renvoie son id. |
+| `diagramme:supprimer(id)`, `:vider()`, `:noeuds()`, `:liens()` | Supprime un nœud (et ses liens) ou un lien ; tout ; liste `{id, titre, x, y, largeur, hauteur}` ; liste `{id, de, a, deligne, aligne, libellé}`. |
+| `diagramme:sélection()`, `:sélectionner([id], [ligne])` | `{genre = noeud \| lien \| "", id, ligne}` ; sélectionne un nœud et l'amène dans la vue. |
 | `diagramme:action()` | Dernière action de l'utilisateur (`surchangement`) : `{action = deplace \| lien \| supprimer, id, de, a, deligne, aligne}`. |
 | `diagramme:disposer([direction])`, `:ajuster([zoom_min])`, `:zoom([facteur])`, `:position(id, x, y)`, `:modifiable([b])` | Disposition automatique en couches ; tout dans la vue (`zoom_min` en % : un grand diagramme reste lisible, cadré sur son début) ; zoom (renvoie le %) ; place un nœud ; autorise ou non les modifications. |
-| `interface.concepteur{projet=, fichier= \| nom=}` | Canevas du concepteur de formulaires (aperçu réel, glisser-déposer, repères, poignées) ; `fichier` : un `form_<nom>.prg` à rouvrir, `nom` : un formulaire neuf. `surselection` : élément sélectionné ; `surchangement` : dessin modifié à la souris ou au clavier. |
+| `interface.concepteur{projet=, fichier= \| nom=}` | Canevas du concepteur de formulaires (aperçu réel, glisser-déposer, repères, poignées) ; `fichier` : un `form_<nom>.prg` à rouvrir, `nom` : un formulaire neuf. `sursélection` : élément sélectionné ; `surchangement` : dessin modifié à la souris ou au clavier. |
 | `interface.palette(concepteur)` | Palette du concepteur (glisser ou cliquer pour ajouter). |
 | `concepteur:nom()`, `concepteur:code()`, `concepteur:codeassocie([chemin])` | Nom du formulaire ; texte de `form_<nom>.prg` ; fichier de code associé. |
-| `concepteur:noeuds()`, `concepteur:element([uid])` | Éléments `{uid, nom, genre, chemin, niveau, conteneur}` ; un élément `{uid, nom, genre, racine, conteneur}`. |
-| `concepteur:selection()`, `concepteur:selectionner([uid])` | uid sélectionné ; sélectionne (sans argument : la fenêtre). |
-| `concepteur:proprietes([uid])`, `concepteur:fixerpropriete(nom, valeur, [uid])` | Propriétés `{nom, genre, valeur, choix}` ; modification (« nom » renomme) : nul ou le message d'erreur. |
-| `concepteur:evenements([uid])`, `concepteur:associer(evenement, procedure, [uid])` | Événements `{nom, procedure}` ; association (`""` la retire). |
+| `concepteur:noeuds()`, `concepteur:élément([uid])` | Éléments `{uid, nom, genre, chemin, niveau, conteneur}` ; un élément `{uid, nom, genre, racine, conteneur}`. |
+| `concepteur:sélection()`, `concepteur:sélectionner([uid])` | uid sélectionné ; sélectionne (sans argument : la fenêtre). |
+| `concepteur:propriétés([uid])`, `concepteur:fixerpropriété(nom, valeur, [uid])` | Propriétés `{nom, genre, valeur, choix}` ; modification (« nom » renomme) : nul ou le message d'erreur. |
+| `concepteur:événements([uid])`, `concepteur:associer(événement, procédure, [uid])` | Événements `{nom, procédure}` ; association (`""` la retire). |
 | `concepteur:supprimer()`, `:monter()`, `:descendre()`, `:sortir()` | Commandes sur l'élément sélectionné. |
-| `concepteur:ajouterpersonnalise(projet, genre, base, expression)` | Contrôle personnalisé dans `wdlexis_palette.json` ; nul ou le message d'erreur. |
-| `interface.etat{projet=, fichier= \| nom=}` | Canevas de l'éditeur d'états (zones à l'échelle, glisser-déposer, poignées, repères, hauteur des zones) ; `fichier` : un `etat_<nom>.prg` à rouvrir, `nom` : un état neuf. `surselection` : sélection ; `surchangement` : état modifié à la souris ou au clavier. |
-| `interface.paletteetat(etat)` | Palette de l'éditeur d'états (glisser ou cliquer pour ajouter). |
-| `etat:nom()`, `etat:code()`, `etat:codeexemple()` | Nom de l'état ; texte de `etat_<nom>.prg` ; code Lexis+ qui le remplit. |
-| `etat:noeuds()`, `etat:element()` | L'état, ses zones et leurs éléments `{uid, nom, genre, chemin, niveau, conteneur}` ; la sélection `{uid, nom, genre, titre, aide}`. |
-| `etat:selection()`, `etat:selectionner([uid])` | uid sélectionné ; sélectionne (sans argument : l'état). |
-| `etat:proprietes()`, `etat:fixerpropriete(nom, valeur, [cible])` | Propriétés de la sélection `{nom, genre, valeur, choix, cible}` ; modification : nul ou le message d'erreur. |
-| `etat:renommer(uid, nom, projet)` | Renomme l'état, une zone ou un élément : `{message, ancien}`. |
-| `etat:supprimer()`, `:monter()`, `:descendre()`, `:nouvellezone([genre])`, `:zoom([facteur])` | Commandes de l'éditeur. |
-| `etat:apercu(chemin, [projet])` | PDF d'aperçu (chaque zone trois fois) : `{chemin, erreurs}`. |
+| `concepteur:ajouterpersonnalisé(projet, genre, base, expression)` | Contrôle personnalisé dans `wdlexis_palette.json` ; nul ou le message d'erreur. |
+| `interface.état{projet=, fichier= \| nom=}` | Canevas de l'éditeur d'états (zones à l'échelle, glisser-déposer, poignées, repères, hauteur des zones) ; `fichier` : un `etat_<nom>.prg` à rouvrir, `nom` : un état neuf. `sursélection` : sélection ; `surchangement` : état modifié à la souris ou au clavier. |
+| `interface.paletteétat(état)` | Palette de l'éditeur d'états (glisser ou cliquer pour ajouter). |
+| `état:nom()`, `état:code()`, `état:codeexemple()` | Nom de l'état ; texte de `etat_<nom>.prg` ; code Lexis+ qui le remplit. |
+| `état:noeuds()`, `état:élément()` | L'état, ses zones et leurs éléments `{uid, nom, genre, chemin, niveau, conteneur}` ; la sélection `{uid, nom, genre, titre, aide}`. |
+| `état:sélection()`, `état:sélectionner([uid])` | uid sélectionné ; sélectionne (sans argument : l'état). |
+| `état:propriétés()`, `état:fixerpropriété(nom, valeur, [cible])` | Propriétés de la sélection `{nom, genre, valeur, choix, cible}` ; modification : nul ou le message d'erreur. |
+| `état:renommer(uid, nom, projet)` | Renomme l'état, une zone ou un élément : `{message, ancien}`. |
+| `état:supprimer()`, `:monter()`, `:descendre()`, `:nouvellezone([genre])`, `:zoom([facteur])` | Commandes de l'éditeur. |
+| `état:aperçu(chemin, [projet])` | PDF d'aperçu (chaque zone trois fois) : `{chemin, erreurs}`. |
 
 ### Paquet `lexis`
 
@@ -2999,16 +3016,16 @@ Voir le chapitre 8.2.
 | Fonction | Description |
 | --- | --- |
 | `lexis.charger(chemin)` | Charge les procédures et fonctions d'un fichier `.prg` dans le programme en cours (extensions, greffons) ; renvoie la liste de leurs noms. Le fichier ne doit contenir que des procédures ; recharger le même fichier remplace ses procédures, un nom déjà défini ailleurs est refusé. |
-| `lexis.procedure(nom)` | Référence d'une procédure ou d'une fonction par son nom (nul si elle n'existe pas), à passer à `appeler(ref, ...)`. |
-| `lexis.verifier(source, [{nom=, projet=, globales=, appelsinconnus=, collisions=, types=}])` | Analyse un texte comme l'atelier (syntaxe, variables non déclarées, appels inconnus, collisions de noms, types déclarés — chapitre 8) ; renvoie la liste `{ligne, colonne, longueur, genre, message}` ; `genre` : erreur, avertissement, info ; `projet` : dossier dont les procédures et les globales sont connues ; `collisions = faux`, `types = faux` coupent ces contrôles. |
+| `lexis.procédure(nom)` | Référence d'une procédure ou d'une fonction par son nom (nul si elle n'existe pas), à passer à `appeler(ref, ...)`. |
+| `lexis.vérifier(source, [{nom=, projet=, globales=, appelsinconnus=, collisions=, types=}])` | Analyse un texte comme l'atelier (syntaxe, variables non déclarées, appels inconnus, collisions de noms, types déclarés — chapitre 8) ; renvoie la liste `{ligne, colonne, longueur, genre, message}` ; `genre` : erreur, avertissement, info ; `projet` : dossier dont les procédures et les globales sont connues ; `collisions = faux`, `types = faux` coupent ces contrôles. |
 | `lexis.graphe(dossier)` | Graphe du projet (vue projet de l'atelier) : {dossier, fichiers}, fichiers .prg triés par chemin (dossiers cachés exclus), chacun {chemin, relatif, lignes, appels, entites} ; entites : {nom, affichage, genre (procedure ou fonction), ligne, derniere, appels}. |
 | `lexis.structure(source)` | Procédures, fonctions et globales définies : liste de `{nom, genre, ligne, colonne}`. |
-| `lexis.documentation([paquet])` | Liste de `{paquet, signature, nom, proprietaire, methode, description}`. |
+| `lexis.documentation([paquet])` | Liste de `{paquet, signature, nom, propriétaire, méthode, description}`. |
 | `lexis.paquets()` | Paquets disponibles : liste de `{nom, description, global}`. |
-| `lexis.motscles()` | Mots-clés du langage. |
-| `lexis.executer(chemin, [{arguments=, sursortie=, surdemande=, surfin=, deboguer=, pasapas=, pointsarret=, surpause=, profil=, surprofil=}])` | Exécute un `.prg` dans un interpréteur séparé, sans bloquer l'appelant ; renvoie l'exécution. `sursortie(texte)`, `surdemande(invite)`, `surfin(ev)` avec `ev = {ok, message, source, ligne}`. Débogage : `pointsarret = {{source=, lignes={…}}}`, `pasapas` (pause sur la première instruction), `surpause(ev)` avec `ev = {source, ligne, pile, globales}` ; `pile[1]` est le cadre courant `{nom, source, ligne, variables}`, chaque variable `{nom, valeur, genre, portee, table}`. Profil : `profil = vrai` ou `surprofil(rapport)` (rapport du paquet `profileur`, reçu avant `surfin`). |
+| `lexis.motsclés()` | Mots-clés du langage. |
+| `lexis.exécuter(chemin, [{arguments=, sursortie=, surdemande=, surfin=, déboguer=, pasàpas=, pointsarrêt=, surpause=, profil=, surprofil=}])` | Exécute un `.prg` dans un interpréteur séparé, sans bloquer l'appelant ; renvoie l'exécution. `sursortie(texte)`, `surdemande(invite)`, `surfin(ev)` avec `ev = {ok, message, source, ligne}`. Débogage : `pointsarrêt = {{source=, lignes={…}}}`, `pasàpas` (pause sur la première instruction), `surpause(ev)` avec `ev = {source, ligne, pile, globales}` ; `pile[1]` est le cadre courant `{nom, source, ligne, variables}`, chaque variable `{nom, valeur, genre, portée, table}`. Profil : `profil = vrai` ou `surprofil(rapport)` (rapport du paquet `profileur`, reçu avant `surfin`). |
 | `lexis.outil(nom)` | Chemin d'un outil livré à côté du runtime (`wdlexisgen`…) ; nul s'il est absent. |
-| `lexis.definition(source, ligne, colonne, [{nom=, projet=}])` | Définition du symbole à cette position (procédure, locale, globale, paramètre) dans le texte et le projet : liste de `{chemin, ligne, colonne, longueur, genre, declaration, code}`. |
+| `lexis.définition(source, ligne, colonne, [{nom=, projet=}])` | Définition du symbole à cette position (procédure, locale, globale, paramètre) dans le texte et le projet : liste de `{chemin, ligne, colonne, longueur, genre, déclaration, code}`. |
 | `lexis.usages(source, ligne, colonne, [{nom=, projet=}])` | Usages du symbole (déclarations, appels, lectures, affectations, `@NOM`), même forme. |
 | `lexis.infobulle(source, ligne, colonne, [{nom=, projet=}])` | Texte d'infobulle du nom à cette position ; nul sinon. |
 | `lexis.formater(source, [dossier])` | Formate selon le `.lexisformat` du dossier : `{texte, modifie, ok, message}`. |
@@ -3016,14 +3033,14 @@ Voir le chapitre 8.2.
 | `x:envoyer(texte)` | Fournit une ligne à la saisie en attente. |
 | `x:lire()` | Sortie accumulée depuis la dernière lecture (sans `sursortie`). |
 | `x:actif()`, `x:attentesaisie()` | En cours d'exécution ; en attente d'une saisie. |
-| `x:arreter()`, `x:attendre()` | Demande l'arrêt (et ferme ses fenêtres) ; attend la fin (vrai si sans erreur). |
+| `x:arrêter()`, `x:attendre()` | Demande l'arrêt (et ferme ses fenêtres) ; attend la fin (vrai si sans erreur). |
 | `x:chemin()` | Chemin du programme exécuté. |
 | `x:continuer()`, `x:pas()`, `x:passer()`, `x:sortir()` | En pause : reprend ; pas à pas (entre dans les procédures) ; pas principal ; termine la procédure en cours. |
 | `x:pause()`, `x:enpause()` | Interrompt à la prochaine instruction ; vrai si le programme est en pause. |
-| `x:pointsarret(source, lignes)` | Remplace les points d'arrêt d'un fichier pendant l'exécution. |
-| `x:modifier(nom, valeur, [cadre], [portee])` | En pause : change une variable (même type, ou littéral `12`, `1.5`, `"texte"`, `vrai`, `faux`, `nul`, `{}`). |
-| `x:table(nom, [cadre], [portee], [chemin])` | En pause : entrées de la table `{nom, valeur, genre, clef, table}` (chemin : clefs codées successives). |
-| `x:modifiertable(nom, cadre, portee, chemin, clef, valeur)`, `x:supprimerentree(nom, cadre, portee, chemin, clef)` | En pause : modifie, ajoute ou supprime une entrée de table. |
+| `x:pointsarrêt(source, lignes)` | Remplace les points d'arrêt d'un fichier pendant l'exécution. |
+| `x:modifier(nom, valeur, [cadre], [portée])` | En pause : change une variable (même type, ou littéral `12`, `1.5`, `"texte"`, `vrai`, `faux`, `nul`, `{}`). |
+| `x:table(nom, [cadre], [portée], [chemin])` | En pause : entrées de la table `{nom, valeur, genre, clef, table}` (chemin : clefs codées successives). |
+| `x:modifiertable(nom, cadre, portée, chemin, clef, valeur)`, `x:supprimerentrée(nom, cadre, portée, chemin, clef)` | En pause : modifie, ajoute ou supprime une entrée de table. |
 
 ### Paquet `test`
 
@@ -3033,40 +3050,40 @@ optionnels précèdent l'explication.
 
 | Fonction | Description |
 | --- | --- |
-| `test.egal(obtenu, attendu, [message])` | Égalité (tables comparées en profondeur, `2 = 2.0`). |
-| `test.different(a, b, [message])` | Les valeurs diffèrent. |
-| `test.vrai(v, [message])`, `test.faux(v, [message])`, `test.verifier(condition, [message])` | Valeur vraie / fausse ; condition. |
-| `test.proche(obtenu, attendu, [ecart], [message])` | Nombres égaux à l'écart près (`1e-9`). |
+| `test.égal(obtenu, attendu, [message])` | Égalité (tables comparées en profondeur, `2 = 2.0`). |
+| `test.différent(a, b, [message])` | Les valeurs diffèrent. |
+| `test.vrai(v, [message])`, `test.faux(v, [message])`, `test.vérifier(condition, [message])` | Valeur vraie / fausse ; condition. |
+| `test.proche(obtenu, attendu, [écart], [message])` | Nombres égaux à l'écart près (`1e-9`). |
 | `test.nul(v, [message])`, `test.nonnul(v, [message])` | Valeur nulle / non nulle. |
-| `test.contient(chaine_ou_table, element, [message])` | Sous-chaîne ou élément d'une table. |
-| `test.type(v, type, [message])` | Type déclaré attendu (`nombre`, `entier`, `chaine`, `table`…). |
+| `test.contient(chaine_ou_table, élément, [message])` | Sous-chaîne ou élément d'une table. |
+| `test.type(v, type, [message])` | Type déclaré attendu (`nombre`, `entier`, `chaîne`, `table`…). |
 | `test.erreur(@PROC, arguments...)` | L'appel doit échouer ; renvoie le message d'erreur. |
-| `test.echec(message)`, `test.ignorer(raison)` | Fait échouer le test ; l'arrête en « ignoré ». |
-| `test.executer([filtre])` | Lance les procédures `TEST_…` du programme en cours ; renvoie `{total, reussis, echecs, erreurs, ignores, ok, resultats}`, chaque résultat `{nom, fichier, ligne, statut, message, ligneerreur, sourceerreur, ms, assertions}`. |
+| `test.échec(message)`, `test.ignorer(raison)` | Fait échouer le test ; l'arrête en « ignoré ». |
+| `test.exécuter([filtre])` | Lance les procédures `TEST_…` du programme en cours ; renvoie `{total, réussis, échecs, erreurs, ignores, ok, résultats}`, chaque résultat `{nom, fichier, ligne, statut, message, ligneerreur, sourceerreur, ms, assertions}`. |
 | `test.lancer(dossier_ou_fichier, [filtre])` | Lanceur complet (un interpréteur neuf par fichier de test), même résultat. |
-| `test.rapport(resultats)` | Rapport texte. |
+| `test.rapport(résultats)` | Rapport texte. |
 
 ### Paquet `profileur`
 
 Temps et mémoire d'un programme - disponible par son nom (`profileur.…`).
 
 ```lexis
-profileur.demarrer()
+profileur.démarrer()
 CALCUL_LONG()
-locale r = profileur.arreter()
+locale r = profileur.arrêter()
 ? profileur.texte(r)
 ```
 
 | Fonction | Description |
 | --- | --- |
-| `profileur.demarrer()`, `profileur.arreter()` | Démarre ; arrête et renvoie le rapport `{duree_ms, fonctions, lignes, memoire, courbe, texte}`. |
+| `profileur.démarrer()`, `profileur.arrêter()` | Démarre ; arrête et renvoie le rapport `{durée_ms, fonctions, lignes, mémoire, courbe, texte}`. |
 | `profileur.mesurer(@PROC, arguments...)` | Profil d'un seul appel. |
 | `profileur.rapport()`, `profileur.actif()` | Rapport intermédiaire ; vrai si la mesure est en cours. |
 | `profileur.texte([rapport])` | Rapport texte (procédures et lignes les plus coûteuses). |
-| `profileur.memoire()` | Mémoire résidente du processus, en Ko. |
+| `profileur.mémoire()` | Mémoire résidente du processus, en Ko. |
 
 `fonctions` : `{nom, source, ligne, appels, total_ms, propre_ms, tables}` triées
-par temps propre ; `lignes` : `{source, ligne, passages, ms}` ; `memoire` :
+par temps propre ; `lignes` : `{source, ligne, passages, ms}` ; `mémoire` :
 `{debut_ko, fin_ko, pic_ko, tables}` ; `courbe` : `{s, ko}` toutes les 20 ms. Le
 profileur arrêté ne coûte rien ; en marche, quelques dizaines de nanosecondes par
 instruction.
@@ -3077,17 +3094,17 @@ Mise en page, PDF, HTML, importation et vectorisation - disponible par son nom (
 
 | Appel | Rôle |
 | --- | --- |
-| `publication.paginer(markdown[, gabarit])` | Met en page un Markdown enrichi : `{pages = {svg...}, titres = {{niveau, texte, id, page}}, nbpages, largeur, hauteur, duree}`. |
-| `publication.pdf(chemin, markdown[, gabarit])` | PDF vectoriel : texte réel, polices TrueType incorporées en sous-ensemble, signets, liens, sommaire, index, renvois, balisage d'accessibilité (StructTreeRoot). `qualite` : standard, hd, ecran, impression (repères de coupe) ; `accessible = faux` pour ne pas baliser. |
-| `publication.pdfsvg(chemin, pages[, {titre=, auteur=, signets = {{titre=, page=, niveau=}}, qualite=}])` | PDF d'une suite de SVG (codes ou chemins) : diapositives, planches. |
-| `publication.html(markdown[, prefixe])` | Fragment HTML (titres avec ancres, tableaux, encadrés, figures, cases). |
+| `publication.paginer(markdown[, gabarit])` | Met en page un Markdown enrichi : `{pages = {svg...}, titres = {{niveau, texte, id, page}}, nbpages, largeur, hauteur, durée}`. |
+| `publication.pdf(chemin, markdown[, gabarit])` | PDF vectoriel : texte réel, polices TrueType incorporées en sous-ensemble, signets, liens, sommaire, index, renvois, balisage d'accessibilité (StructTreeRoot). `qualité` : standard, hd, ecran, impression (repères de coupe) ; `accessible = faux` pour ne pas baliser. |
+| `publication.pdfsvg(chemin, pages[, {titre=, auteur=, signets = {{titre=, page=, niveau=}}, qualité=}])` | PDF d'une suite de SVG (codes ou chemins) : diapositives, planches. |
+| `publication.html(markdown[, préfixe])` | Fragment HTML (titres avec ancres, tableaux, encadrés, figures, cases). |
 | `publication.titres(markdown)` · `publication.textebrut(markdown)` · `publication.ancre(texte)` · `publication.mesurer(texte[, police, taille, gras])` | Plan, texte brut, ancre d'un titre, largeur d'un texte (points). |
 | `publication.png(svg, chemin[, largeur, dossier])` · `publication.tailleimage(chemin)` | Rendu PNG d'un SVG ; dimensions d'une image ou d'un SVG. |
 | `publication.importer(source, destination[, {page=, largeur=}])` · `publication.pagespdf(chemin)` | PNG, JPEG, GIF, BMP, WEBP (SDL3_image si présente) ou page de PDF (PDFium) convertis en PNG. |
-| `publication.boitesvg(svg)` | Boîte englobante des formes dessinées d'un SVG (transformations et `<use>` compris, épaisseur des traits non comprise) : `{x, y, largeur, hauteur}`, ou `nul` si rien n'est dessiné. |
+| `publication.boîtesvg(svg)` | Boîte englobante des formes dessinées d'un SVG (transformations et `<use>` compris, épaisseur des traits non comprise) : `{x, y, largeur, hauteur}`, ou `nul` si rien n'est dessiné. |
 | `publication.symbolessvg(svg[, {couleur=, taille=}])` | Planche de symboles : un SVG autonome par `<symbol>` → liste de `{id, titre, svg, largeur, hauteur}`. Le titre vient de `<title>`, `aria-label` ou de l'identifiant ; les attributs de présentation de la racine et du symbole sont reportés, les dégradés et symboles cités par `<use>` sont joints ; `couleur` fixe la valeur de `currentColor` ; `taille` : plus grand côté (256 par défaut). |
-| `publication.vectoriser(image[, {mode=, couleurs=, lissage=, detail=, aireminimale=, fond=, page=}])` | Vectorisation : mode mono, gris, couleurs, logo, technique, illustration ; renvoie un SVG (un chemin par couleur, courbes de Bézier, angles conservés). |
-| `publication.optimisersvg(svg[, {simplifier=, nettoyer=, fusionner=, images=, lisible=}])` | Nettoie (petites taches), simplifie (tolérance), fusionne (même couleur), incorpore les images ; `{svg, avant, apres}`. |
+| `publication.vectoriser(image[, {mode=, couleurs=, lissage=, détail=, aireminimale=, fond=, page=}])` | Vectorisation : mode mono, gris, couleurs, logo, technique, illustration ; renvoie un SVG (un chemin par couleur, courbes de Bézier, angles conservés). |
+| `publication.optimisersvg(svg[, {simplifier=, nettoyer=, fusionner=, images=, lisible=}])` | Nettoie (petites taches), simplifie (tolérance), fusionne (même couleur), incorpore les images ; `{svg, avant, après}`. |
 
 **Markdown enrichi** : titres (`{#ancre}`), listes imbriquées et cases, citations, encadrés (`> [!NOTE]`, TIP, WARNING, IMPORTANT, CAUTION), code, tableaux (alignements), figures `![légende](f.svg "titre"){largeur=60%}`, filets, `[[toc]]`, `[[index]]`, `[[saut]]`, `[[i:terme]]`, `[[ref:ancre]]`.
 
@@ -3099,13 +3116,13 @@ Mise en page, PDF, HTML, importation et vectorisation - disponible par son nom (
 
 | Appel | Rôle |
 | --- | --- |
-| `rapport.debut(pdf, [etat])` | Commence un état (`etat_<etat>.prg` ; sans etat : le nom du PDF sans « .pdf ») ; chemin relatif : dossier du programme. « début » s'écrit aussi. Renvoie l'état en cours `r`. |
+| `rapport.début(pdf, [état])` | Commence un état (`etat_<état>.prg` ; sans état : le nom du PDF sans « .pdf ») ; chemin relatif : dossier du programme. « début » s'écrit aussi. Renvoie l'état en cours `r`. |
 | `r.ajoute(zone, {variable = valeur, ...})` | Ajoute une zone à la suite ; nouvelle page (avec en-tête et pied) si elle ne tient plus. |
-| `r.entete(zone, {variable = valeur, ...})` | Remplace l'en-tête (au départ : la zone « entete ») ; « entête » s'écrit aussi ; zone nul : plus d'en-tête. |
+| `r.entête(zone, {variable = valeur, ...})` | Remplace l'en-tête (au départ : la zone « entete ») ; « entête » s'écrit aussi ; zone nul : plus d'en-tête. |
 | `r.pied(zone, {variable = valeur, ...})` | Remplace le pied (au départ : la zone « pied ») ; zone nul : plus de pied. |
 | `r.fin()` | Calcule {page} et {nombre de page}, écrit le PDF, renvoie son chemin. |
 | `r.nombrepages()` | Nombre de pages (définitif après `r.fin()`). |
-| `rapport.etats()` | Noms des états du projet. |
+| `rapport.états()` | Noms des états du projet. |
 
 ### Paquet `webview`
 
@@ -3113,28 +3130,28 @@ Pages HTML / CSS / JavaScript dans une fenêtre native (bibliothèque webview ch
 
 | Appel | Rôle |
 | --- | --- |
-| `webview.fenetre{titre=, largeur=, hauteur=, taille=, fichier=, url=, html=, debogage=, console=}` | Crée une fenêtre web. taille : normale, min, max, fixe ; fichier : page locale (relative au programme) ; debogage = vrai : outils de développement ; console = faux : ne pas renvoyer console.log vers la console Lexis+. |
+| `webview.fenêtre{titre=, largeur=, hauteur=, taille=, fichier=, url=, html=, débogage=, console=}` | Crée une fenêtre web. taille : normale, min, max, fixe ; fichier : page locale (relative au programme) ; débogage = vrai : outils de développement ; console = faux : ne pas renvoyer console.log vers la console Lexis+. |
 | `webview.disponible()` | Vrai si la bibliothèque webview est chargée (sinon voir webview.erreur()). |
 | `webview.erreur()` | Raison de l'échec du chargement de la bibliothèque (nul si aucune). |
 | `webview.version()` | Version de la bibliothèque webview. |
-| `webview.bibliotheque()` | Chemin de la bibliothèque chargée. |
+| `webview.bibliothèque()` | Chemin de la bibliothèque chargée. |
 | `webview.url(chemin)` | URL file:// d'un fichier local (relatif au dossier du programme). |
 | `webview.js(valeur)` | Littéral JavaScript (JSON) d'une valeur Lexis+ ; les clefs deviennent minuscules, une table vide devient []. |
 | `fen:html(code)` | Affiche du HTML. |
 | `fen:naviguer(url)` | Charge une URL (https://, file://, data:...). |
 | `fen:ouvrir(chemin)` | Charge un fichier HTML local (relatif au dossier du programme). |
 | `fen:initialiser(js)` | Ajoute un script exécuté avant chaque page. |
-| `fen:evaluer(code, [@rappel])` | Lexis+ -> JavaScript : évalue du code ; rappel(valeur, erreur) reçoit le résultat. |
+| `fen:évaluer(code, [@rappel])` | Lexis+ -> JavaScript : évalue du code ; rappel(valeur, erreur) reçoit le résultat. |
 | `fen:appeler(fonction, arg..., [@rappel])` | Lexis+ -> JavaScript : appelle window.fonction(arg...) (chemin "app.maj" accepté) ; rappel(valeur, erreur). |
-| `fen:emettre(nom, [donnees])` | Lexis+ -> JavaScript : déclenche les écouteurs lexis.sur(nom, fn). |
-| `fen:lier(nomjs, [@procedure])` | JavaScript -> Lexis+ : crée window.nomjs(...) (Promise) qui appelle la procédure (par défaut celle du même nom). |
-| `fen:delier(nomjs)` | Retire une liaison. |
+| `fen:émettre(nom, [données])` | Lexis+ -> JavaScript : déclenche les écouteurs lexis.sur(nom, fn). |
+| `fen:lier(nomjs, [@procédure])` | JavaScript -> Lexis+ : crée window.nomjs(...) (Promise) qui appelle la procédure (par défaut celle du même nom). |
+| `fen:délier(nomjs)` | Retire une liaison. |
 | `fen:autoriser(nom, ...)` | JavaScript -> Lexis+ : procédures appelables par lexis.appeler(nom, ...) ; "*" les autorise toutes. |
 | `fen:taille(largeur, hauteur, [genre])` | Taille de la fenêtre (genre : normale, min, max, fixe). |
-| `fen:executer()` | Affiche la fenêtre et traite ses événements jusqu'à sa fermeture. |
-| `fen:fermer()` | Ferme la fenêtre (termine fen:executer()). |
-| `fen.titre`, `fen.prete`, `fen.ouverte` | Titre (lecture et écriture), page chargée, fenêtre encore ouverte. |
-| `fen.surpret`, `fen.surmessage`, `fen.surfermeture` | Procédures : page chargée (ev.url), lexis.envoyer(donnees), après la fermeture. |
+| `fen:exécuter()` | Affiche la fenêtre et traite ses événements jusqu'à sa fermeture. |
+| `fen:fermer()` | Ferme la fenêtre (termine fen:exécuter()). |
+| `fen.titre`, `fen.prête`, `fen.ouverte` | Titre (lecture et écriture), page chargée, fenêtre encore ouverte. |
+| `fen.surprêt`, `fen.surmessage`, `fen.surfermeture` | Procédures : page chargée (ev.url), lexis.envoyer(donnees), après la fermeture. |
 
 Côté JavaScript (script injecté avant chaque page) :
 
@@ -3142,10 +3159,10 @@ Côté JavaScript (script injecté avant chaque page) :
 | --- | --- |
 | `nomjs(arg...)` | Fonction liée par fen:lier ; renvoie une Promise. |
 | `lexis.appeler(nom, arg...)` | Procédure autorisée par fen:autoriser ; renvoie une Promise. |
-| `lexis.envoyer(donnees)` | Message reçu par fen.surmessage. |
+| `lexis.envoyer(données)` | Message reçu par fen.surmessage. |
 | `lexis.journal(...)` | Écrit dans la console Lexis+ (comme console.log). |
-| `lexis.sur(nom, fn)`, `lexis.retirer(nom, fn)` | Écouteurs des événements envoyés par fen:emettre. |
-| `lexis.pret` | Vrai une fois la page chargée. |
+| `lexis.sur(nom, fn)`, `lexis.retirer(nom, fn)` | Écouteurs des événements envoyés par fen:émettre. |
+| `lexis.prêt` | Vrai une fois la page chargée. |
 
 
 ---
@@ -3169,7 +3186,7 @@ registerPackage PackageDef(name: "salut", open: ouvrirSalut,
 
 Ajoutez `pkg_salut` à `paquets/tous.nim` : `salut.bonjour("Ada")` fonctionne, et la
 complétion, l'aide et la coloration de l'atelier le connaissent. Les noms sont
-enregistrés en majuscules sans accents (`cle(nom)` : Lexis+ est insensible à la casse et
+enregistrés en majuscules sans accents (`clé(nom)` : Lexis+ est insensible à la casse et
 aux accents) ; `api.nim` fournit
 la vérification des arguments (`checkStr`, `checkInt`, `optNum`, `checkTable`...),
 les objets natifs (`wrap`, `checkUser`), les options en table (`optField`),

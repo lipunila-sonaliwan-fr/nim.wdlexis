@@ -190,17 +190,17 @@ proc openReseau(L: Interp): Value =
 registerPackage PackageDef(name: "reseau", open: openReseau,
   description: "Sockets TCP/UDP",
   docs: docs("reseau", [
-    "reseau.connecter(hote, port, [options])", "Connexion TCP. options : tls (vrai pour TLS, -d:ssl), delai (secondes).",
-    "reseau.ecouter(port, [hote])", "Socket serveur TCP.",
-    "reseau.udp([port], [hote])", "Socket UDP, éventuellement lié à un port.",
-    "reseau.resoudre(hote)", "Adresse IP d'un nom.",
-    "reseau.nomhote()", "Nom de la machine.",
-    "s:envoyer(donnees)", "Envoie des octets ; renvoie le nombre envoyé.",
+    "réseau.connecter(hôte, port, [options])", "Connexion TCP. options : tls (vrai pour TLS, -d:ssl), delai (secondes).",
+    "réseau.écouter(port, [hôte])", "Socket serveur TCP.",
+    "réseau.udp([port], [hôte])", "Socket UDP, éventuellement lié à un port.",
+    "réseau.résoudre(hôte)", "Adresse IP d'un nom.",
+    "réseau.nomhôte()", "Nom de la machine.",
+    "s:envoyer(données)", "Envoie des octets ; renvoie le nombre envoyé.",
     "s:recevoir([mode])", "Reçoit : \"l\" une ligne (défaut), \"t\" tout jusqu'à la fermeture, ou un nombre d'octets ; nul si la connexion est fermée.",
-    "s:delai(secondes)", "Délai maximal des réceptions (nul = aucun).",
+    "s:délai(secondes)", "Délai maximal des réceptions (nul = aucun).",
     "s:accepter()", "Attend un client (socket serveur) ; renvoie son socket.",
-    "s:envoyervers(donnees, port, hote)", "Envoi UDP.",
-    "s:recevoirde([taille])", "Réception UDP : {donnees, adresse, port}.",
+    "s:envoyervers(données, port, hôte)", "Envoi UDP.",
+    "s:recevoirde([taille])", "Réception UDP : {données, adresse, port}.",
     "s:distant()", "{adresse, port} de l'autre extrémité.",
     "s:fermer()", "Ferme le socket."]))
 
@@ -273,12 +273,12 @@ proc openHttp(L: Interp): Value =
 registerPackage PackageDef(name: "http", open: openHttp,
   description: "Client HTTP/HTTPS",
   docs: docs("http", [
-    "http.lire(url, [entetes])", "Requête GET ; renvoie le corps de la réponse.",
-    "http.envoyer(url, corps, [entetes])", "Requête POST ; renvoie le corps de la réponse.",
-    "http.requete{methode=, url=, entetes=, corps=, delai=}", "Requête quelconque ; renvoie {statut, raison, corps, entetes} (en-têtes en minuscules : r.entetes[\"content-type\"]).",
-    "http.telecharger(url, chemin)", "Télécharge dans un fichier ; renvoie le statut.",
+    "http.lire(url, [entêtes])", "Requête GET ; renvoie le corps de la réponse.",
+    "http.envoyer(url, corps, [entêtes])", "Requête POST ; renvoie le corps de la réponse.",
+    "http.requête{méthode=, url=, entêtes=, corps=, délai=}", "Requête quelconque ; renvoie {statut, raison, corps, entêtes} (en-têtes en minuscules : r.entêtes[\"content-type\"]).",
+    "http.télécharger(url, chemin)", "Télécharge dans un fichier ; renvoie le statut.",
     "http.encoder(texte | table)", "Encodage d'URL (une table devient a=1&b=2).",
-    "http.decoder(texte)", "Décodage d'URL."]))
+    "http.décoder(texte)", "Décodage d'URL."]))
 
 #
 # ftp (RFC 959, mode passif)
@@ -430,12 +430,12 @@ proc openFtp(L: Interp): Value =
 registerPackage PackageDef(name: "ftp", open: openFtp,
   description: "Client FTP",
   docs: docs("ftp", [
-    "ftp.connecter{hote=, port=21, utilisateur=\"anonymous\", motdepasse=\"\"}", "Ouvre une session FTP (mode passif).",
-    "c:liste([chemin], [detail])", "Noms des fichiers (detail = vrai : format détaillé).",
+    "ftp.connecter{hôte=, port=21, utilisateur=\"anonymous\", motdepasse=\"\"}", "Ouvre une session FTP (mode passif).",
+    "c:liste([chemin], [détail])", "Noms des fichiers (détail = vrai : format détaillé).",
     "c:lire(distant, [local])", "Télécharge : renvoie les données, ou les écrit dans le fichier local.",
     "c:envoyer(local_ou_donnees, [distant], [sontdesdonnees])", "Envoie un fichier local (ou des données).",
     "c:dossier(chemin)", "Change de dossier distant.", "c:courant()", "Dossier distant courant.",
-    "c:creerdossier(chemin)", "Crée un dossier.", "c:supprimerdossier(chemin)", "Supprime un dossier.",
+    "c:créerdossier(chemin)", "Crée un dossier.", "c:supprimerdossier(chemin)", "Supprime un dossier.",
     "c:supprimer(chemin)", "Supprime un fichier.", "c:renommer(ancien, nouveau)", "Renomme.",
     "c:fermer()", "Ferme la session."]))
 
@@ -573,17 +573,17 @@ proc openSftp(L: Interp): Value =
   L.openPackage("ssh")
 
 const sshDocs = [
-  "ssh.connecter{hote=, utilisateur=, port=22, clef=, motdepasse=, options={}}", "Ouvre une session (vérifie la connexion). Authentification par clef ; motdepasse demande sshpass.",
-  "ssh.executer{hote=, utilisateur=, commande=, ...}", "Exécute une commande sans garder de session : {sortie, code}.",
-  "session:executer(commande)", "Exécute une commande distante : {sortie, code}.",
+  "ssh.connecter{hôte=, utilisateur=, port=22, clef=, motdepasse=, options={}}", "Ouvre une session (vérifie la connexion). Authentification par clef ; motdepasse demande sshpass.",
+  "ssh.exécuter{hôte=, utilisateur=, commande=, ...}", "Exécute une commande sans garder de session : {sortie, code}.",
+  "session:exécuter(commande)", "Exécute une commande distante : {sortie, code}.",
   "session:lire(distant, [local])", "Télécharge un fichier ou dossier (scp).",
   "session:envoyer(local, [distant])", "Envoie un fichier ou dossier (scp).",
   "session:liste([chemin])", "Noms d'un dossier distant (sftp).",
-  "session:creerdossier(chemin)", "Crée un dossier distant (sftp).", "session:supprimerdossier(chemin)", "Supprime un dossier distant (sftp).",
+  "session:créerdossier(chemin)", "Crée un dossier distant (sftp).", "session:supprimerdossier(chemin)", "Supprime un dossier distant (sftp).",
   "session:supprimer(chemin)", "Supprime un fichier distant (sftp).", "session:renommer(ancien, nouveau)", "Renomme (sftp)."]
 
 registerPackage PackageDef(name: "ssh", open: openSsh,
   description: "SSH (client OpenSSH)", docs: docs("ssh", sshDocs))
 registerPackage PackageDef(name: "sftp", open: openSftp,
   description: "SFTP : mêmes sessions que ssh", docs: docs("sftp", [
-    "sftp.connecter{hote=, utilisateur=, port=22, clef=, motdepasse=}", "Ouvre une session de transfert (identique à ssh.connecter)."]))
+    "sftp.connecter{hôte=, utilisateur=, port=22, clef=, motdepasse=}", "Ouvre une session de transfert (identique à ssh.connecter)."]))

@@ -12,6 +12,7 @@
 
 import std/[strutils, tables, sets]
 import lexislang, langdocs
+from ../lexis/core import motCle
 
 type
   Sig* = object
@@ -64,7 +65,7 @@ const
   TypeNames* = ["nombre", "entier", "decimal", "chaine", "logique", "table", "liste",
                 "procedure", "fonction", "objet", "tache", "quelconque", "tout", "texte", "reel", "booleen"]
 
-proc isTypeName*(s: string): bool = s.toLowerAscii in TypeNames
+proc isTypeName*(s: string): bool = motCle(s).toLowerAscii in TypeNames
 
 proc significant*(lines: openArray[string], toks: openArray[seq[Token]]): seq[seq[Sig]] =
   ## Jetons significatifs, ligne par ligne ; une instruction continuée (« ; » en
@@ -75,7 +76,11 @@ proc significant*(lines: openArray[string], toks: openArray[seq[Token]]): seq[se
     let target = if start >= 0: start else: li
     for t in toks[li]:
       if t.kind notin {tkSpace, tkComment, tkPod}:
-        result[target].add Sig(kind: t.kind, text: tokText(lines[li], t), line: li, col: t.start)
+        # mot-clé écrit avec ses accents (« procédure », « à ») : sa forme sans accents,
+        # celle que comparent l'analyse, le vérificateur et le formateur
+        let tx = tokText(lines[li], t)
+        result[target].add Sig(kind: t.kind, text: (if t.kind == tkKeyword: motCle(tx) else: tx),
+                               line: li, col: t.start)
     if result[target].len > 0 and result[target][^1].text == ";":
       result[target].setLen(result[target].len - 1)
       start = target

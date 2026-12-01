@@ -357,22 +357,22 @@ proc openTest(L: Interp): Value =
   tableV(m)
 
 const testDocs = [
-  "test.egal(obtenu, attendu, [message])", "Échec si les valeurs diffèrent (tables comparées en profondeur, 2 = 2.0).",
-  "test.different(a, b, [message])", "Échec si les valeurs sont égales.",
+  "test.égal(obtenu, attendu, [message])", "Échec si les valeurs diffèrent (tables comparées en profondeur, 2 = 2.0).",
+  "test.différent(a, b, [message])", "Échec si les valeurs sont égales.",
   "test.vrai(valeur, [message])", "Échec si la valeur est fausse ou nulle.",
   "test.faux(valeur, [message])", "Échec si la valeur est vraie.",
-  "test.verifier(condition, [message])", "Échec si la condition est fausse.",
-  "test.proche(obtenu, attendu, [ecart], [message])", "Nombres égaux à l'écart près (1e-9 par défaut).",
+  "test.vérifier(condition, [message])", "Échec si la condition est fausse.",
+  "test.proche(obtenu, attendu, [écart], [message])", "Nombres égaux à l'écart près (1e-9 par défaut).",
   "test.nul(valeur, [message])", "Échec si la valeur n'est pas nulle.",
   "test.nonnul(valeur, [message])", "Échec si la valeur est nulle.",
-  "test.contient(chaine_ou_table, element, [message])", "Sous-chaîne, ou élément d'une table.",
+  "test.contient(chaine_ou_table, élément, [message])", "Sous-chaîne, ou élément d'une table.",
   "test.type(valeur, type, [message])", "Type déclaré attendu : nombre, entier, chaine, table, logique…",
   "test.erreur(@PROC, arguments...)", "L'appel doit lever une erreur ; renvoie son message.",
-  "test.echec(message)", "Fait échouer le test.",
+  "test.échec(message)", "Fait échouer le test.",
   "test.ignorer(raison)", "Arrête le test, compté « ignoré ».",
-  "test.executer([filtre])", "Lance les procédures TEST_… du programme en cours ; renvoie {reussis, echecs, erreurs, ignores, total, ok, resultats}.",
+  "test.exécuter([filtre])", "Lance les procédures TEST_… du programme en cours ; renvoie {réussis, échecs, erreurs, ignores, total, ok, résultats}.",
   "test.lancer(dossier_ou_fichier, [filtre])", "Lanceur complet : chaque fichier de test (test_*.prg, *_test.prg, tests/) dans un interpréteur neuf, avec les procédures du projet.",
-  "test.rapport(resultats)", "Rapport texte d'un résultat de test.executer ou test.lancer."]
+  "test.rapport(résultats)", "Rapport texte d'un résultat de test.exécuter ou test.lancer."]
 
 registerPackage PackageDef(name: "test", open: openTest,
   description: "Tests unitaires : assertions et lanceur de procédures TEST_…",

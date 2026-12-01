@@ -29,11 +29,11 @@ par enregistrement à la manière de dBase. On y trouve :
   Qwen) avec dialogue, pièces jointes, réponses JSON / image / audio (`llm`),
   fichiers GGUF et quantification (`gguf`), images et SVG (`dessin`), synthèse
   vocale (`audio`), tenseurs à gradients (`tenseur`) et création ou
-  spécialisation de modèles (`entrainement`).
+  spécialisation de modèles (`entraînement`).
 
 Les programmes du serveur wdGestion V s'exécutent tels quels (sauf les
-instructions propres aux pages web : `envoyer`, `rediriger`, `statut`, `entete`,
-`deconnecter`). La documentation complète est dans `DOCUMENTATION.md`.
+instructions propres aux pages web : `envoyer`, `rediriger`, `statut`, `entête`,
+`déconnecter`). La documentation complète est dans `DOCUMENTATION.md`.
 
 **IMPORTANT**\
 Pour pouvoir exécuter les applications :
@@ -192,13 +192,13 @@ Les ressources Windows sont des objets COFF écrits par `outils/icones.nim` (san
 `windres`) : elles sont prises en compte aussi avec un simple `nim c`, avec MinGW,
 Zig, clang ou MSVC, et en compilation croisée. L'icône des fenêtres est incorporée à
 `wdlexis+` et `wdlexisrt` ; un programme Lexis+ peut choisir la sienne avec
-`interface.icone(chemin)`.
+`interface.icône(chemin)`.
 
 Bibliothèques chargées à l'exécution, seulement si le programme s'en sert :
 
 | Bibliothèque | Pour | Où la placer |
 | --- | --- | --- |
-| DuckDB (`libduckdb.dylib`, `.so`, `duckdb.dll`) | `sql`, `utiliser`, `requete`... | dossier `macOS/` (`linOS/`, `winOS/`) à côté de l'exécutable ou du programme, ou chemin dans `WDLEXIS_DUCKDB` |
+| DuckDB (`libduckdb.dylib`, `.so`, `duckdb.dll`) | `sql`, `utiliser`, `requête`... | dossier `macOS/` (`linOS/`, `winOS/`) à côté de l'exécutable ou du programme, ou chemin dans `WDLEXIS_DUCKDB` |
 | SDL3, SDL3_ttf | wdgui | comme pour wdgui |
 | OpenSSL | HTTPS, TLS | bibliothèque du système |
 | SQLite 3 | paquet `sqlite` | bibliothèque du système |
@@ -208,7 +208,7 @@ Bibliothèques chargées à l'exécution, seulement si le programme s'en sert :
 Les paquets `archive`, `mqtt`, `document`, `wdreka` et `trame` sont écrits en Nim pur, sans
 bibliothèque externe (TLS de `mqtt` : OpenSSL, comme HTTPS).
 
-Les paquets d'IA (`llm`, `gguf`, `dessin`, `audio`, `tenseur`, `entrainement`)
+Les paquets d'IA (`llm`, `gguf`, `dessin`, `audio`, `tenseur`, `entraînement`)
 n'utilisent aucune bibliothèque externe ; il suffit d'un modèle au format GGUF
 (par exemple Llama-3.2-1B-Instruct-Q4_K_M.gguf, ou celui que crée
 `exemples/llm/17_creer_modele`). Pour une compilation destinée à la seule

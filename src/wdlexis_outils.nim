@@ -132,14 +132,20 @@ proc hoverProvider(source, text: string, line, col: int): string {.gcsafe.} =
 # Formateur
 #
 
-proc formatDocument() =
+proc formatDocument(accentsSeuls = false) =
+  ## accentsSeuls : mots-clés et noms écrits avec leurs accents, rien d'autre (Édition ›
+  ## Accentuer le document).
   let uid = activeUid()
   if uid < 0: return
   let path = editorSourceName(edId, uid)
   let dir = if root().len > 0: root() else: path.parentDir
-  let r = formatText(editorText(edId, uid), loadFormatOptions(dir))
+  let r = if accentsSeuls: accentuerTexte(editorText(edId, uid))
+          else: formatText(editorText(edId, uid), loadFormatOptions(dir))
   if not r.safe:
     status(r.message)
+    return
+  if not r.changed and accentsSeuls:
+    status("Mots-clés et noms déjà accentués")
     return
   if not r.changed:
     status("Déjà formaté (conventions : " & (if findFormatFile(dir).len > 0: relPath(findFormatFile(dir)) else: "par défaut") & ")")
@@ -148,7 +154,7 @@ proc formatDocument() =
   discard editorSetText(edId, uid, r.text)
   editorGoto(edId, uid, l, c)
   editorFlush(edId)
-  status("Document formaté (Ctrl+Z pour annuler)")
+  status(if accentsSeuls: "Mots-clés et noms accentués (Ctrl+Z pour annuler)" else: "Document formaté (Ctrl+Z pour annuler)")
 
 proc editFormatConventions() =
   let r = root()

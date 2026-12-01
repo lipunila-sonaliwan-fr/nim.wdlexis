@@ -148,18 +148,18 @@ proc openTask(L: Interp): Value =
 registerPackage PackageDef(name: "tache", open: openTask,
   description: "Tâches coopératives",
   docs: docs("tache", [
-    "tache.lancer(@proc, ...)", "Crée une tâche qui exécutera proc(...) ; elle démarre au prochain tache.executer(), tache.attendre() ou attente.",
-    "tache.executer()", "Fait tourner les tâches jusqu'à ce qu'elles soient toutes terminées.",
-    "tache.attendre(secondes)", "Dans une tâche : la suspend ; ailleurs : attend en faisant tourner les tâches.",
-    "tache.ceder()", "Rend la main aux autres tâches.",
-    "tache.canal([capacite])", "Canal de communication (capacité 0 = illimitée).",
-    "tache.nombre()", "Nombre de tâches en cours.",
-    "tache.maintenant()", "Heure en secondes (avec décimales).",
+    "tâche.lancer(@proc, ...)", "Crée une tâche qui exécutera proc(...) ; elle démarre au prochain tâche.exécuter(), tâche.attendre() ou attente.",
+    "tâche.exécuter()", "Fait tourner les tâches jusqu'à ce qu'elles soient toutes terminées.",
+    "tâche.attendre(secondes)", "Dans une tâche : la suspend ; ailleurs : attend en faisant tourner les tâches.",
+    "tâche.céder()", "Rend la main aux autres tâches.",
+    "tâche.canal([capacité])", "Canal de communication (capacité 0 = illimitée).",
+    "tâche.nombre()", "Nombre de tâches en cours.",
+    "tâche.maintenant()", "Heure en secondes (avec décimales).",
     "t:attendre()", "Attend la fin d'une tâche et renvoie son résultat.",
-    "t:etat()", "\"suspendue\", \"en cours\", \"terminee\" ou \"erreur\".",
+    "t:état()", "\"suspendue\", \"en cours\", \"terminee\" ou \"erreur\".",
     "t:annuler()", "Arrête une tâche suspendue.",
     "c:envoyer(valeur)", "Envoie une valeur (attend si le canal est plein).",
-    "c:recevoir([delai])", "Reçoit une valeur (attend si vide) ; nul après le délai.",
+    "c:recevoir([délai])", "Reçoit une valeur (attend si vide) ; nul après le délai.",
     "c:nombre()", "Nombre de valeurs en attente."]))
 
 #
@@ -323,12 +323,12 @@ proc openThread(L: Interp): Value =
 registerPackage PackageDef(name: "fil", open: openThread,
   description: "Fils d'exécution du système (interpréteurs séparés, messages)",
   docs: docs("fil", [
-    "fil.demarrer(code_ou_fichier, ...)", "Lance un fil qui exécute du code Lexis+ (chaîne) ou un fichier .prg, avec ses propres variables ; renvoie le fil.",
+    "fil.démarrer(code_ou_fichier, ...)", "Lance un fil qui exécute du code Lexis+ (chaîne) ou un fichier .prg, avec ses propres variables ; renvoie le fil.",
     "fil.envoyer(valeur)", "Dans le fil : envoie une valeur au programme qui l'a lancé.",
-    "fil.recevoir([delai])", "Dans le fil : reçoit une valeur (nul après le délai).",
-    "fil.estenfant()", "Vrai dans un fil lancé par fil.demarrer.",
+    "fil.recevoir([délai])", "Dans le fil : reçoit une valeur (nul après le délai).",
+    "fil.estenfant()", "Vrai dans un fil lancé par fil.démarrer.",
     "f:envoyer(valeur)", "Envoie une valeur au fil (tables, chaînes, nombres, logiques).",
-    "f:recevoir([delai])", "Reçoit une valeur du fil ; nul après le délai.",
+    "f:recevoir([délai])", "Reçoit une valeur du fil ; nul après le délai.",
     "f:actif()", "Vrai tant que le fil s'exécute.",
     "f:joindre()", "Attend la fin du fil ; son erreur éventuelle est relevée.",
-    "f:arreter()", "Demande l'arrêt du fil."]))
+    "f:arrêter()", "Demande l'arrêt du fil."]))

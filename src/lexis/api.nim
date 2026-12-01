@@ -68,7 +68,7 @@ proc findPackage(n: string): int =
       if registeredPackages[i].name == n: return i
   -1
 
-proc isPackageName*(name: string): bool = findPackage(name.toLowerAscii) >= 0
+proc isPackageName*(name: string): bool = findPackage(cle(name).toLowerAscii) >= 0
 
 proc docs*(section: string, items: openArray[string]): seq[ApiDoc] =
   ## Paires « signature », « description ». Le nom et le propriétaire sont
@@ -245,7 +245,7 @@ proc wrap*(L: Interp, u: LUser, tname: string, methods: LTable): Value =
 #
 
 proc openPackage*(L: Interp, name: string): Value =
-  let n = name.toLowerAscii
+  let n = cle(name).toLowerAscii          # « système » = « systeme »
   let cached = L.loaded.rawGet(n)
   if cached.kind != vkNil: return cached
   let i = findPackage(n)
@@ -264,7 +264,7 @@ proc openGlobals*(L: Interp) =
     # binaire.xxx(...) : le paquet déjà ouvert est pris dans le cache L.loaded,
     # sans parcourir ni copier la liste des paquets (coût caché supprimé : même
     # coût qu'avec b = paquet("binaire") puis b.xxx(...)).
-    let n = name.toLowerAscii
+    let n = cle(name).toLowerAscii        # « système » = « systeme »
     if n == "base": return nilV
     let cached = L.loaded.rawGet(n)
     if cached.kind != vkNil: return cached

@@ -23,6 +23,8 @@ import ../wdgui
 import lexistok, sqltok, mdtok, langdocs, lexislint, gentok
 import compat except KHome, KEnd
 from lexislang import Keywords
+from ../lexis/core import motCle
+from accents import formeAccentuee
 from lsptypes import CompletionItem, kindBadge
 
 type
@@ -219,7 +221,7 @@ proc computeCsd(lines: seq[string], toks: seq[seq[Token]], maxLevel: var int): s
     var words: seq[string]
     for t in toks[i]:
       if t.kind in {tkKeyword, tkText, tkType, tkBuiltin, tkProcName}:
-        words.add line[t.start ..< t.start + t.len]
+        words.add motCle(line[t.start ..< t.start + t.len])     # « procédure » → « procedure »
         if words.len >= 2: break
       elif t.kind notin {tkComment, tkDocComment}: break
     if words.len == 0: continue
@@ -733,7 +735,8 @@ proc newline(doc: Document) =
   let bs = before.strip
   var first = ""
   for c in bs:
-    if c.isAlphaAscii: first.add c else: break
+    if c.isAlphaAscii or ord(c) >= 0x80: first.add c else: break
+  first = motCle(first)          # « procédure » → « procedure »
   var opens = not doc.isSql and first in ["si", "sinonsi", "sinon", "tantque", "faire", "cas", "autrement", "pour",
                         "parcourir", "essayer", "capturer", "procedure", "fonction"] or
               bs.endsWith("{") or bs.endsWith("(")
@@ -1988,7 +1991,7 @@ proc openCompletion(ed: CodeEditor) =
       for h in UiHandlers: addItem(h, "gestionnaire : objet." & h & " = @PROCEDURE", 23)
       for p in UiProps: addItem(p, "propriété de l'interface", 10)
   else:
-    for k in Keywords: addItem(k, "mot-clé", 14)
+    for k in Keywords: addItem((if k == "a": "à" else: formeAccentuee(k)), "mot-clé", 14)
     for e in apiEntries():
       if e.owner.len == 0 and not e.isMethod: addItem(e.name, e.signature, 3)
     for p in packageNames(): addItem(p, "paquet : " & p & ".fonction(...) ou paquet(\"" & p & "\")", 9)
@@ -2365,8 +2368,8 @@ proc editorSetWelcome*(id: ControlId, lines: seq[string]) =
     ed.welcome = lines
 
 proc editorSetHoverProvider*(id: ControlId, p: proc (source, text: string, line, col: int): string {.closure, gcsafe.}) =
-  # Infobulles du code (survol) : p(source, texte du document, ligne, colonne en octets)
-  # -> texte ("" : aucune).
+  ## Infobulles du code (survol) : p(source, texte du document, ligne, colonne en octets)
+  ## -> texte ("" : aucune).
   withControl(id, CodeEditor, ed):
     ed.hoverProvider = p
     ed.hoverKey = ""

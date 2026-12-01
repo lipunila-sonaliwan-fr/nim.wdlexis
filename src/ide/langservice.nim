@@ -9,6 +9,8 @@
 
 import std/[strutils, tables, sets, os, algorithm]
 import lexislang, langdocs, lexisanalyse, lexislint, formateur
+from ../lexis/core import motCle
+from accents import formeAccentuee
 from lsptypes import CompletionItem
 
 type
@@ -313,10 +315,11 @@ proc completion*(ws: Workspace, path: string, line, col: int, lineText: string):
     for k in UiProps: push(k, "propriété", k, "", 10)
     return
   # après « : » dans une déclaration : types
-  let head = lineText[0 ..< start].strip
+  let head = motCle(lineText[0 ..< start].strip)      # « procédure » → « procedure »
   if head.endsWith(":") and (head.startsWith("locale") or head.startsWith("globale") or head.startsWith("local") or
                              head.startsWith("procedure") or head.startsWith("fonction")):
-    for t in ["nombre", "entier", "decimal", "chaine", "logique", "table", "liste", "procedure", "objet", "tache", "quelconque"]:
+    for t0 in ["nombre", "entier", "decimal", "chaine", "logique", "table", "liste", "procedure", "objet", "tache", "quelconque"]:
+      let t = formeAccentuee(t0)
       push(t, "type", t, "", 7)
     return
   # locales visibles
@@ -340,7 +343,9 @@ proc completion*(ws: Workspace, path: string, line, col: int, lineText: string):
       for o in ws.files[fp].fa.occs:
         if o.line == l and o.col == c: txt = o.text
       push(txt, "variable globale", txt, "", 6)
-  for k in Keywords: push(k, "mot-clé", k, "", 14)
+  for k0 in Keywords:
+    let k = if k0 == "a": "à" else: formeAccentuee(k0)      # orthographe accentuée
+    push(k, "mot-clé", k, "", 14)
   for pk in packageNames(): push(pk, "paquet", pk, "", 9)
   for e in apiEntries():
     if e.owner.len == 0 and not e.isMethod: push(e.name, e.signature, e.name & "(", e.doc, 3)

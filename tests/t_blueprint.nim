@@ -220,7 +220,7 @@ block:
     if p.varOut: qui = p.pid
   g.connect(e.id, qui, pr.id, pr.dataInputs[1])
   g.connect(e.id, e.execNext, pr.id, pr.execIn)
-  check("procédure", generate(g), "SALUER(\"Ada\")\n\nprocedure SALUER(qui)\n  ? \"Bonjour\", qui\nretourner\n")
+  check("procédure", generate(g), "SALUER(\"Ada\")\n\nprocédure SALUER(qui)\n  ? \"Bonjour\", qui\nretourner\n")
 
 block:
   # si / sinonsi / sinon : édition d'une condition de sinonsi
@@ -275,6 +275,21 @@ block:
     if g.isHidden(n): inc hidden
   if hidden != g.reachableFrom(a.id).len - 1 or hidden < 4:
     echo "ÉCHEC pliage : ", hidden
+    quit 1
+
+block:
+  # mots-clés accentués : texte gardé à l'identique, et après édition d'un nœud
+  let src = "pour i = 1 à 3\n  insérer i dans t\nsuivant\npour j = 1 jusqu'à 2\n  ? j\nsuivant\nAFFICHER(1)\n\nprocédure AFFICHER(x)\n  ? x\nfinprocédure\n"
+  let g = parseGraph(src)
+  check("accents identité", generate(g), src)
+  for n in g.nodes:
+    if n.kind == nkFor and n.text == "i":
+      n.text = "k"
+      g.setVarOuts(n, @["k"])
+      n.dirty = true
+  let res = generate(g)
+  if not res.startsWith("pour k = 1 à 3"):
+    echo "ÉCHEC accents après édition :\n", res
     quit 1
 
 echo "éditions : OK"

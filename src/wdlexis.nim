@@ -3,7 +3,7 @@
   __      ____| | | _____  _(_)___   _
   \ \ /\ / / _` | |/ _ \ \/ / / __|_| |_
    \ V  V / (_| | |  __/>  <| \__ \_   _|
-    \_/\_/ \__,_|_|\___/_/\_\_|___/ |_|   [S]tudio 2.1.6,
+    \_/\_/ \__,_|_|\___/_/\_\_|___/ |_|   [S]tudio 2.1.7,
       Développez naturellement vos applications métier.
 
   wdlexis+ - atelier pour le langage Lexis+, construit sur wdgui.
@@ -1841,6 +1841,7 @@ proc onMenu(path: string) =
   of "Aller à la définition (F12)": gotoDefinitionAtCursor(editorWordAtCursor(edId))
   of "Lister les usages (Maj+F12)": listUsages()
   of "Formater le document (Ctrl+Maj+F)": formatDocument()
+  of "Accentuer le document": formatDocument(accentsSeuls = true)
   of "Conventions de formatage du projet…": editFormatConventions()
   of "Lancer les tests (Ctrl+T)": runTests(false)
   of "Lancer les tests du fichier courant": runTests(true)
@@ -1945,7 +1946,7 @@ proc onMenu(path: string) =
     var names: seq[string]
     for p in packages(): names.add p.name
     alert(iconInformation,
-      "wdlexis+ [S]tudio 2.1.6\nAtelier du langage Lexis+\n" &
+      "wdlexis+ [S]tudio 2.1.7\nAtelier du langage Lexis+\n" &
       "Développez naturellement vos applications métier\n\n" &
       "Tous droits réservés 2026 - Jean-Marc QUÉRÉ\n" &
       "⛶ https://sonaliwan.fr  ✉ metalab (at) sonaliwan.fr\n" &
@@ -1963,7 +1964,7 @@ proc buildMenu(m: ControlId) =
                   "-", "Quitter"]),
     ("Édition", @["Annuler", "Rétablir", "Couper", "Copier", "Coller", "Tout sélectionner",
                   "Dupliquer la ligne", "Commenter / décommenter", "Indenter", "Désindenter", "-",
-                  "Formater le document (Ctrl+Maj+F)", "Conventions de formatage du projet…"]),
+                  "Formater le document (Ctrl+Maj+F)", "Accentuer le document", "Conventions de formatage du projet…"]),
     ("Recherche", @["Rechercher…", "Remplacer…", "Occurrence suivante", "Aller à la ligne…",
                     "Aller à la définition (F12)", "Lister les usages (Maj+F12)"]),
     ("Exécuter", @["Exécuter (Ctrl+R)", "Déboguer / Continuer (F5)", "Pas à pas (F11)",

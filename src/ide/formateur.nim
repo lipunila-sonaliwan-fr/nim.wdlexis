@@ -17,16 +17,21 @@
 #   casse_variables = conserver      conserver | declaration (orthographe de la déclaration)
 #   fin_de_fichier = oui             saut de ligne final
 #   cas_indentes = oui               « cas » indentés sous « faire cas »
+#   accents = conserver              conserver | accentuer (mots-clés et noms des paquets
+#                                    écrits avec leurs accents : procédure, à, jusqu'à,
+#                                    système, créerdossier...)
 #
 # Garantie : si le texte d'origine est syntaxiquement correct et que le résultat
 # ne l'est plus (cas imprévu), le texte d'origine est rendu inchangé.
 # Les chaînes longues [[ ... ]] sur plusieurs lignes ne sont jamais modifiées.
 
-import std/[strutils, tables, os]
+import std/[strutils, tables, os, algorithm]
 from std/unicode import nil
 import lexislang, lexisanalyse
 from ../lexis/parser import parseChunk
 from ../lexis/lexer import SyntaxError
+from ../lexis/core import motCle
+from accents import formeAccentuee
 
 type
   FormatOptions* = object
@@ -42,6 +47,7 @@ type
     varCase*: string             # conserver, declaration
     finalNewline*: bool
     indentCases*: bool           # « cas » / « autrement » indentés sous « faire cas »
+    accents*: string             # conserver, accentuer
 
   FormatResult* = object
     text*: string
@@ -54,7 +60,7 @@ const FormatFile* = ".lexisformat"
 proc defaultFormat*(): FormatOptions =
   FormatOptions(indent: 2, tabs: false, indentProcBody: true, keepFinalReturn: true, spaceOps: true,
                 spaceAfterComma: true, maxBlank: 1, blankBeforeProc: true, procCase: "conserver",
-                varCase: "conserver", finalNewline: true, indentCases: true)
+                varCase: "conserver", finalNewline: true, indentCases: true, accents: "conserver")
 
 proc yes(v: string): bool = v.toLowerAscii in ["oui", "vrai", "1", "o", "yes", "true"]
 
@@ -84,6 +90,7 @@ proc parseFormatOptions*(text: string, base = defaultFormat()): FormatOptions =
     of "casse_variables": result.varCase = v
     of "fin_de_fichier": result.finalNewline = yes(v)
     of "cas_indentes": result.indentCases = yes(v)
+    of "accents": result.accents = v
     else: discard
 
 proc findFormatFile*(dir: string): string =
@@ -120,7 +127,8 @@ proc formatOptionsText*(o: FormatOptions): string =
   "noms_procedures = " & o.procCase & "\n" &
   "casse_variables = " & o.varCase & "\n" &
   "fin_de_fichier = " & b(o.finalNewline) & "\n" &
-  "cas_indentes = " & b(o.indentCases) & "\n"
+  "cas_indentes = " & b(o.indentCases) & "\n" &
+  "accents = " & o.accents & "\n"
 
 const
   SpacedOps = ["=", "==", "<>", "!=", "<=", ">=", "+=", "-=", "<", ">"]
@@ -195,6 +203,76 @@ proc isKeywordUse(sig: seq[Sig]): bool =
   sig.len > 0 and sig[0].kind == tkKeyword and
     not (sig.len > 1 and sig[1].text in ["=", ".", "[", "+=", "-=", ":"])
 
+proc accentRenames(lines: openArray[string], toks: openArray[seq[Token]], states: openArray[LexState],
+                   renames: var seq[Table[int, string]]) =
+  ## Orthographe accentuée des mots-clés et des noms connus (procédure, à, jusqu'à,
+  ## système, créerdossier…) : remplacements par position, ligne par ligne.
+  for i, line in lines:
+    if states[i].mode == lmLongString: continue
+    var firstKw = ""
+    var seenEq = false
+    var loopKwDone = false
+    var prevKind = tkSpace
+    var prevTxt = ""
+    for t in toks[i]:
+      if t.kind in {tkSpace, tkComment, tkPod}: continue
+      let raw = tokText(line, t)
+      if firstKw.len == 0: firstKw = (if t.kind == tkKeyword: motCle(raw) else: "-")
+      let base = renames[i].getOrDefault(t.start, raw)
+      var nt = base
+      let k = motCle(base)
+      if k in ["a", "jusqua"] and t.kind in {tkKeyword, tkIdent}:
+        # seulement le « à » de « pour i = 1 à 10 » : après « = » et une valeur
+        # (« a » est aussi un nom de variable courant)
+        if firstKw == "pour" and seenEq and not loopKwDone and
+           (prevKind in {tkIdent, tkBuiltin, tkNumber, tkString} or prevTxt in [")", "]"]):
+          nt = (if k == "a": "à" else: "jusqu'à")
+          loopKwDone = true
+      else:
+        case t.kind
+        of tkKeyword, tkIdent, tkBuiltin: nt = formeAccentuee(base)
+        of tkPicoOp:
+          if base.len > 1 and base[0] == '@': nt = "@" & formeAccentuee(base[1 .. ^1])
+        else: discard
+      if t.kind == tkOperator and raw == "=": seenEq = true
+      prevKind = t.kind
+      prevTxt = raw
+      if nt != base: renames[i][t.start] = nt
+
+
+proc accentuerTexte*(text: string): FormatResult =
+  ## Accentue les mots-clés et les noms connus sans rien changer d'autre (indentation,
+  ## espaces, chaînes, commentaires) ; le résultat est refusé s'il ne se lit plus.
+  let src = text.replace("\r\n", "\n")
+  let lines = src.split('\n')
+  let (toks, states) = lexAll(lines)
+  var renames = newSeq[Table[int, string]](lines.len)
+  for i in 0 ..< lines.len: renames[i] = initTable[int, string]()
+  accentRenames(lines, toks, states, renames)
+  var outp: seq[string]
+  for i, line in lines:
+    var l = line
+    var cols: seq[int]
+    for c in renames[i].keys: cols.add c
+    cols.sort(Descending)
+    for c in cols:
+      var len = 0
+      for t in toks[i]:
+        if t.start == c: len = t.len
+      if len > 0: l = l[0 ..< c] & renames[i][c] & l[c + len .. ^1]
+    outp.add l
+  let res = outp.join("\n")
+  result = FormatResult(text: res, changed: res != src, safe: true)
+  if result.changed:
+    try:
+      discard parseChunk(res, "accentuation")
+    except SyntaxError:
+      try:
+        discard parseChunk(src, "accentuation")
+        result = FormatResult(text: src, changed: false, safe: false,
+                              message: "accentuation refusée : le résultat ne se lit plus (texte inchangé)")
+      except SyntaxError: discard
+
 proc formatText*(text: string, o = defaultFormat()): FormatResult =
   let src = text.replace("\r\n", "\n")
   let lines = src.split('\n')
@@ -228,6 +306,10 @@ proc formatText*(text: string, o = defaultFormat()): FormatResult =
         let col = if oc.kind == okRef: oc.col - 1 else: oc.col
         renames[oc.line][col] = (if oc.kind == okRef: "@" & nt else: nt)
 
+  # accents : mots-clés et noms connus écrits avec leurs accents (sans effet sur le sens :
+  # Lexis+ ne distingue pas « procedure » de « procédure »)
+  if o.accents == "accentuer": accentRenames(lines, toks, states, renames)
+
   proc pad(level: int): string =
     if level <= 0: "" elif o.tabs: repeat('\t', level) else: repeat(' ', level * o.indent)
 
@@ -253,7 +335,8 @@ proc formatText*(text: string, o = defaultFormat()): FormatResult =
     var sig: seq[Sig]
     for t in toks[i]:
       if t.kind notin {tkSpace, tkComment, tkPod}:
-        sig.add Sig(kind: t.kind, text: tokText(line, t), line: i, col: t.start)
+        let tx = tokText(line, t)
+        sig.add Sig(kind: t.kind, text: (if t.kind == tkKeyword: motCle(tx) else: tx), line: i, col: t.start)
     let opensLong = states[i + 1].mode == lmLongString
     var content = if opensLong: line.strip(trailing = false) else: rebuild(line, toks[i], o, renames[i])
     if opensLong and renames[i].len > 0:
@@ -280,7 +363,7 @@ proc formatText*(text: string, o = defaultFormat()): FormatResult =
         if s.len == 0 or s.startsWith("&&") or s.startsWith("//"):
           inc j
           continue
-        let fw = s.split({' ', '(', '\t'})[0]
+        let fw = motCle(s.split({' ', '(', '\t'})[0])
         if fw in ["procedure", "fonction", "finprocedure", "finfonction"] and leadingWidth(line) == 0:
           lineLevel = 0
         break
@@ -337,7 +420,7 @@ proc formatText*(text: string, o = defaultFormat()): FormatResult =
              prev.endsWith(";"):
             inc j
             continue
-          let fw = s.split({' ', '(', '\t'})[0]
+          let fw = motCle(s.split({' ', '(', '\t'})[0])
           last = fw in ["procedure", "fonction", "finprocedure", "finfonction"]
           break
         if last: lineLevel = 0

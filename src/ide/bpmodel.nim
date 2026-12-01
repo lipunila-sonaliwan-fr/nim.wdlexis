@@ -24,6 +24,18 @@
 # mesure du texte, l'atelier la recherche des signatures (bpSignatureOf).
 
 import std/[strutils, tables, sets]
+from ../lexis/core import motCle, MotsClesLexis
+
+proc motAccentue(w: string): string =
+  ## Orthographe d'un mot-clé dans le code produit (« procedure » → « procédure »,
+  ## « a » → « à », « jusqua » → « jusqu'à ») ; les nœuds non modifiés gardent leur texte.
+  case w
+  of "a": "à"
+  of "jusqua": "jusqu'à"
+  of "procedure": "procédure"
+  of "finprocedure": "finprocédure"
+  else: w
+
 
 #
 # types publics
@@ -62,6 +74,8 @@ type
     title*: string         # entrée : nom ; appel : fonction ; méthode, membre : nom ; variable ; opérateur.
     text*: string          # entrée : paramètres ; commentaire, code, expression : texte ;
                            # affecter : cible ; locale : nom ; pour : variable ; pour chaque : noms ; essayer : variable.
+    motSrc*: string        # orthographe du mot-clé dans le source (« procedure » ou « procédure »,
+                           # « a », « à » ou « jusqu'à ») : gardée quand le nœud est régénéré
     mode*: string          # entrée : procedure/fonction/principal ; afficher : ?/?? ; affecter : =/+=/-= ;
                            # locale : locale/globale ; tantque : tantque/faire tantque ; pour : a/jusqua ;
                            # retourner : retourner/retour.
@@ -143,7 +157,7 @@ proc headerTitle*(n: Node): string =
   of nkEntry:
     if n.mode == "principal": "Programme principal"
     elif n.mode == "suite": "Programme principal (suite)"
-    else: n.mode & " " & n.title
+    else: motAccentue(n.mode) & " " & n.title
   of nkComment: "Commentaire"
   of nkRaw: "Code Lexis+"
   of nkPrint: (if n.mode == "??": "Afficher ??" else: "Afficher ?")
@@ -893,7 +907,17 @@ proc bpTokenize(src: string): seq[BTok] =
       var j = i
       while j < n and isIdChar(src[j]): inc j
       var t = src[i ..< j]
-      if t == "à": t = "a"
+      # « jusqu'à » : un seul mot ; mot-clé accentué (« procédure », « à ») : sa forme
+      # sans accents, comme dans l'interpréteur
+      if t == "jusqu" and j + 1 < n and src[j] == '\'':
+        var k = j + 1
+        if src[k] == 'a': inc k
+        elif k + 1 < n and src[k] == '\xC3' and src[k + 1] == '\xA0': k += 2
+        if k > j + 1 and (k >= n or not isIdChar(src[k])):
+          t = src[i ..< k]
+          j = k
+      let m = motCle(t)
+      if m != t and m in MotsClesLexis: t = m
       push(btName, t, i, j, line)
       i = j
       continue
@@ -1234,6 +1258,7 @@ type
     kind: SK
     ex: seq[Ex]
     target, mode, names: string
+    motSrc: string           # orthographe du mot-clé de boucle (« a », « à », « jusqu'à »)
     elseIf: bool
     blocks: seq[seq[St]]
     hasElse: bool
@@ -1478,6 +1503,7 @@ proc parseStmt(sp: var SP): St =
           result.ex.add e.expr()
           if not (e.cur.isWord("a") or e.cur.isWord("jusqua")): e.fail("« a » attendu")
           result.mode = e.cur.text
+          result.motSrc = sp.src[e.cur.a ..< e.cur.b]
           inc e.p
           result.ex.add e.expr()
           if e.cur.isWord("pas"):
@@ -1709,6 +1735,7 @@ proc buildStmt(b: var Builder, s: St, baseInd: int, key: string): Node =
     b.bindInput(n, n.dataInputs[0], s.ex[0], key & ">c")
   of skFor:
     n = g.makeNode(nkFor, text = s.names, mode = s.mode)
+    n.motSrc = s.motSrc
     let ins = n.dataInputs
     for k in 0 ..< ins.len: n.pins[n.pinIndex(ins[k])].default = ""
     for k, x in s.ex:
@@ -1791,12 +1818,13 @@ proc takeTrailingComments(sp: SP, sts: var seq[St]): seq[string] =
       result.add spaces(h.ind) & h.text
   sts.setLen(k)
 
-proc parseHeader(sp: SP, L: LLine): tuple[kind, name, params, ret: string] =
+proc parseHeader(sp: SP, L: LLine): tuple[kind, name, params, ret, kindSrc: string] =
   # procedure NOM[(a [: type], ...)] [: type] ; les types déclarés sont gardés tels quels.
   let t = L.toks
   if t.len < 2 or t[1].kind != btName:
     bpErr(L.first, "nom de procédure attendu ligne " & $(L.first + 1))
   result.kind = t[0].text
+  result.kindSrc = sp.src[t[0].a ..< t[0].b]
   result.name = sp.src[t[1].a ..< t[1].b]
   var last = t.len - 1
   # type du résultat : « : nom [?] » en fin d'en-tête
@@ -1883,6 +1911,7 @@ proc parseGraph*(text: string): Graph =
       inc sp.i
       var body = sp.parseBlock(procWords)
       let e = g.makeNode(nkEntry, title = h.name, text = h.params, mode = h.kind)
+      e.motSrc = h.kindSrc
       e.ret = h.ret
       e.dirty = false
       e.key = "P:" & h.name.toUpperAscii
@@ -2180,7 +2209,8 @@ proc genNode(gen: var Gen, n: Node, base, defRel: int) =
       if a.len == 0: a = "1"
       if z.len == 0: z = "1"
       let v = if n.text.strip.len > 0: n.text.strip else: "i"
-      gen.emit(ind, n.withTrailing("pour " & v & " = " & a & " " & (if n.mode.len > 0: n.mode else: "a") & " " & z &
+      gen.emit(ind, n.withTrailing("pour " & v & " = " & a & " " & (if n.motSrc.len > 0 and motCle(n.motSrc) == n.mode: n.motSrc
+                elif n.mode.len > 0: motAccentue(n.mode) else: "à") & " " & z &
                (if s.len > 0: " pas " & s else: "")))
     gen.genBody(n, "corps", ind)
     gen.endLineOf(n, "suivant", ind)
@@ -2243,7 +2273,8 @@ proc generate*(g: Graph): string =
       for l in e.orig: gen.emitRaw(0, l)
     else:
       let params = e.text.strip
-      gen.emit(0, e.withTrailing((if e.mode.len > 0: e.mode else: "procedure") & " " &
+      gen.emit(0, e.withTrailing((if e.motSrc.len > 0 and motCle(e.motSrc) == e.mode: e.motSrc
+                                  else: motAccentue(if e.mode.len > 0: e.mode else: "procedure")) & " " &
                (if e.title.strip.len > 0: e.title.strip else: "SANS_NOM") &
                (if params.len > 0: "(" & params & ")" else: (if e.ret.len > 0: "()" else: "")) &
                (if e.ret.len > 0: " : " & e.ret else: "")))

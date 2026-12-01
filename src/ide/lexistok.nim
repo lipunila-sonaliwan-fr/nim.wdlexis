@@ -7,6 +7,7 @@
 # en s'appuyant sur lexislang.nim.
 
 from lexislang as ll import nil
+from ../lexis/core import motCle
 
 type
   TokKind* = enum
@@ -34,7 +35,7 @@ proc lexLine*(line: string, state: var LexState, depth: var int): seq[Token] =
       continue
     of ll.tkKeyword:
       k = tkKeyword
-      afterProc = txt in ["procedure", "fonction"]
+      afterProc = motCle(txt) in ["procedure", "fonction"]
     of ll.tkIdent, ll.tkCallback:
       if afterProc: k = tkProcName
       elif txt.len > 1 and txt == ll.upper(txt) and txt[0] in {'A'..'Z'}: k = tkType   # NOMS en majuscules

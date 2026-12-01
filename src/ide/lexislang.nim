@@ -11,7 +11,7 @@
 
 import std/[strutils, unicode]
 import langdocs
-from ../lexis/core import cle
+from ../lexis/core import cle, motCle
 
 type
   TokKind* = enum
@@ -68,7 +68,8 @@ proc isIdentChar*(c: char): bool {.inline.} = c in {'a'..'z', 'A'..'Z', '_', '0'
 
 proc same*(a, b: LexState): bool {.inline.} = a.mode == b.mode
 
-proc isKeyword*(s: string): bool = s in Keywords
+proc isKeyword*(s: string): bool = motCle(s) in Keywords
+  ## Mot-clé, écrit avec ou sans ses accents (« procédure », « à », « jusqu'à »).
 
 proc tokText*(line: string, t: Token): string {.inline.} =
   line[t.start ..< min(line.len, t.start + t.len)]
@@ -165,6 +166,12 @@ proc lexLine*(s: string, st: var LexState): seq[Token] =
     elif isIdentStart(c):
       var j = i
       while j < s.len and isIdentChar(s[j]): inc j
+      # « jusqu'à » : un seul mot (l'apostrophe n'ouvre pas une chaîne)
+      if s[i ..< j] == "jusqu" and j + 1 < s.len and s[j] == '\'':
+        var k = j + 1
+        if s[k] == 'a': inc k
+        elif k + 1 < s.len and s[k] == '\xC3' and s[k + 1] == '\xA0': k += 2
+        if k > j + 1 and (k >= s.len or not isIdentChar(s[k])): j = k
       let w = s[i ..< j]
       let k =
         if isKeyword(w): tkKeyword
