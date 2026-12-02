@@ -19,6 +19,7 @@
 # Icons: iconStop, iconExclamation, iconQuestion, iconInformation, iconNone, or the id
 # returned by loadIcon(path) for a custom image.
 import std/[os, strutils, tables, times, algorithm, osproc, typedthreads, unicode, math]
+import ../lexis/sansfenetre
 import ../sdl3, core, controls_basic, controls_lists, api, imageload
 
 type
@@ -607,7 +608,8 @@ proc listPrinters*(): seq[string] =
   try:
     when defined(windows):       # todo: create a JSON file containing all commands and parameters
                                  # to allow the end user (or local administrator) to adapt them to their specific context.
-      let (outp, code) = execCmdEx("powershell -NoProfile -Command \"Get-Printer | ForEach-Object { $_.Name }\"")
+      let (outp, code) = execCmdEx("powershell -NoProfile -Command \"Get-Printer | ForEach-Object { $_.Name }\"",
+                                    options = {poStdErrToStdOut, poUsePath} + SansFenetre)
     else:
       let (outp, code) = execCmdEx("lpstat -e")
     if code == 0:

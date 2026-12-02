@@ -278,13 +278,15 @@ fonction FICHIERS_PRG()
 retourner l
 
 fonction ENTETE_PROCEDURE(ligne)
-  && {nom, parametres} pour « procedure NOM(a) » / « fonction NOM(a, b) », sinon nul
+  && {nom, parametres} pour « procédure NOM(a) » / « fonction NOM(a, b) », sinon nul
+  && (procédure s'écrit avec ou sans accent, en minuscules ou en majuscules)
   locale s = rogner(ligne)
+  locale k = minuscule(CLE_TRI(s))
   locale reste = ""
   faire cas
-  cas commencepar(s, "procedure ")
+  cas commencepar(k, "procedure ")
     reste = rogner(souschaine(s, 11))
-  cas commencepar(s, "fonction ")
+  cas commencepar(k, "fonction ")
     reste = rogner(souschaine(s, 10))
   autrement
     retourner nul
@@ -316,8 +318,8 @@ fonction CON_GESTIONNAIRES()
   locale vus = {}
   pour chaque p dans FICHIERS_PRG()
     pour chaque n dans PROCEDURES_DE(TEXTE_DE(p), vrai)
-      si vus[majuscule(n)] = nul
-        vus[majuscule(n)] = vrai
+      si vus[CLE(n)] = nul
+        vus[CLE(n)] = vrai
         inserer(l, n)
       finsi
     suivant
@@ -328,7 +330,7 @@ fonction CON_TOUTES_PROCEDURES()
   locale vus = {}
   pour chaque p dans FICHIERS_PRG()
     pour chaque n dans PROCEDURES_DE(TEXTE_DE(p), faux)
-      vus[majuscule(n)] = vrai
+      vus[CLE(n)] = vrai
     suivant
   suivant
 retourner vus
@@ -338,7 +340,7 @@ fonction CON_MANQUANTES()
   locale l = {}
   pour chaque n dans canevas:noeuds()
     pour chaque e dans canevas:evenements(n.uid)
-      si e.procedure <> "" et connues[majuscule(e.procedure)] = nul
+      si e.procedure <> "" et connues[CLE(e.procedure)] = nul
         inserer(l, e.procedure)
       finsi
     suivant
@@ -470,7 +472,7 @@ procedure CON_INSPECTEUR
     locale present = faux
     pour chaque g dans gest
       inserer(choix, g)
-      si majuscule(g) = majuscule(e.procedure)
+      si CLE(g) = CLE(e.procedure)
         present = vrai
       finsi
     suivant
@@ -481,7 +483,7 @@ procedure CON_INSPECTEUR
     locale cb = r:ajouter(ui.combo(choix))
     cb.poids = 1
     pour i = 1 a #choix
-      si e.procedure <> "" et majuscule(choix[i]) = majuscule(e.procedure)
+      si e.procedure <> "" et CLE(choix[i]) = CLE(e.procedure)
         cb.valeur = i
       finsi
     suivant
@@ -648,7 +650,7 @@ procedure CON_EVENEMENT(ev)
     CON_INSPECTEUR()
     CON_ETAT("Procédure " + h + " créée dans " + fichier.nom(concode))
   autrement
-    si majuscule(choix) = majuscule(actuel)
+    si CLE(choix) = CLE(actuel)
       retourner
     finsi
     canevas:associer(l.evenement, choix, l.uid)
@@ -664,7 +666,7 @@ fonction CON_NOUVELLE_PROCEDURE(evenement, uid)
   locale existantes = CON_TOUTES_PROCEDURES()
   locale h = nomproc
   locale k = 2
-  tantque existantes[h] <> nul
+  tantque existantes[CLE(h)] <> nul
     h = nomproc + k
     k += 1
   fintantque
@@ -825,9 +827,9 @@ fonction INSERER_PROCEDURE(src, nom, h, evenement, noeud)
   && procédure vide à la fin du bloc ; renvoie {texte, ligne} (ligne à compléter)
   locale l = LIGNES(ASSURER_BLOC(src, nom))
   locale f = BLOC(l, nom).fin
-  locale ajout = {"procedure " + h + "(ev)", ;
+  locale ajout = {"procédure " + h + "(ev)", ;
                   "  && " + evenement + " de " + noeud + " (formulaire « " + nom + " »)", ;
-                  "  ", "finprocedure", ""}
+                  "  ", "finprocédure", ""}
   pour k = #ajout a 1 pas -1
     inserer(l, ajout[k], f)
   suivant
@@ -847,9 +849,9 @@ retourner s
 fonction ASSURER_APPEL(src, nom)
   && programme principal : ajoute FORM<NOM>_OUVRIR() (et interface.executer()) s'il manque
   locale l = LIGNES(src)
-  locale appel = minuscule(PROC_OUVRIR(nom)) + "("
+  locale appel = minuscule(CLE_TRI(PROC_OUVRIR(nom))) + "("
   pour chaque ligne dans l
-    si appel $ minuscule(SANS_COMMENTAIRE(ligne))
+    si appel $ minuscule(CLE_TRI(SANS_COMMENTAIRE(ligne)))
       retourner {texte = src, ajoute = faux}
     finsi
   suivant
@@ -863,7 +865,7 @@ fonction ASSURER_APPEL(src, nom)
   suivant
   && avant un ui.executer() / interface.executer() déjà présent
   pour i = 1 a finbloc - 1
-    locale s = minuscule(SANS_COMMENTAIRE(l[i]))
+    locale s = minuscule(CLE_TRI(SANS_COMMENTAIRE(l[i])))
     si "executer()" $ s et ("ui." $ s ou "interface." $ s)
       inserer(l, PROC_OUVRIR(nom) + "()", i)
       retourner {texte = joindre(l, car(10)), ajoute = vrai}

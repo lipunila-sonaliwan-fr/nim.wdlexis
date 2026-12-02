@@ -15,8 +15,8 @@ procedure CHARGER_REFERENCE
     d.recherche = CLE_TRI(d.paquet + " " + d.nom + " " + d.signature + " " + d.description)
     docs[d.paquet + ui.sep + d.signature] = d
     si non d.methode
-      docsparnom[majuscule(d.nom)] = d
-      docsparnom[majuscule(decouper(d.signature, "(")[1])] = d
+      docsparnom[CLE(d.nom)] = d
+      docsparnom[CLE(decouper(d.signature, "(")[1])] = d
     finsi
     inserer(cles, CLE_TRI(d.paquet) + car(1) + CLE_TRI(d.signature) + car(1) + i)
   suivant
@@ -28,6 +28,11 @@ procedure CHARGER_REFERENCE
   suivant
   ARBRE_REFERENCE()
 retourner
+
+fonction CLE(s)
+  && clé d'un nom (variable, procédure, fonction, paquet) : majuscules, sans accents ;
+  && Lexis+ ne distingue ni la casse ni les accents (« état » = « ETAT »)
+retourner majuscule(CLE_TRI(s))
 
 fonction CLE_TRI(s)
   && clé de tri et de recherche : minuscules, sans accents

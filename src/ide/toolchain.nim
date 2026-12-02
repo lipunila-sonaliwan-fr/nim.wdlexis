@@ -23,6 +23,7 @@
 import std/[os, osproc, strutils, sets, tables, times, algorithm, monotimes, atomics,
             locks, typedthreads, streams]
 import ../lexis/lexer
+import ../lexis/sansfenetre
 from ../lexis/parser import parseChunk
 import imagetools, archives
 
@@ -373,7 +374,8 @@ proc spawnJob(j: Job): Process =
   while true:
     try:
       withLock rSpawnLock:
-        result = startProcess(j.exe, args = j.args, options = {poStdErrToStdOut})
+        # SansFenetre : sous Windows, pas de fenêtre d'invite de commandes par appel de zig
+        result = startProcess(j.exe, args = j.args, options = {poStdErrToStdOut} + SansFenetre)
       return
     except OSError as e:
       inc attempt
@@ -981,14 +983,14 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
     let (zig, zigLib, zigErr) = findZig(croot)
     if zigErr.len > 0: fail(zigErr)
     putEnv("ZIG_LIB_DIR", zigLib)
-    var (zv, zc) = execCmdEx(quoteShellCommand([zig, "version"]))
+    var (zv, zc) = execCmdEx(quoteShellCommand([zig, "version"]), options = {poStdErrToStdOut, poUsePath} + SansFenetre)
     when defined(macosx):
       if zc != 0:
         # archive téléchargée : macOS refuse de lancer un exécutable en quarantaine.
         let zdir = zig.parentDir.parentDir
         discard execCmdEx(quoteShellCommand(["xattr", "-dr", "com.apple.quarantine", zdir]))
         hooks.log(lgWarning, "macOS : attribut de quarantaine retiré du dossier " & zdir)
-        (zv, zc) = execCmdEx(quoteShellCommand([zig, "version"]))
+        (zv, zc) = execCmdEx(quoteShellCommand([zig, "version"]), options = {poStdErrToStdOut, poUsePath} + SansFenetre)
     if zc != 0: fail("Zig ne démarre pas : " & zig & "\n" & zv.strip &
                      (when defined(macosx): "\n(macOS : xattr -dr com.apple.quarantine sur le dossier macZG)" else: ""))
     let zigVersion = zv.strip

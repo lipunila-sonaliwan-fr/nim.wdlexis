@@ -6,9 +6,10 @@
 #   systeme.supprimer(chemin) systeme.renommer(a, b) systeme.nomtemporaire()
 #   systeme.quitter([code]) systeme.attendre(secondes) systeme.plateforme() systeme.args
 
-import std/[os, osproc, times, strutils, monotimes]
+import std/[os, osproc, times, strutils, monotimes, streams]
 from std/unicode import toRunes, `$`
 import ../lexis/api
+import ../lexis/sansfenetre
 
 type LexisExit* = object of LexisStop
   code*: int
@@ -100,13 +101,25 @@ proc openSysteme(L: Interp): Value =
     let cmd = L.checkStr(a, 1, "executer")
     var code: int
     L.blocking:
-      code = execShellCmd(cmd)
+      if aUneConsole():
+        code = execShellCmd(cmd)          # la sortie s'affiche dans la console courante
+      else:
+        # application à fenêtres sous Windows : pas de fenêtre d'invite de commandes
+        try:
+          # comme execShellCmd : interprété par cmd.exe (commandes internes, redirections)
+          let shell = getEnv("COMSPEC", "cmd.exe")
+          let p = startProcess(quoteShell(shell) & " /s /c \"" & cmd & "\"", options = {poEvalCommand, poStdErrToStdOut, poUsePath} + SansFenetre)
+          discard p.outputStream.readAll()
+          code = p.waitForExit()
+          p.close()
+        except OSError:
+          code = -1
     @[intV(code)]
   m.fn "capturer", proc (L: Interp, a: seq[Value]): seq[Value] =
     let cmd = L.checkStr(a, 1, "capturer")
     var res: tuple[output: string, exitCode: int]
     L.blocking:
-      res = execCmdEx(cmd)
+      res = execCmdEx(cmd, options = {poStdErrToStdOut, poUsePath} + SansFenetre)
     @[record({"sortie": strV(res.output), "code": intV(res.exitCode)})]
   m.fn "supprimer", proc (L: Interp, a: seq[Value]): seq[Value] =
     let p = L.checkStr(a, 1, "supprimer")

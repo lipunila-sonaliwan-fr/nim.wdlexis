@@ -10,7 +10,8 @@ retourner { ;
                "Importer un projet (archive)…", "-", "Quitter"}}, ;
   {"Édition", {"Annuler", "Rétablir", "Couper", "Copier", "Coller", "Tout sélectionner", ;
                "Dupliquer la ligne", "Commenter / décommenter", "Indenter", "Désindenter", "-", ;
-               "Formater le document (Ctrl+Maj+F)", "Conventions de formatage du projet…"}}, ;
+               "Formater le document (Ctrl+Maj+F)", "Accentuer le document", ;
+               "Conventions de formatage du projet…"}}, ;
   {"Recherche", {"Rechercher…", "Remplacer…", "Occurrence suivante", "Aller à la ligne…", ;
                  "Aller à la définition (F12)", "Lister les usages (Maj+F12)"}}, ;
   {"Exécuter", {"Exécuter (Ctrl+R)", "Déboguer / Continuer (F5)", "Pas à pas (F11)", ;
@@ -97,6 +98,8 @@ procedure MENU(ev)
     ed:commande("desindenter")
   cas commencepar(choix, "Formater le document")
     FORMATER_DOCUMENT()
+  cas choix = "Accentuer le document"
+    ACCENTUER_DOCUMENT()
   cas choix = "Conventions de formatage du projet…"
     CONVENTIONS_FORMATAGE()
   && Recherche
@@ -228,7 +231,7 @@ procedure MENU(ev)
   cas choix = "Référence des fonctions et paquets"
     AFFICHER_OUTILS(3)
   cas choix = "À propos"
-    ui.alerte("wdlexis+ [S]tudio 2.1.7\nAtelier du langage Lexis+\n" +
+    ui.alerte("wdlexis+ [S]tudio 2.1.8\nAtelier du langage Lexis+\n" +
               "Développez naturellement vos applications métier\n\n" +
               "Tous droits réservés 2026 - Jean-Marc QUÉRÉ\n" +
               "⛶ https://sonaliwan.fr  ✉ metalab (at) sonaliwan.fr\n" +

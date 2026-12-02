@@ -88,6 +88,29 @@ procedure FORMATER_DOCUMENT
   etat.libelle = "Document formaté (Ctrl+Z pour annuler)"
 retourner
 
+procedure ACCENTUER_DOCUMENT
+  && mots-clés et noms connus écrits avec leurs accents (procédure, à, jusqu'à,
+  && système.exécuter…) sans rien changer d'autre ; sans effet sur le sens du code
+  locale nom = ed:chemin()
+  si nom <> "" et minuscule(fichier.extension(nom)) <> ".prg"
+    etat.libelle = "L'accentuation s'applique au code Lexis+ (.prg)."
+    retourner
+  finsi
+  locale r = lexis.accentuer(ed:texte())
+  si non r.ok
+    etat.libelle = r.message
+    retourner
+  finsi
+  si non r.modifie
+    etat.libelle = "Mots-clés et noms déjà accentués"
+    retourner
+  finsi
+  locale c = ed:curseur()
+  ed:fixertexte(r.texte)
+  ed:aller(c.ligne, c.colonne)
+  etat.libelle = "Mots-clés et noms accentués (Ctrl+Z pour annuler)"
+retourner
+
 procedure CONVENTIONS_FORMATAGE
   si dossier = ""
     etat.libelle = "Ouvrez d'abord un projet : les conventions sont dans son fichier .lexisformat"

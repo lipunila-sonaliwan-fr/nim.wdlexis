@@ -277,7 +277,7 @@ proc gitRun(args: seq[string], dir = ""): (int, string) =
   let d = if dir.len > 0: dir else: root()
   if d.len == 0: return (-1, "aucun projet ouvert")
   try:
-    let (o, code) = execCmdEx(quoteShellCommand(@["git"] & args), workingDir = d)
+    let (o, code) = execCmdEx(quoteShellCommand(@["git"] & args), options = {poStdErrToStdOut, poUsePath} + SansFenetre, workingDir = d)
     (code, o)
   except OSError as e:
     (-1, "git introuvable : " & e.msg)

@@ -14,6 +14,7 @@
 
 import std/[net, httpclient, strutils, os, osproc, tables, uri, nativesockets, streams, strtabs]
 import ../lexis/api
+import ../lexis/sansfenetre
 
 #
 # reseau
@@ -477,7 +478,7 @@ proc runTool(L: Interp, s: SshSession, tool: string, args: seq[string], input = 
   var output = ""
   var code = 0
   L.blocking:
-    let p = startProcess(exe, args = fullArgs, env = env, options = {poStdErrToStdOut})
+    let p = startProcess(exe, args = fullArgs, env = env, options = {poStdErrToStdOut} + SansFenetre)
     try:
       if input.len > 0:
         p.inputStream.write(input)

@@ -39,6 +39,8 @@ propre dossier).
 | Infobulles au survol d'un nom : procédure (signature, commentaires, fichier), variable (type, portée), fonction de paquet | oui (`ed:infobulles(vrai, dossier)`) |
 | Aller à la définition (F12, Ctrl+clic : procédures, locales, globales, paramètres), usages (Maj+F12, page Usages) | oui (`lexis.definition`, `lexis.usages`, `outils.prg`) |
 | Formater le document (Ctrl+Maj+F), conventions du projet (`.lexisformat`) | oui (`lexis.formater`, `lexis.conventions`) |
+| Accentuer le document (mots-clés et noms connus écrits avec leurs accents) | oui (`lexis.accentuer`) |
+| Noms insensibles à la casse et aux accents (`état` = `ETAT`) : aide, définition, gestionnaires du concepteur | oui (`CLE` dans `reference.prg`) |
 | Tests unitaires (Ctrl+T, page Tests, double-clic : test ou échec) | oui (`test.lancer`, `outils.prg`) |
 | Profiler le programme (page Profil : procédures et lignes, mémoire) | oui (`lexis.executer{surprofil = …}`) |
 | Menu Git : statut, comparaison, annotations, historique, fusion, conflits, validation | oui (`systeme.capturer("git …")`, `outils.prg`) |
@@ -66,7 +68,7 @@ propre dossier).
 | Vue projet : fenêtre, colonnes, liens, mise en évidence, ouverture du code | `vueprojet.prg` |
 | Cadrage de l'icône (aperçu, cadre) | natif : `ui.cadrage` (`ide/cropview.nim`) ; la boîte est dans `generation.prg` |
 | Analyse du langage | natif : `lexis.verifier`, `lexis.structure` (`ide/lexislint.nim`, `ide/lexisanalyse.nim`) |
-| Service de langage : définition, usages, infobulles ; formateur | natif : `lexis.definition`, `lexis.usages`, `lexis.infobulle`, `lexis.formater`, `ed:infobulles` (`ide/langservice.nim`, `ide/formateur.nim`) |
+| Service de langage : définition, usages, infobulles ; formateur | natif : `lexis.definition`, `lexis.usages`, `lexis.infobulle`, `lexis.formater`, `lexis.accentuer`, `ed:infobulles` (`ide/langservice.nim`, `ide/formateur.nim`) |
 | Pages Usages, Tests, Profil, Git ; navigation dans les tables en pause | `outils.prg`, `execution.prg` |
 | Lanceur de tests, profileur | natif : paquet `test` (`paquets/pkg_test.nim`), `lexis/profiler.nim` |
 | Exécution et débogage dans un interpréteur séparé | natif : `lexis.executer` (`paquets/pkg_lexis.nim`) |

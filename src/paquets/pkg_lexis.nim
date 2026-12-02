@@ -679,6 +679,11 @@ proc openLexis(L: Interp): Value =
     let r = formatText(src, if dir.len > 0: loadFormatOptions(dir) else: defaultFormat())
     @[record({"texte": strV(r.text), "modifie": boolV(r.changed), "ok": boolV(r.safe),
               "message": strV(r.message)})]
+  m.fn "accentuer", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # lexis.accentuer(source) : mots-clés et noms connus écrits avec leurs accents, rien d'autre.
+    let r = accentuerTexte(L.checkStr(a, 1, "accentuer"))
+    @[record({"texte": strV(r.text), "modifie": boolV(r.changed), "ok": boolV(r.safe),
+              "message": strV(r.message)})]
   m.fn "conventions", proc (L: Interp, a: seq[Value]): seq[Value] =
     # lexis.conventions([dossier]) : {fichier, texte} du .lexisformat en vigueur (fichier
     # vide : conventions par défaut, texte prêt à enregistrer).
@@ -749,6 +754,7 @@ const lexisDocs = [
   "lexis.usages(source, ligne, colonne, [{nom=, projet=}])", "Usages du symbole à cette position dans le texte et le projet (déclarations, appels, lectures, affectations, références @NOM) : liste de {chemin, ligne, colonne, longueur, genre, déclaration, code}.",
   "lexis.infobulle(source, ligne, colonne, [{nom=, projet=}])", "Texte d'infobulle du nom à cette position (signature et commentaires d'une procédure, type et portée d'une variable, documentation d'une fonction ou d'un paquet) ; nul sinon.",
   "lexis.formater(source, [dossier])", "Formate un texte Lexis+ selon les conventions du fichier .lexisformat du dossier (ou d'un parent ; par défaut sinon) : {texte, modifie, ok, message} ; ok faux : résultat refusé, texte d'origine rendu.",
+  "lexis.accentuer(source)", "Écrit les mots-clés et les noms connus (fonctions, paquets) avec leurs accents (procédure, à, jusqu'à, système.exécuter…) sans rien changer d'autre ; sans effet sur le sens, Lexis+ ne distinguant pas les accents : {texte, modifie, ok, message} ; ok faux : résultat refusé, texte d'origine rendu.",
   "lexis.conventions([dossier])", "Conventions de formatage en vigueur : {fichier, texte} ; fichier vide : conventions par défaut (texte prêt à enregistrer sous .lexisformat).",
   "lexis.structure(source)", "Procédures, fonctions et variables globales définies dans un texte : liste de {nom, genre, ligne, colonne}.",
   "lexis.documentation([paquet])", "Documentation des fonctions intégrées et des paquets : liste de {paquet, signature, nom, propriétaire, méthode, description}.",

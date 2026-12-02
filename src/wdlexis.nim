@@ -3,7 +3,7 @@
   __      ____| | | _____  _(_)___   _
   \ \ /\ / / _` | |/ _ \ \/ / / __|_| |_
    \ V  V / (_| | |  __/>  <| \__ \_   _|
-    \_/\_/ \__,_|_|\___/_/\_\_|___/ |_|   [S]tudio 2.1.7,
+    \_/\_/ \__,_|_|\___/_/\_\_|___/ |_|   [S]tudio 2.1.8,
       Développez naturellement vos applications métier.
 
   wdlexis+ - atelier pour le langage Lexis+, construit sur wdgui.
@@ -36,6 +36,7 @@
 import std/[os, strutils, sets, tables, atomics, locks, algorithm, deques, sequtils]
 from std/unicode import nil
 import wdgui
+import lexis/sansfenetre
 import ide/[compat, settings, lexislang, langdocs, lexislint, codeeditor, session]
 from ide/generer import generationDialog
 import ide/designer
@@ -1946,7 +1947,7 @@ proc onMenu(path: string) =
     var names: seq[string]
     for p in packages(): names.add p.name
     alert(iconInformation,
-      "wdlexis+ [S]tudio 2.1.7\nAtelier du langage Lexis+\n" &
+      "wdlexis+ [S]tudio 2.1.8\nAtelier du langage Lexis+\n" &
       "Développez naturellement vos applications métier\n\n" &
       "Tous droits réservés 2026 - Jean-Marc QUÉRÉ\n" &
       "⛶ https://sonaliwan.fr  ✉ metalab (at) sonaliwan.fr\n" &

@@ -254,7 +254,7 @@ retourner
 
 procedure AIDE_MOT
   && signature de la fonction sous le curseur, comme l'atelier natif
-  locale m = majuscule(ed:motcourant())
+  locale m = CLE(ed:motcourant())
   si m = ""
     retourner
   finsi
@@ -442,7 +442,7 @@ procedure ALLER_DEFINITION(mot)
     retourner
   finsi
   && repli : procédures du projet par leur nom, puis fiche de la référence
-  mot = majuscule(remplacertexte(rogner(mot), "@", ""))
+  mot = CLE(remplacertexte(rogner(mot), "@", ""))
   si mot = ""
     retourner
   finsi
@@ -469,7 +469,7 @@ procedure ALLER_DEFINITION(mot)
 retourner
 
 fonction NOM_SYMBOLE(s)
-retourner majuscule(rogner(decouper(s.nom, "(")[1]))
+retourner CLE(rogner(decouper(s.nom, "(")[1]))
 
 &&
 && Affichage
