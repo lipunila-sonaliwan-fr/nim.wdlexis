@@ -1454,7 +1454,7 @@ l'atelier natif dans les programmes qu'il exécute).
 Le service de langage de l'atelier natif est accessible de la même façon :
 `ed:infobulles(vrai, dossier)` (infobulles au survol), `lexis.définition`,
 `lexis.usages`, `lexis.infobulle` (source, ligne, colonne, {nom, projet}),
-`lexis.formater` et `lexis.conventions` ; `lexis.exécuter{surprofil = @P}`
+`lexis.formater`, `lexis.accentuer` et `lexis.conventions` ; `lexis.exécuter{surprofil = @P}`
 transmet le rapport du profileur, et en pause `x:table`, `x:modifiertable`,
 `x:supprimerentrée` parcourent et modifient les tables du programme.
 
@@ -2981,13 +2981,17 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `cadrage:charger(chemin, [cadrage])` | Affiche l'image avec le cadrage « gauche,haut,cote » (défaut : le plus grand carré centré) ; renvoie {largeur, hauteur}, nul si l'image est illisible. |
 | `cadrage:vider()` | Retire l'image. |
 | `cadrage:image()` | Vrai si une image est affichée. |
-| `interface.diagramme([{modifiable=, direction=}])` | Canevas de diagramme (nœuds et liens) : glisser un nœud le déplace, glisser le fond déplace la vue, la molette zoome ; en mode `modifiable`, glisser depuis la pastille d'un bord (titre ou ligne) vers un autre nœud crée un lien (`surchangement`, `d:action()`), Suppr demande une suppression. `direction` : `droite` (défaut) ou `bas`. `sursélection` : `ev.texte` = id du nœud, `"lien:<id>"` ou `""` ; `ev.index` = ligne. |
+| `interface.diagramme([{modifiable=, déplaçable=, direction=}])` | Canevas de diagramme (nœuds et liens) : glisser le fond déplace la vue, la molette zoome autour du pointeur, + / - / 0 zooment ou cadrent tout ; `déplaçable` : les nœuds se déplacent à la souris (sans création de liens ; `surchangement`, `d:action()` donne la nouvelle position) ; en mode `modifiable`, glisser depuis la pastille d'un bord (titre ou ligne) vers un autre nœud crée un lien (`surchangement`, `d:action()`), Suppr demande une suppression. `direction` : `droite` (défaut) ou `bas`. `sursélection` : `ev.texte` = id du nœud, `"lien:<id>"` ou `""` ; `ev.index` = ligne. |
 | `diagramme:noeud{id=, titre=, soustitre=, lignes=, x=, y=, couleur=, forme=, pastille=, jauge=}` | Ajoute ou met à jour un nœud. `lignes` : textes ou `{texte=, détail=, marque=}` (marque : PK, FK…) ; `forme` : `table` (défaut) ou `boite` ; `pastille` : texte en haut à droite ; `jauge` : 0 à 1 ; sans `x`/`y`, placé à droite de l'existant. |
 | `diagramme:lien{id=, de=, a=, deligne=, aligne=, libellé=, flèche=, pointillé=, couleur=, épaisseur=}` | Ajoute ou met à jour un lien (`deligne`, `aligne` : lignes de départ et d'arrivée, 0 = le nœud) ; renvoie son id. |
-| `diagramme:supprimer(id)`, `:vider()`, `:noeuds()`, `:liens()` | Supprime un nœud (et ses liens) ou un lien ; tout ; liste `{id, titre, x, y, largeur, hauteur}` ; liste `{id, de, a, deligne, aligne, libellé}`. |
+| `diagramme:supprimer(id)`, `:vider()`, `:noeuds()`, `:liens()` | Supprime un nœud (et ses liens) ou un lien ; tout ; liste `{id, titre, x, y, largeur, hauteur, masqué}` ; liste `{id, de, a, deligne, aligne, libellé}`. |
+| `diagramme:noeuds(liste)`, `:liens(liste)` | Ajoutent (ou mettent à jour) tous les nœuds, ou tous les liens, d'une liste de tables comme celles de `noeud{}` et `lien{}`, en une fois ; renvoient leur nombre. Pour des milliers d'éléments : bien plus rapide qu'un appel par élément. |
+| `diagramme:suspendre([b])` | Pendant la construction d'un grand graphe, rien n'est dessiné ; `suspendre(faux)` reprend le dessin. |
+| `diagramme:filtrer(id, [niveaux], [sens])`, `:filtrer()` | N'affiche que les nœuds à au plus `niveaux` liens (défaut 1) de `id` : `entrants` (amont : ce qui mène à lui), `sortants` (aval) ou `tous` (les deux sens, parcourus séparément) ; renvoie le nombre de nœuds visibles. Sans argument : tout réafficher. `disposer()` et `ajuster()` ne tiennent compte que des nœuds visibles. |
+| `diagramme:centrer(id, [zoom])` | Sélectionne le nœud et le place au centre de la vue, avec au moins ce zoom en % (défaut 80) ; renvoie faux s'il n'existe pas. |
 | `diagramme:sélection()`, `:sélectionner([id], [ligne])` | `{genre = noeud \| lien \| "", id, ligne}` ; sélectionne un nœud et l'amène dans la vue. |
-| `diagramme:action()` | Dernière action de l'utilisateur (`surchangement`) : `{action = deplace \| lien \| supprimer, id, de, a, deligne, aligne}`. |
-| `diagramme:disposer([direction])`, `:ajuster([zoom_min])`, `:zoom([facteur])`, `:position(id, x, y)`, `:modifiable([b])` | Disposition automatique en couches ; tout dans la vue (`zoom_min` en % : un grand diagramme reste lisible, cadré sur son début) ; zoom (renvoie le %) ; place un nœud ; autorise ou non les modifications. |
+| `diagramme:action()` | Dernière action de l'utilisateur (`surchangement`) : `{action = deplace \| lien \| supprimer, id, de, a, deligne, aligne, x, y}` (`x`, `y` : nouvelle position du nœud déplacé). |
+| `diagramme:disposer([direction])`, `:ajuster([zoom_min])`, `:zoom([facteur])`, `:position(id, [x, y])`, `:modifiable([b])`, `:deplacable([b])` | Disposition automatique en couches (une couche très longue est répartie sur plusieurs colonnes) ; tout dans la vue (`zoom_min` en % : un grand diagramme reste lisible, cadré sur son début) ; zoom (renvoie le %) ; place un nœud, ou sans x, y renvoie `{x, y, largeur, hauteur}` ; autorise ou non les modifications, le déplacement des nœuds. |
 | `interface.concepteur{projet=, fichier= \| nom=}` | Canevas du concepteur de formulaires (aperçu réel, glisser-déposer, repères, poignées) ; `fichier` : un `form_<nom>.prg` à rouvrir, `nom` : un formulaire neuf. `sursélection` : élément sélectionné ; `surchangement` : dessin modifié à la souris ou au clavier. |
 | `interface.palette(concepteur)` | Palette du concepteur (glisser ou cliquer pour ajouter). |
 | `concepteur:nom()`, `concepteur:code()`, `concepteur:codeassocie([chemin])` | Nom du formulaire ; texte de `form_<nom>.prg` ; fichier de code associé. |
@@ -3029,6 +3033,7 @@ Voir le chapitre 8.2.
 | `lexis.usages(source, ligne, colonne, [{nom=, projet=}])` | Usages du symbole (déclarations, appels, lectures, affectations, `@NOM`), même forme. |
 | `lexis.infobulle(source, ligne, colonne, [{nom=, projet=}])` | Texte d'infobulle du nom à cette position ; nul sinon. |
 | `lexis.formater(source, [dossier])` | Formate selon le `.lexisformat` du dossier : `{texte, modifie, ok, message}`. |
+| `lexis.accentuer(source)` | Mots-clés et noms connus écrits avec leurs accents, rien d'autre : `{texte, modifie, ok, message}` (menu Édition › Accentuer le document). |
 | `lexis.conventions([dossier])` | `{fichier, texte}` des conventions en vigueur (fichier vide : par défaut). |
 | `x:envoyer(texte)` | Fournit une ligne à la saisie en attente. |
 | `x:lire()` | Sortie accumulée depuis la dernière lecture (sans `sursortie`). |

@@ -490,7 +490,7 @@ procedure ALLER_OBJET(id, origine)
   TRACER_ARIANE()
   FICHE_OBJET(o)
   bfavori.libelle = sisinon(EST_FAVORI(o.cle), "★", "☆")
-  RAFRAICHIR_VUE_OBJET()
+  RAFRAICHIR_VUE_OBJET(origine)
 retourner
 
 procedure PRECEDENT(ev)

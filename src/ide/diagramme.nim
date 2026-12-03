@@ -10,7 +10,15 @@
 # * Souris : clic (sélection d'un nœud, d'une ligne ou d'un lien), glisser un nœud
 #   (déplacement), glisser le fond (panoramique), molette (zoom autour du pointeur),
 #   glisser depuis la pastille d'un bord (en mode modifiable) : création d'un lien.
-#   Clavier : Suppr signale une demande de suppression, Échap désélectionne.
+#   En mode « déplaçable » (sans être modifiable) : les nœuds se déplacent à la souris,
+#   sans pastilles de liaison.
+#   Clavier : Suppr signale une demande de suppression, Échap désélectionne,
+#   + et - zooment, 0 cadre l'ensemble.
+# * Voisinage (filtrer) : n'affiche que les nœuds à 1..n liens d'un nœud, en amont
+#   (entrants), en aval (sortants) ou les deux ; les autres sont masqués.
+# * Grands graphes (milliers de nœuds) : index des nœuds et des liens, seuls les
+#   éléments visibles sont dessinés, niveaux de détail selon le zoom (ombres, lignes,
+#   libellés), couches longues réparties sur plusieurs colonnes.
 # * Événements : evSelection (texte : id du nœud, « lien:<id> » ou ""), evDoubleClick
 #   (texte : id du nœud), evChange
 #   (texte : « deplace », « lien » ou « supprimer » ; détail dans lastAction).
@@ -33,6 +41,7 @@ type
     x*, y*, w*, h*: float               # coordonnées logiques (zoom 1)
     color*: Color
     gauge*: float                       # 0..1 ; < 0 : pas de jauge
+    hidden*: bool                       # masqué par le filtre de voisinage
     measured: bool
   DiaLink* = object
     id*, src*, dst*, label*: string
@@ -47,6 +56,7 @@ type
     links*: seq[DiaLink]
     zoom*, panX*, panY*: float
     editable*: bool
+    movable*: bool                      # nœuds déplaçables à la souris (sans liaisons)
     direction*: string                  # « droite » (gauche → droite) ou « bas »
     selected*: string                   # id du nœud sélectionné
     selRow*: int
@@ -62,6 +72,12 @@ type
     hoverPort: tuple[id: string, row: int]
     needFit*: bool
     fitMin*: float                 # zoom minimal de fit() (0 : 0,2) ; en dessous, cadré en haut à gauche
+    byId: Table[string, DiaNode]        # index des nœuds (même contenu que nodes)
+    linkIdx: Table[string, int]         # index des liens (id -> rang dans links)
+    needPlace: bool                     # nœuds ajoutés sans position, à placer
+    focusId*: string                      # nœud central du filtre de voisinage ("" : aucun)
+    suspended*: bool                    # construction en cours : rien n'est dessiné
+    mouseX, mouseY: float               # dernier pointeur (zoom à la molette)
     fonts: Table[int, TTF_Font]             # (gras * 1000 + taille en px)
     texts: Table[string, tuple[tex: SDL_Texture, w, h: float]]
     fontFiles: seq[string]
@@ -116,7 +132,7 @@ proc drawT(c: DiagramCanvas, d: Drawing, s: string, r: Rect, px: int, bold: bool
   let key = $px & (if bold: "b" else: "") & "|" & txt
   var e = c.texts.getOrDefault(key)
   if e.tex == nil:
-    if c.texts.len > 3000:
+    if c.texts.len > 6000:
       for o in c.texts.values: SDL_DestroyTexture(o.tex)
       c.texts.clear()
     let surf = TTF_RenderText_Blended(f, txt.cstring, csize_t(txt.len), SDL_Color(r: 255, g: 255, b: 255, a: 255))
@@ -143,9 +159,20 @@ proc newDiagram*(editable = true, direction = "droite"): DiagramCanvas =
 
 method preferredSize*(c: DiagramCanvas, d: Drawing, t: Theme): tuple[w, h: float] = (400.0, 300.0)
 
+proc syncIndex(c: DiagramCanvas) =
+  ## L'index suit la liste des nœuds ; reconstruit si elle a été modifiée directement.
+  if c.byId.len == c.nodes.len: return
+  c.byId = initTable[string, DiaNode](c.nodes.len * 2)
+  for n in c.nodes: c.byId[n.id] = n
+
+proc syncLinks(c: DiagramCanvas) =
+  if c.linkIdx.len == c.links.len: return
+  c.linkIdx = initTable[string, int](c.links.len * 2)
+  for i, l in c.links: c.linkIdx[l.id] = i
+
 proc findNode*(c: DiagramCanvas, id: string): DiaNode =
-  for n in c.nodes:
-    if n.id == id: return n
+  c.syncIndex()
+  c.byId.getOrDefault(id)
 
 proc estimate(n: DiaNode) =
   ## Taille approchée (avant la première mesure par le dessin).
@@ -159,7 +186,9 @@ proc estimate(n: DiaNode) =
            HeadH + (if n.subtitle.len > 0: SubH else: 0) + n.rows.len.float * RowH + 6)
 
 proc measure(c: DiagramCanvas, n: DiaNode, d: Drawing) =
-  var w = c.textW(d, n.title, 13, true) + 2 * PadX + (if n.badge.len > 0: c.textW(d, n.badge, 11) + 18 else: 0)
+  # + 10 % : à l'écran la police est arrondie au pixel près (13 px à 89 % : 12 px), le titre
+  # doit tenir à tous les zooms sans être coupé
+  var w = c.textW(d, n.title, 13, true) * 1.1 + 2 * PadX + (if n.badge.len > 0: c.textW(d, n.badge, 11) + 18 else: 0)
   if n.subtitle.len > 0: w = max(w, c.textW(d, n.subtitle, 11) + 2 * PadX)
   if n.shape != "boite":
     for r in n.rows:
@@ -193,13 +222,10 @@ proc bez(p0, p1, p2, p3: (float, float), t: float): (float, float) =
   (u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0],
    u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1])
 
-proc linkPoints(c: DiagramCanvas, l: DiaLink): seq[(float, float)] =
-  ## Points logiques de la courbe d'un lien (bord droit de la source vers bord gauche
+proc controls(c: DiagramCanvas, a, b: DiaNode, l: DiaLink): array[4, (float, float)] =
+  ## Points de contrôle de la courbe d'un lien (bord droit de la source vers bord gauche
   ## de la cible, ou l'inverse selon leurs positions ; en disposition « bas » : du bas
   ## vers le haut quand le lien porte sur les nœuds entiers).
-  let a = c.findNode(l.src)
-  let b = c.findNode(l.dst)
-  if a == nil or b == nil: return
   var p0, p3, p1, p2: (float, float)
   if c.direction == "bas" and l.srcRow == 0 and l.dstRow == 0 and b.y >= a.y + a.h - 1:
     p0 = (a.x + a.w / 2, a.y + a.h)
@@ -224,7 +250,15 @@ proc linkPoints(c: DiagramCanvas, l: DiaLink): seq[(float, float)] =
     let k = max(40.0, abs(p3[0] - p0[0]) / 2)
     p1 = (p0[0] + (if fromRight: k else: -k), p0[1])
     p2 = (p3[0] + (if toRight: k else: -k), p3[1])
-  for i in 0 .. 20: result.add bez(p0, p1, p2, p3, i / 20)
+  [p0, p1, p2, p3]
+
+proc linkPoints(c: DiagramCanvas, l: DiaLink, segs = 20): seq[(float, float)] =
+  ## Points logiques de la courbe (segs segments ; le milieu est le point segs div 2).
+  let a = c.findNode(l.src)
+  let b = c.findNode(l.dst)
+  if a == nil or b == nil or a.hidden or b.hidden: return
+  let p = c.controls(a, b, l)
+  for i in 0 .. segs: result.add bez(p[0], p[1], p[2], p[3], i / segs)
 
 proc distSeg(px, py, ax, ay, bx, by: float): float =
   let dx = bx - ax
@@ -237,6 +271,7 @@ proc distSeg(px, py, ax, ay, bx, by: float): float =
 proc nodeAt(c: DiagramCanvas, lx, ly: float): DiaNode =
   for i in countdown(c.nodes.high, 0):
     let n = c.nodes[i]
+    if n.hidden: continue
     if lx >= n.x and lx <= n.x + n.w and ly >= n.y and ly <= n.y + n.h: return n
 
 proc rowAt(n: DiaNode, ly: float): int =
@@ -250,6 +285,7 @@ proc portAt(c: DiagramCanvas, lx, ly: float): tuple[id: string, row: int] =
   let tol = 7.0 / c.zoom
   for i in countdown(c.nodes.high, 0):
     let n = c.nodes[i]
+    if n.hidden: continue
     if abs(lx - (n.x + n.w)) <= tol:
       if ly >= n.y and ly <= n.y + HeadH: return (n.id, 0)
       let r = n.rowAt(ly)
@@ -259,22 +295,58 @@ proc portAt(c: DiagramCanvas, lx, ly: float): tuple[id: string, row: int] =
 proc linkAt(c: DiagramCanvas, lx, ly: float): string =
   let tol = 5.0 / c.zoom
   for l in c.links:
+    let a = c.findNode(l.src)
+    let b = c.findNode(l.dst)
+    if a == nil or b == nil or a.hidden or b.hidden: continue
+    # boîte englobante des points de contrôle : la courbe y est contenue
+    let p = c.controls(a, b, l)
+    if lx < min(min(p[0][0], p[1][0]), min(p[2][0], p[3][0])) - tol or
+       lx > max(max(p[0][0], p[1][0]), max(p[2][0], p[3][0])) + tol or
+       ly < min(min(p[0][1], p[1][1]), min(p[2][1], p[3][1])) - tol or
+       ly > max(max(p[0][1], p[1][1]), max(p[2][1], p[3][1])) + tol: continue
     let pts = c.linkPoints(l)
     for i in 1 ..< pts.len:
       if distSeg(lx, ly, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]) <= tol: return l.id
 
 # ------------------------------------------------------------------ disposition
 
+proc placeNew*(c: DiagramCanvas) =
+  ## Nœuds sans position (ajoutés sans x/y) : à droite de l'existant, en colonne.
+  c.needPlace = false
+  var maxX = 0.0
+  var any = false
+  for n in c.nodes:
+    if n.x != Inf:
+      maxX = max(maxX, n.x + max(n.w, 120))
+      any = true
+  var y = 0.0
+  for n in c.nodes:
+    if n.x == Inf or n.y == Inf:
+      n.estimate()
+      n.x = if any: maxX + 60 else: 0.0
+      n.y = y
+      y += n.h + 24
+
+proc placeLater*(c: DiagramCanvas) =
+  ## Placement des nouveaux nœuds différé au prochain besoin (dessin, disposition,
+  ## lecture des positions) : ajouter n nœuds coûte n et non n².
+  c.needPlace = true
+
+proc placePending*(c: DiagramCanvas) =
+  if c.needPlace: c.placeNew()
+
 proc bounds*(c: DiagramCanvas): tuple[x, y, w, h: float] =
-  if c.nodes.len == 0: return (0.0, 0.0, 0.0, 0.0)
+  c.placePending()
   var x0, y0 = Inf
   var x1, y1 = -Inf
   for n in c.nodes:
+    if n.hidden: continue
     n.estimate()
     x0 = min(x0, n.x)
     y0 = min(y0, n.y)
     x1 = max(x1, n.x + n.w)
     y1 = max(y1, n.y + n.h)
+  if x0 == Inf: return (0.0, 0.0, 0.0, 0.0)
   (x0, y0, x1 - x0, y1 - y0)
 
 proc fit*(c: DiagramCanvas) =
@@ -283,6 +355,7 @@ proc fit*(c: DiagramCanvas) =
     c.needFit = true
     return
   let b = c.bounds
+  if b.w <= 0 and b.h <= 0: return
   let zmin = if c.fitMin > 0: min(c.fitMin, 1.0) else: 0.2
   let z = clamp(min((c.rect.w - 40) / max(1.0, b.w), (c.rect.h - 40) / max(1.0, b.h)), zmin, 1.0)
   c.zoom = z
@@ -297,9 +370,11 @@ proc layout*(c: DiagramCanvas, direction = "") =
   ## Disposition en couches : chaque nœud un cran après ses prédécesseurs (plus long
   ## chemin), ordre dans la couche par barycentre ; nœuds isolés en grille à la suite.
   if direction.len > 0: c.direction = direction
+  c.placePending()
   let horiz = c.direction != "bas"
-  var idx = initTable[string, int]()
+  var idx = initTable[string, int](c.nodes.len * 2)
   for i, n in c.nodes:
+    if n.hidden: continue
     idx[n.id] = i
     n.estimate()
   var succ = newSeq[seq[int]](c.nodes.len)
@@ -314,24 +389,38 @@ proc layout*(c: DiagramCanvas, direction = "") =
   # couches (cycles ignorés : arêtes vers un nœud en cours de visite)
   var layer = newSeq[int](c.nodes.len)
   var state = newSeq[int](c.nodes.len)          # 0 : neuf, 1 : en cours, 2 : fait
-  proc visit(i: int) =
-    state[i] = 1
-    var lv = 0
-    for p in pred[i]:
-      if state[p] == 1: continue
-      if state[p] == 0: visit(p)
-      lv = max(lv, layer[p] + 1)
-    layer[i] = lv
-    state[i] = 2
-  for i in 0 ..< c.nodes.len:
-    if state[i] == 0: visit(i)
+  # plus long chemin depuis les sources, en profondeur sans récursion (chaînes de
+  # milliers de nœuds) ; un prédécesseur en cours de visite (cycle) est ignoré
+  for s0 in 0 ..< c.nodes.len:
+    if state[s0] != 0 or c.nodes[s0].hidden: continue
+    var st = @[(s0, 0)]
+    state[s0] = 1
+    while st.len > 0:
+      let (i, k) = st[^1]
+      if k < pred[i].len:
+        st[^1][1] = k + 1
+        let p = pred[i][k]
+        if state[p] == 0:
+          state[p] = 1
+          st.add (p, 0)
+      else:
+        var lv = 0
+        for p in pred[i]:
+          if state[p] == 2: lv = max(lv, layer[p] + 1)
+        layer[i] = lv
+        state[i] = 2
+        discard st.pop()
   var isolated: seq[int]
   var maxLayer = 0
+  var nvis = 0
   for i in 0 ..< c.nodes.len:
+    if c.nodes[i].hidden: continue
+    inc nvis
     if succ[i].len == 0 and pred[i].len == 0: isolated.add i
     else: maxLayer = max(maxLayer, layer[i])
   var layers = newSeq[seq[int]](maxLayer + 1)
   for i in 0 ..< c.nodes.len:
+    if c.nodes[i].hidden: continue
     if not (succ[i].len == 0 and pred[i].len == 0): layers[layer[i]].add i
   # ordre par barycentre (quelques passes descendantes puis montantes)
   var pos = newSeq[float](c.nodes.len)
@@ -351,18 +440,43 @@ proc layout*(c: DiagramCanvas, direction = "") =
       for k, e in keyed:
         layers[li].add e[1]
         pos[e[1]] = k.float
-  # coordonnées
-  const gapMain = 90.0
+  # coordonnées ; une couche très longue (un pivot et ses milliers de voisins) est
+  # répartie sur plusieurs colonnes (ou rangées) pour garder un graphe lisible
   const gapCross = 28.0
+  # écart entre couches : assez pour lire les libellés des liens (petits graphes)
+  var gapMain = 90.0
+  if nvis <= 300:
+    for l in c.links:
+      if l.label.len > 0 and idx.hasKey(l.src) and idx.hasKey(l.dst):
+        gapMain = max(gapMain, min(240.0, l.label.len.float * 5.6 + 40))
+  # longueur maximale d'une colonne : de l'ordre du côté d'un carré qui contiendrait
+  # tous les nœuds (une couche plus longue est coupée en colonnes voisines)
+  var area = 0.0
+  for i in 0 ..< c.nodes.len:
+    if not c.nodes[i].hidden: area += (c.nodes[i].w + gapMain) * (c.nodes[i].h + gapCross)
+  let maxExtent = if nvis > 12: max(900.0, sqrt(area) * 1.3) else: Inf
+  var cols: seq[seq[int]]
+  for L in layers:
+    var cur: seq[int]
+    var ext = 0.0
+    for i in L:
+      let sz = (if horiz: c.nodes[i].h else: c.nodes[i].w) + gapCross
+      if cur.len > 0 and ext + sz > maxExtent:
+        cols.add cur
+        cur = @[]
+        ext = 0.0
+      cur.add i
+      ext += sz
+    if cur.len > 0: cols.add cur
   var main = 0.0
   var extent = 0.0
   var sizes: seq[float]
-  for L in layers:
+  for L in cols:
     var s = 0.0
     for i in L: s += (if horiz: c.nodes[i].h else: c.nodes[i].w) + gapCross
     sizes.add s
     extent = max(extent, s)
-  for li, L in layers:
+  for li, L in cols:
     var cross = (extent - sizes[li]) / 2
     var thick = 0.0
     for i in L:
@@ -394,6 +508,50 @@ proc layout*(c: DiagramCanvas, direction = "") =
       n.y = y0 + (k div cols).float * (rowH + 30)
   c.needFit = true
 
+# ------------------------------------------------------------------ voisinage
+
+proc showAll*(c: DiagramCanvas) =
+  c.focusId = ""
+  for n in c.nodes: n.hidden = false
+
+proc filterAround*(c: DiagramCanvas, id: string, levels: int, dir = ""): int =
+  ## N'affiche que les nœuds à au plus `levels` liens de `id` : en amont (« entrants » :
+  ## ce qui mène à lui), en aval (« sortants » : ce qu'il atteint) ou les deux (chaque
+  ## sens parcouru séparément : pas de « cousins »). levels <= 0 : tout réafficher.
+  ## Renvoie le nombre de nœuds visibles.
+  c.syncIndex()
+  if levels <= 0 or not c.byId.hasKey(id):
+    c.showAll()
+    return c.nodes.len
+  var outA, inA = initTable[string, seq[string]]()
+  for l in c.links:
+    if l.src == l.dst: continue
+    outA.mgetOrPut(l.src, @[]).add l.dst
+    inA.mgetOrPut(l.dst, @[]).add l.src
+  var keep = initTable[string, bool]()
+  keep[id] = true
+  proc walk(adj: Table[string, seq[string]]) =
+    var front = @[id]
+    var seen = initTable[string, bool]()
+    seen[id] = true
+    for lv in 1 .. levels:
+      var nxt: seq[string]
+      for f in front:
+        for x in adj.getOrDefault(f):
+          if not seen.hasKey(x):
+            seen[x] = true
+            keep[x] = true
+            nxt.add x
+      if nxt.len == 0: break
+      front = nxt
+  if dir != "sortants": walk(inA)
+  if dir != "entrants": walk(outA)
+  c.focusId = id
+  for n in c.nodes:
+    n.hidden = not keep.hasKey(n.id)
+    if n.hidden and c.selected == n.id: c.selected = ""
+  keep.len
+
 # ------------------------------------------------------------------ dessin
 
 proc textColorOn(bg: Color): Color =
@@ -413,8 +571,9 @@ method draw*(c: DiagramCanvas, d: Drawing, t: Theme) =
   d.fillRect(r, bg)
   # quadrillage léger
   let gcol = if t.dark: rgb(44, 48, 58) else: rgb(229, 233, 242)
-  let step = 24.0 * c.zoom
-  if step >= 8:
+  var step = 24.0 * c.zoom
+  while step < 14: step *= 2                     # points espacés à faible zoom
+  if c.zoom >= 0.25:
     var gx = r.x + floorMod(c.panX, step)
     while gx < r.x + r.w:
       var gy = r.y + floorMod(c.panY, step)
@@ -422,32 +581,71 @@ method draw*(c: DiagramCanvas, d: Drawing, t: Theme) =
         d.fillRect(rect(gx, gy, 1.5, 1.5), gcol)
         gy += step
       gx += step
-  for n in c.nodes:
-    if not n.measured: c.measure(n, d)
-  if c.needFit and c.nodes.len > 0: c.fit()
   if c.fontFiles.len == 0: c.fontFiles = t.fonts
+  if c.suspended:
+    # construction par lots (milliers de nœuds) : pas de dessin intermédiaire
+    d.textIn(r, "…", t.textSecondary, alCenter)
+    d.popClip()
+    return
+  c.placePending()
+  c.syncIndex()
+  for n in c.nodes:
+    if not n.measured and not n.hidden: c.measure(n, d)
+  if c.needFit and c.nodes.len > 0: c.fit()
   let z = c.zoom
   let showText = z >= 0.3
+  let detail = z >= 0.45                # ombres, filets entre les lignes
   template px(base: float): int = int(round(base * z))
   let fg = t.text
-  # liens
-  for l in c.links:
-    let pts = c.linkPoints(l)
-    if pts.len < 2: continue
+  # vue en coordonnées logiques (marge pour les flèches et les libellés)
+  let (vx0, vy0) = c.toLogical(r.x - 20, r.y - 20)
+  let (vx1, vy1) = c.toLogical(r.x + r.w + 20, r.y + r.h + 20)
+  # liens visibles : boîte des points de contrôle dans la vue
+  var vis: seq[int]
+  var ctl: seq[array[4, (float, float)]]
+  for k, l in c.links:
+    let a = c.byId.getOrDefault(l.src)
+    let b = c.byId.getOrDefault(l.dst)
+    if a == nil or b == nil or a.hidden or b.hidden: continue
+    let p = c.controls(a, b, l)
+    if max(max(p[0][0], p[1][0]), max(p[2][0], p[3][0])) < vx0 or
+       min(min(p[0][0], p[1][0]), min(p[2][0], p[3][0])) > vx1 or
+       max(max(p[0][1], p[1][1]), max(p[2][1], p[3][1])) < vy0 or
+       min(min(p[0][1], p[1][1]), min(p[2][1], p[3][1])) > vy1: continue
+    vis.add k
+    ctl.add p
+  # libellés : tous quand ils restent lisibles, sinon ceux du nœud sélectionné
+  # (en dessous de 50 % leur texte serait illisible : pas de cadres vides)
+  let labelZoom = z >= 0.5
+  let allLabels = labelZoom and vis.len <= 300
+  let hasSel = c.selected.len > 0
+  let segs = if z >= 0.6 and vis.len <= 1500: 20 elif vis.len <= 4000: 10 else: 6
+  var pts = newSeq[(float, float)](segs + 1)
+  var sp = newSeq[(float, float)](segs + 1)
+  for q, k in vis:
+    let l = c.links[k]
+    let p = ctl[q]
+    for i in 0 .. segs:
+      pts[i] = bez(p[0], p[1], p[2], p[3], i / segs)
+      sp[i] = c.toScreen(pts[i][0], pts[i][1])
     let sel = l.id == c.selLink and l.id.len > 0
-    let col = if sel: t.accent elif l.color.a == 0: (if t.dark: rgb(140, 150, 175) else: rgb(120, 130, 155)) else: l.color
-    let ep = max(1.0, (if l.width > 0: l.width else: 1.6) * z) + (if sel: 1.0 else: 0.0)
-    var prev = c.toScreen(pts[0][0], pts[0][1])
-    for i in 1 ..< pts.len:
-      let p = c.toScreen(pts[i][0], pts[i][1])
-      if not l.dashed or i mod 2 == 1: d.line(prev[0], prev[1], p[0], p[1], col, ep)
-      prev = p
+    let touch = hasSel and (l.src == c.selected or l.dst == c.selected)
+    var col = if sel: t.accent elif l.color.a == 0: (if t.dark: rgb(140, 150, 175) else: rgb(120, 130, 155)) else: l.color
+    # nœud sélectionné : ses liens en avant, les autres estompés
+    if hasSel and not touch and not sel: col = col.withAlpha(max(40, int(col.a) * 30 div 100))
+    elif not showText and not touch and not sel: col = col.withAlpha(int(col.a) * 60 div 100)   # vue d'ensemble : les nœuds d'abord
+    let ep = max(1.0, (if l.width > 0: l.width else: 1.6) * z) + (if sel or touch: 1.0 else: 0.0)
+    if l.dashed:
+      var i = 0
+      while i < segs:
+        d.polyline([sp[i], sp[i + 1]], col, ep)
+        i += 2
+    else:
+      d.polyline(sp, col, ep)
     if l.arrow:
-      let tip = c.toScreen(pts[^1][0], pts[^1][1])
-      let fr = c.toScreen(pts[^3][0], pts[^3][1])
-      drawArrow(d, tip, fr, max(6.0, 9 * z), col)
-    if l.label.len > 0 and showText:
-      let m = c.toScreen(pts[10][0], pts[10][1])
+      drawArrow(d, sp[^1], sp[max(0, segs - 2)], max(6.0, 9 * z), col)
+    if l.label.len > 0 and labelZoom and (allLabels or touch or sel):
+      let m = sp[segs div 2]
       let tw = c.textW(d, l.label, px(11)) + 10 * z
       let th = 16 * z
       let lr = rect(m[0] - tw / 2, m[1] - th / 2, tw, th)
@@ -456,13 +654,21 @@ method draw*(c: DiagramCanvas, d: Drawing, t: Theme) =
       c.drawT(d, l.label, lr, px(11), false, fg, alCenter)
   # nœuds
   for n in c.nodes:
+    if n.hidden: continue
+    if n.x + n.w < vx0 or n.x > vx1 or n.y + n.h < vy0 or n.y > vy1: continue
     let (sx, sy) = c.toScreen(n.x, n.y)
     let nr = rect(sx, sy, n.w * z, n.h * z)
     if d.isClippedOut(nr): continue
     let sel = n.id == c.selected
     let head = if n.color.a == 0: t.accent else: n.color
     let body = if t.dark: rgb(38, 42, 52) else: rgb(255, 255, 255)
-    d.shadow(nr, 6 * z, rgb(0, 0, 0, 40))
+    if not showText:
+      # vue d'ensemble : un rectangle par nœud (milliers de nœuds à l'écran)
+      d.fillRect(nr, (if n.shape == "boite": head else: body))
+      if n.shape != "boite": d.fillRect(rect(nr.x, nr.y, nr.w, max(2.0, HeadH * z)), head)
+      if sel: d.strokeRoundRect(nr, 2, t.accent, 2.0)
+      continue
+    if detail: d.shadow(nr, 6 * z, rgb(0, 0, 0, 40))
     if n.shape == "boite":
       d.fillRoundRect(nr, 8 * z, head)
       if showText:
@@ -508,7 +714,7 @@ method draw*(c: DiagramCanvas, d: Drawing, t: Theme) =
           let dw = if row.detail.len > 0: c.textW(d, row.detail, px(11)) + 6 * z else: 0.0
           c.drawT(d, row.text, rect(x, rr.y, rr.x + rr.w - x - dw - PadX * z, rr.h), px(12), false, fg)
           if dw > 0: c.drawT(d, row.detail, rect(rr.x + rr.w - dw - PadX * z, rr.y, dw, rr.h), px(11), false, t.textSecondary, alRight)
-        if i > 0: d.fillRect(rect(rr.x + 6, rr.y, rr.w - 12, 1), (if t.dark: rgb(52, 56, 68) else: rgb(236, 239, 245)))
+        if i > 0 and detail: d.fillRect(rect(rr.x + 6, rr.y, rr.w - 12, 1), (if t.dark: rgb(52, 56, 68) else: rgb(236, 239, 245)))
     d.strokeRoundRect(nr, (if n.shape == "boite": 8 else: 7) * z, (if sel: t.accent else: (if t.dark: rgb(70, 76, 92) else: rgb(206, 213, 228))), (if sel: 2.0 else: 1.0))
     # pastilles de liaison (mode modifiable, nœud sélectionné ou survolé)
     if c.editable and (sel or c.hoverPort.id == n.id):
@@ -532,6 +738,7 @@ method draw*(c: DiagramCanvas, d: Drawing, t: Theme) =
     d.textIn(zr, zt, t.textSecondary, alCenter)
   d.popClip()
 
+
 # ------------------------------------------------------------------ souris et clavier
 
 proc select(c: DiagramCanvas, id: string, row = 0, link = "") =
@@ -542,6 +749,8 @@ proc select(c: DiagramCanvas, id: string, row = 0, link = "") =
 
 method onMouse*(c: DiagramCanvas, e: MouseEvent) =
   let (lx, ly) = c.toLogical(e.x, e.y)
+  c.mouseX = e.x
+  c.mouseY = e.y
   case e.action
   of maPress:
     c.startX = e.x
@@ -571,7 +780,7 @@ method onMouse*(c: DiagramCanvas, e: MouseEvent) =
       if k >= 0 and k != c.nodes.high:
         c.nodes.delete(k)
         c.nodes.add n
-      if c.editable:
+      if c.editable or c.movable:
         c.drag = ddMove
         c.dragId = n.id
         c.origX = n.x
@@ -640,13 +849,25 @@ method onMouse*(c: DiagramCanvas, e: MouseEvent) =
     c.hoverPort = ("", 0)
     markDirty(c)
 
+proc zoomAt(c: DiagramCanvas, f, cx, cy: float) =
+  ## Zoom autour du point (cx, cy) du contrôle : ce qui est sous le pointeur y reste.
+  let nz = clamp(c.zoom * f, 0.05, 3.0)
+  c.panX = cx - (cx - c.panX) * nz / c.zoom
+  c.panY = cy - (cy - c.panY) * nz / c.zoom
+  c.zoom = nz
+  markDirty(c)
+
 method onWheel*(c: DiagramCanvas, dx, dy: float): bool =
   let f = if dy > 0: 1.15 elif dy < 0: 1 / 1.15 else: 1.0
   if f == 1.0: return false
-  let nz = clamp(c.zoom * f, 0.15, 3.0)
-  # zoom autour du centre du contrôle
-  let cx = c.rect.w / 2
-  let cy = c.rect.h / 2
+  let nz = clamp(c.zoom * f, 0.05, 3.0)
+  # zoom autour du pointeur (du centre quand il n'est pas sur le contrôle)
+  var cx = c.rect.w / 2
+  var cy = c.rect.h / 2
+  if c.mouseX >= c.rect.x and c.mouseX <= c.rect.x + c.rect.w and
+     c.mouseY >= c.rect.y and c.mouseY <= c.rect.y + c.rect.h:
+    cx = c.mouseX - c.rect.x
+    cy = c.mouseY - c.rect.y
   c.panX = cx - (cx - c.panX) * nz / c.zoom
   c.panY = cy - (cy - c.panY) * nz / c.zoom
   c.zoom = nz
@@ -665,6 +886,16 @@ method onKey*(c: DiagramCanvas, e: KeyEvent): bool =
     c.select("")
     markDirty(c)
     return true
+  of 0x2B'u32, 0x3D'u32, 0x40000057'u32:          # + (ou =), + du pavé
+    c.zoomAt(1.25, c.rect.w / 2, c.rect.h / 2)
+    return true
+  of 0x2D'u32, 0x40000056'u32:                    # -, - du pavé
+    c.zoomAt(0.8, c.rect.w / 2, c.rect.h / 2)
+    return true
+  of 0x30'u32, 0x40000062'u32:                    # 0 : tout dans la vue
+    c.fit()
+    markDirty(c)
+    return true
   else: discard
   false
 
@@ -675,45 +906,49 @@ proc upsertNode*(c: DiagramCanvas, id: string): DiaNode =
   if result == nil:
     result = DiaNode(id: id, title: id, shape: "table", gauge: -1, x: Inf, y: Inf)
     c.nodes.add result
+    c.byId[id] = result
   result.measured = false
 
 proc removeNode*(c: DiagramCanvas, id: string): bool =
   for i, n in c.nodes:
     if n.id == id:
       c.nodes.delete(i)
-      var k = 0
-      while k < c.links.len:
-        if c.links[k].src == id or c.links[k].dst == id: c.links.delete(k) else: inc k
+      c.byId.del(id)
+      var kept: seq[DiaLink]
+      for l in c.links:
+        if l.src != id and l.dst != id: kept.add l
+      c.links = kept
+      c.linkIdx.clear()
       if c.selected == id: c.selected = ""
+      if c.focusId == id: c.showAll()
       return true
   for i, l in c.links:
     if l.id == id:
       c.links.delete(i)
+      c.linkIdx.clear()
       if c.selLink == id: c.selLink = ""
       return true
 
 proc upsertLink*(c: DiagramCanvas, l: DiaLink) =
-  for x in c.links.mitems:
-    if x.id == l.id:
-      x = l
-      return
+  c.syncLinks()
+  let k = c.linkIdx.getOrDefault(l.id, -1)
+  if k >= 0 and k < c.links.len and c.links[k].id == l.id:
+    c.links[k] = l
+    return
   c.links.add l
+  c.linkIdx[l.id] = c.links.high
 
-proc placeNew*(c: DiagramCanvas) =
-  ## Nœuds sans position (ajoutés sans x/y) : à droite de l'existant, en colonne.
-  var maxX = 0.0
-  var any = false
-  for n in c.nodes:
-    if n.x != Inf:
-      maxX = max(maxX, n.x + max(n.w, 120))
-      any = true
-  var y = 0.0
-  for n in c.nodes:
-    if n.x == Inf or n.y == Inf:
-      n.estimate()
-      n.x = if any: maxX + 60 else: 0.0
-      n.y = y
-      y += n.h + 24
+proc clear*(c: DiagramCanvas) =
+  ## Vide le diagramme (nœuds, liens, sélection, filtre).
+  c.nodes.setLen(0)
+  c.links.setLen(0)
+  c.byId.clear()
+  c.linkIdx.clear()
+  c.selected = ""
+  c.selLink = ""
+  c.selRow = 0
+  c.focusId = ""
+  c.needPlace = false
 
 
 method dispose*(c: DiagramCanvas) =

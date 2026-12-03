@@ -24,6 +24,8 @@ type
   SDL_Texture* = ptr object
   SDL_Surface* = ptr object
   SDL_Cursor* = ptr object
+  SDL_FPoint* {.bycopy.} = object
+    x*, y*: cfloat
   SDL_FRect* {.bycopy.} = object
     x*, y*, w*, h*: cfloat
   SDL_Rect* {.bycopy.} = object
@@ -190,6 +192,7 @@ proc SDL_RenderPresent*(r: SDL_Renderer): bool
 proc SDL_RenderFillRect*(r: SDL_Renderer, rect: ptr SDL_FRect): bool
 proc SDL_RenderRect*(r: SDL_Renderer, rect: ptr SDL_FRect): bool
 proc SDL_RenderLine*(r: SDL_Renderer, x1, y1, x2, y2: cfloat): bool
+proc SDL_RenderLines*(r: SDL_Renderer, points: ptr SDL_FPoint, count: cint): bool
 proc SDL_RenderPoint*(r: SDL_Renderer, x, y: cfloat): bool
 proc SDL_RenderDebugText*(r: SDL_Renderer, x, y: cfloat, s: cstring): bool
 proc SDL_SetRenderScale*(r: SDL_Renderer, sx, sy: cfloat): bool

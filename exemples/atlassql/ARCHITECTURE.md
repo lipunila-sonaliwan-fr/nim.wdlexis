@@ -167,8 +167,23 @@ chaque frappe).
   qui appelle. `IMPACT_TRANSITIF` utilise une CTE récursive. `IMPACT_COLONNE` et `FLUX` donnent
   les chaînes table → traitement → table.
 - La cartographie a cinq niveaux : global (serveurs et liens inter-serveurs), serveur (bases),
-  base (schémas), schéma (objets) et objet (voisinage à 1 ou 2 sauts). Elle offre zoom, ajustement,
-  disposition automatique, recentrage, historique et fenêtre détachable.
+  base (schémas), schéma (objets) et objet. Elle offre zoom, ajustement, disposition automatique,
+  recentrage, historique et fenêtre détachable.
+- **Vue objet** : voisinage orienté sur 1, 2, 4 niveaux ou tous, en entrants (ce qui utilise
+  l'objet), sortants (ce qu'il utilise) ou les deux. Une seule requête récursive parcourt l'amont
+  et l'aval séparément, à travers les genres affichés, et se limite aux `carto_max` objets les plus
+  proches (réglage, 2 500 par défaut).
+- **Isoler** : sur toutes les vues, n'affiche que le voisinage de l'élément sélectionné (mêmes
+  niveaux et sens), calculé dans le diagramme lui-même (`d:filtrer`) ; double-clic : isoler un
+  autre élément.
+- **Grands graphes** : nœuds et liens sont préparés en Lexis puis envoyés en deux appels
+  (`d:noeuds(liste)`, `d:liens(liste)`), sans dessin intermédiaire (`d:suspendre`) ; les colonnes
+  des tables sont lues en une requête, et omises au-delà de 300 objets. Le diagramme ne dessine
+  que ce qui est visible et simplifie le dessin à faible zoom.
+- **Positions** : un nœud déplacé à la souris garde sa place dans cette vue (table
+  `carto_positions`, clé de vue : niveau, objet, niveaux, sens, genres) ; « Disposer » les oublie.
+- **Fenêtre** : le contenu de l'onglet Carte part dans sa propre fenêtre (second écran) et y reste
+  actif ; il suit l'objet courant ; fermer la fenêtre le ramène.
 
 ### 5.4 Dictionnaire intelligent et types métier (`analyses.prg`)
 

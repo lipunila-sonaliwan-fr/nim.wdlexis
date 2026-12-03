@@ -43,7 +43,7 @@ from ../ide/reportdesigner import ReportCanvas, ReportPalette, SelKind, newRepor
   findNode, selectedUid, selectUid, selectionTitle, inspectorRows, selectionHelp, setSelectionValue, renameNode,
   reportExampleCode, writePreview, addBand, deleteSelected, moveSelected
 from ../ide/diagramme import DiagramCanvas, DiaNode, DiaLink, DiaRow, newDiagram, upsertNode, upsertLink, removeNode,
-  placeNew, layout, fit, findNode, invalidate
+  placeNew, placeLater, placePending, clear, showAll, filterAround, layout, fit, findNode, invalidate
 from ../ide/etats import ReportModel, newReport, parseReportCode, generateReportCode, reportFileName
 from ../ide/formmodel import FormModel, DNode, PropKind, newModel, parseModel, generateCode, loadCustomPalette,
   addCustomEntry, allNodes, getProp, handlerFor, setHandler, eventsOf, isContainerKind, findEntry, isIdent
@@ -880,6 +880,68 @@ proc kindName(k: PropKind): string =
 
 proc diaOpts(a: seq[Value], i: int): LTable =
   if arg(a, i).kind == vkTable: a[i - 1].t else: nil
+
+type DiaNodeSpec = object
+  ## Nœud lu dans une table Lexis (hors verrou), appliqué ensuite au canevas.
+  id, title, subtitle, badge, shape: string
+  hasSub, hasBadge, hasShape, hasGauge, hasRows, hasX, hasY, hasColor, hasTitle: bool
+  gauge, x, y: float
+  rows: seq[DiaRow]
+  color: Color
+
+proc diaNodeSpec(L: Interp, o: LTable, fname: string): DiaNodeSpec =
+  if o.isNil: rtError(fname & " : table {id=, titre=, ...} attendue")
+  result.id = optField(o, "id", "")
+  if result.id.len == 0: rtError(fname & " : id attendu")
+  let lv = field(o, "lignes")
+  if lv.kind == vkTable:
+    result.hasRows = true
+    for i in 1 .. lv.t.rawLen:
+      let e = lv.t.rawGet(intV(i))
+      if e.kind == vkTable:
+        result.rows.add DiaRow(text: optField(e.t, "texte", ""), detail: optField(e.t, "detail", ""), mark: optField(e.t, "marque", ""))
+      else: result.rows.add DiaRow(text: L.tostr(e))
+  result.hasTitle = field(o, "titre").kind != vkNil
+  result.title = optField(o, "titre", "")
+  result.hasSub = field(o, "soustitre").kind != vkNil
+  if result.hasSub: result.subtitle = optField(o, "soustitre", "")
+  result.hasBadge = field(o, "pastille").kind != vkNil
+  if result.hasBadge: result.badge = optField(o, "pastille", "")
+  result.hasShape = field(o, "forme").kind != vkNil
+  if result.hasShape: result.shape = optField(o, "forme", "table")
+  result.hasGauge = field(o, "jauge").kind != vkNil
+  if result.hasGauge: result.gauge = optField(o, "jauge", -1.0)
+  let col = field(o, "couleur")
+  result.hasColor = col.kind == vkStr
+  if result.hasColor: result.color = hex(col.s)
+  result.hasX = field(o, "x").kind != vkNil
+  if result.hasX: result.x = optField(o, "x", 0.0)
+  result.hasY = field(o, "y").kind != vkNil
+  if result.hasY: result.y = optField(o, "y", 0.0)
+
+proc applyNodeSpec(c: DiagramCanvas, sp: DiaNodeSpec) =
+  let n = c.upsertNode(sp.id)
+  n.title = if sp.hasTitle: sp.title elif n.title.len > 0: n.title else: sp.id
+  if sp.hasSub: n.subtitle = sp.subtitle
+  if sp.hasBadge: n.badge = sp.badge
+  if sp.hasShape: n.shape = sp.shape
+  if sp.hasGauge: n.gauge = sp.gauge
+  if sp.hasColor: n.color = sp.color
+  if sp.hasRows: n.rows = sp.rows
+  if sp.hasX: n.x = sp.x
+  if sp.hasY: n.y = sp.y
+
+proc diaLinkSpec(o: LTable, fname: string): DiaLink =
+  if o.isNil: rtError(fname & " : table {de=, a=, ...} attendue")
+  result = DiaLink(src: optField(o, "de", ""), dst: optField(o, "a", ""), srcRow: optField(o, "deligne", 0),
+                   dstRow: optField(o, "aligne", 0), label: optField(o, "libelle", ""),
+                   arrow: optField(o, "fleche", true), dashed: optField(o, "pointille", false),
+                   width: optField(o, "epaisseur", 0.0))
+  if result.src.len == 0 or result.dst.len == 0: rtError(fname & " : de= et a= attendus")
+  result.id = optField(o, "id", result.src & ">" & result.dst &
+    (if result.srcRow > 0 or result.dstRow > 0: "#" & $result.srcRow & ":" & $result.dstRow else: ""))
+  let col = field(o, "couleur")
+  if col.kind == vkStr: result.color = hex(col.s)
 
 template withDiagram(L: Interp, a: seq[Value], fname: string, v, body: untyped) =
   # Diagramme : le canevas sous le verrou de wdgui.
@@ -1844,45 +1906,13 @@ proc defineMethods() =
   # diagramme (nœuds et liens)
   mfn "diagramme", "noeud", proc (L: Interp, a: seq[Value]): seq[Value] =
     # noeud{id=, titre=, soustitre=, lignes=, x=, y=, couleur=, forme=, pastille=, jauge=} : ajoute ou met à jour.
-    let o = diaOpts(a, 2)
-    if o.isNil: rtError("noeud : table {id=, titre=, ...} attendue")
-    let id = optField(o, "id", "")
-    if id.len == 0: rtError("noeud : id attendu")
-    var rows: seq[DiaRow]
-    var hasRows = false
-    let lv = field(o, "lignes")
-    if lv.kind == vkTable:
-      hasRows = true
-      for i in 1 .. lv.t.rawLen:
-        let e = lv.t.rawGet(intV(i))
-        if e.kind == vkTable:
-          rows.add DiaRow(text: optField(e.t, "texte", ""), detail: optField(e.t, "detail", ""), mark: optField(e.t, "marque", ""))
-        else: rows.add DiaRow(text: L.tostr(e))
-    let col = field(o, "couleur")
+    let sp = L.diaNodeSpec(diaOpts(a, 2), "noeud")
     L.withDiagram(a, "noeud", c):
-      let n = c.upsertNode(id)
-      n.title = optField(o, "titre", if n.title.len > 0: n.title else: id)
-      if field(o, "soustitre").kind != vkNil: n.subtitle = optField(o, "soustitre", "")
-      if field(o, "pastille").kind != vkNil: n.badge = optField(o, "pastille", "")
-      if field(o, "forme").kind != vkNil: n.shape = optField(o, "forme", "table")
-      if field(o, "jauge").kind != vkNil: n.gauge = optField(o, "jauge", -1.0)
-      if col.kind == vkStr: n.color = hex(col.s)
-      if hasRows: n.rows = rows
-      if field(o, "x").kind != vkNil: n.x = optField(o, "x", 0.0)
-      if field(o, "y").kind != vkNil: n.y = optField(o, "y", 0.0)
-      c.placeNew()
+      c.applyNodeSpec(sp)
+      c.placeLater()
   mfn "diagramme", "lien", proc (L: Interp, a: seq[Value]): seq[Value] =
     # lien{id=, de=, a=, deligne=, aligne=, libelle=, fleche=, pointille=, couleur=, epaisseur=}
-    let o = diaOpts(a, 2)
-    if o.isNil: rtError("lien : table {de=, a=, ...} attendue")
-    var l = DiaLink(src: optField(o, "de", ""), dst: optField(o, "a", ""), srcRow: optField(o, "deligne", 0),
-                  dstRow: optField(o, "aligne", 0), label: optField(o, "libelle", ""),
-                  arrow: optField(o, "fleche", true), dashed: optField(o, "pointille", false),
-                  width: optField(o, "epaisseur", 0.0))
-    if l.src.len == 0 or l.dst.len == 0: rtError("lien : de= et a= attendus")
-    l.id = optField(o, "id", l.src & ">" & l.dst & (if l.srcRow > 0 or l.dstRow > 0: "#" & $l.srcRow & ":" & $l.dstRow else: ""))
-    let col = field(o, "couleur")
-    if col.kind == vkStr: l.color = hex(col.s)
+    let l = diaLinkSpec(diaOpts(a, 2), "lien")
     L.withDiagram(a, "lien", c):
       c.upsertLink(l)
     @[strV(l.id)]
@@ -1894,18 +1924,40 @@ proc defineMethods() =
     @[boolV(ok)]
   mfn "diagramme", "vider", proc (L: Interp, a: seq[Value]): seq[Value] =
     L.withDiagram(a, "vider", c):
-      c.nodes.setLen(0)
-      c.links.setLen(0)
-      c.selected = ""
-      c.selLink = ""
+      c.clear()
   mfn "diagramme", "noeuds", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # noeuds() : liste {id, titre, x, y, largeur, hauteur, masque} ; noeuds(liste) : ajoute ou met
+    # à jour tous les nœuds de la liste en une fois (milliers de nœuds : bien plus rapide que
+    # noeud() appelé pour chacun). Renvoie alors leur nombre.
+    if arg(a, 2).kind == vkTable:
+      let lst = a[1].t
+      var specs: seq[DiaNodeSpec]
+      for i in 1 .. lst.rawLen:
+        let e = lst.rawGet(intV(i))
+        if e.kind == vkTable: specs.add L.diaNodeSpec(e.t, "noeuds")
+      L.withDiagram(a, "noeuds", c):
+        for sp in specs: c.applyNodeSpec(sp)
+        c.placeLater()
+      return @[intV(specs.len)]
     let t = newLTable()
     L.withDiagram(a, "noeuds", c):
+      c.placePending()
       for n in c.nodes:
         t.arr.add record({"id": strV(n.id), "titre": strV(n.title), "x": numV(n.x), "y": numV(n.y),
-                          "largeur": numV(n.w), "hauteur": numV(n.h)})
+                          "largeur": numV(n.w), "hauteur": numV(n.h), "masque": boolV(n.hidden)})
     @[tableV(t)]
   mfn "diagramme", "liens", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # liens() : liste {id, de, a, deligne, aligne, libelle} ; liens(liste) : ajoute tous les
+    # liens de la liste en une fois. Renvoie alors leur nombre.
+    if arg(a, 2).kind == vkTable:
+      let lst = a[1].t
+      var specs: seq[DiaLink]
+      for i in 1 .. lst.rawLen:
+        let e = lst.rawGet(intV(i))
+        if e.kind == vkTable: specs.add diaLinkSpec(e.t, "liens")
+      L.withDiagram(a, "liens", c):
+        for l in specs: c.upsertLink(l)
+      return @[intV(specs.len)]
     let t = newLTable()
     L.withDiagram(a, "liens", c):
       for l in c.links:
@@ -1923,6 +1975,7 @@ proc defineMethods() =
   mfn "diagramme", "selectionner", proc (L: Interp, a: seq[Value]): seq[Value] =
     let id = if arg(a, 2).kind == vkNil: "" else: L.checkStr(a, 2, "selectionner")
     L.withDiagram(a, "selectionner", c):
+      c.placePending()
       c.selected = id
       c.selLink = ""
       c.selRow = if arg(a, 3).kind == vkNil: 0 else: int(L.checkInt(a, 3, "selectionner"))
@@ -1934,13 +1987,35 @@ proc defineMethods() =
         if sx < 0 or sy < 0 or sx + n.w * c.zoom > c.rect.w or sy + n.h * c.zoom > c.rect.h:
           c.panX = c.rect.w / 2 - (n.x + n.w / 2) * c.zoom
           c.panY = c.rect.h / 2 - (n.y + n.h / 2) * c.zoom
+  mfn "diagramme", "centrer", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # centrer(id, [zoom %]) : sélectionne le nœud et le place au centre de la vue, avec au
+    # moins ce zoom (défaut : 80 %) pour qu'il soit lisible. Renvoie faux si le nœud n'existe pas.
+    let id = L.checkStr(a, 2, "centrer")
+    let zmin = if arg(a, 3).kind == vkNil: 0.8 else: L.checkNum(a, 3, "centrer") / 100
+    var ok = false
+    L.withDiagram(a, "centrer", c):
+      c.placePending()
+      let n = c.findNode(id)
+      if n != nil:
+        ok = true
+        if n.hidden: c.showAll()
+        c.selected = id
+        c.selLink = ""
+        c.selRow = 0
+        c.zoom = clamp(max(c.zoom, zmin), 0.05, 3.0)
+        c.panX = c.rect.w / 2 - (n.x + n.w / 2) * c.zoom
+        c.panY = c.rect.h / 2 - (n.y + n.h / 2) * c.zoom
+    @[boolV(ok)]
   mfn "diagramme", "action", proc (L: Interp, a: seq[Value]): seq[Value] =
-    # Dernière action de l'utilisateur : {action = "deplace" | "lien" | "supprimer", id, de, a, deligne, aligne}.
+    # Dernière action de l'utilisateur : {action = "deplace" | "lien" | "supprimer", id, de, a, deligne, aligne,
+    # x, y} (x, y : position du nœud déplacé).
     var r: Value
     L.withDiagram(a, "action", c):
       let x = c.lastAction
+      let n = if x.action == "deplace": c.findNode(x.id) else: nil
       r = record({"action": strV(x.action), "id": strV(x.id), "de": strV(x.src), "a": strV(x.dst),
-                  "deligne": intV(x.srcRow), "aligne": intV(x.dstRow)})
+                  "deligne": intV(x.srcRow), "aligne": intV(x.dstRow),
+                  "x": (if n != nil: numV(n.x) else: nilV), "y": (if n != nil: numV(n.y) else: nilV)})
     @[r]
   mfn "diagramme", "disposer", proc (L: Interp, a: seq[Value]): seq[Value] =
     let dir = if arg(a, 2).kind == vkNil: "" else: L.checkStr(a, 2, "disposer")
@@ -1966,7 +2041,15 @@ proc defineMethods() =
       r = c.zoom * 100
     @[numV(round(r))]
   mfn "diagramme", "position", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # position(id, x, y) : place le nœud ; position(id) : {x, y} du nœud, ou nul.
     let id = L.checkStr(a, 2, "position")
+    if arg(a, 3).kind == vkNil:
+      var r = nilV
+      L.withDiagram(a, "position", c):
+        c.placePending()
+        let n = c.findNode(id)
+        if n != nil: r = record({"x": numV(n.x), "y": numV(n.y), "largeur": numV(n.w), "hauteur": numV(n.h)})
+      return @[r]
     let x = L.checkNum(a, 3, "position")
     let y = L.checkNum(a, 4, "position")
     L.withDiagram(a, "position", c):
@@ -1974,6 +2057,35 @@ proc defineMethods() =
       if n != nil:
         n.x = x
         n.y = y
+  mfn "diagramme", "filtrer", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # filtrer(id, niveaux, [sens]) : seuls les nœuds à au plus `niveaux` liens de id restent
+    # visibles ; sens = "entrants" (amont), "sortants" (aval) ou "" (les deux). filtrer() :
+    # tout réafficher. Renvoie le nombre de nœuds visibles.
+    var n = 0
+    if arg(a, 2).kind == vkNil:
+      L.withDiagram(a, "filtrer", c):
+        c.showAll()
+        n = c.nodes.len
+      return @[intV(n)]
+    let id = L.checkStr(a, 2, "filtrer")
+    let lv = if arg(a, 3).kind == vkNil: 1 else: int(L.checkInt(a, 3, "filtrer"))
+    let dir = if arg(a, 4).kind == vkNil: "" else: L.checkStr(a, 4, "filtrer")
+    if dir.len > 0 and dir notin ["entrants", "sortants", "tous"]:
+      rtError("filtrer : sens « entrants », « sortants » ou « tous » attendu")
+    L.withDiagram(a, "filtrer", c):
+      n = c.filterAround(id, lv, (if dir == "tous": "" else: dir))
+    @[intV(n)]
+  mfn "diagramme", "suspendre", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # suspendre([vrai]) : pendant la construction d'un grand graphe, rien n'est redessiné ;
+    # suspendre(faux) : dessin repris (une seule fois, avec tout le graphe).
+    let b = optBool(a, 2, true)
+    L.withDiagram(a, "suspendre", c):
+      c.suspended = b
+  mfn "diagramme", "deplacable", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # deplacable([vrai]) : nœuds déplaçables à la souris, sans création de liens.
+    let b = optBool(a, 2, true)
+    L.withDiagram(a, "deplacable", c):
+      c.movable = b
   # cadrage d'image (ui.cadrage)
   mfn "cadrage", "charger", proc (L: Interp, a: seq[Value]): seq[Value] =
     # cd:charger(chemin, ["gauche,haut,cote"]) : affiche l'image ; sans cadrage, le plus grand carré centré.
@@ -2595,7 +2707,9 @@ proc openInterface(L: Interp): Value =
   m.fn "diagramme", proc (L: Interp, a: seq[Value]): seq[Value] =
     # Canevas de diagramme : nœuds et liens, déplacement, zoom, liaisons à la souris.
     let o = optsArg(a, 1)
-    @[L.newCtl(newDiagram(optField(o, "modifiable", true), optField(o, "direction", "droite")), "diagramme")]
+    let dg = newDiagram(optField(o, "modifiable", true), optField(o, "direction", "droite"))
+    dg.movable = optField(o, "deplacable", false)
+    @[L.newCtl(dg, "diagramme")]
   m.fn "paletteetat", proc (L: Interp, a: seq[Value]): seq[Value] =
     # Palette de l'éditeur d'états : glisser une zone ou un élément sur l'état, ou cliquer.
     let c = ctlOf(arg(a, 1), "etat")

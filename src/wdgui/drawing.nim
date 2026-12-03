@@ -120,6 +120,29 @@ proc line*(d: Drawing, x1, y1, x2, y2: float, c: Color, ep = 1.0) =
     let o = -ep / 2 + ep * float(i) / float(n)
     discard SDL_RenderLine(d.ren, cfloat(x1 + nx*o), cfloat(y1 + ny*o), cfloat(x2 + nx*o), cfloat(y2 + ny*o))
 
+proc polyline*(d: Drawing, pts: openArray[(float, float)], c: Color, ep = 1.0) =
+  ## Ligne brisée en un seul appel par épaisseur (courbes, liens de diagramme) :
+  ## bien plus rapide qu'un appel à line() par segment quand il y en a des milliers.
+  if d.clipEmpty or c.a == 0 or pts.len < 2: return
+  d.color(c)
+  var buf = newSeq[SDL_FPoint](pts.len)
+  if ep <= 1.0:
+    for i, p in pts: buf[i] = SDL_FPoint(x: p[0].cfloat, y: p[1].cfloat)
+    discard SDL_RenderLines(d.ren, addr buf[0], cint(buf.len))
+    return
+  # épaisseur : quelques copies décalées selon la normale locale
+  let n = max(1, int(ceil(ep * 2)))
+  for k in 0 .. n:
+    let o = -ep / 2 + ep * float(k) / float(n)
+    for i, p in pts:
+      let a = pts[max(0, i - 1)]
+      let b = pts[min(pts.high, i + 1)]
+      let dx = b[0] - a[0]
+      let dy = b[1] - a[1]
+      let l = max(1e-6, sqrt(dx*dx + dy*dy))
+      buf[i] = SDL_FPoint(x: cfloat(p[0] - dy / l * o), y: cfloat(p[1] + dx / l * o))
+    discard SDL_RenderLines(d.ren, addr buf[0], cint(buf.len))
+
 proc fillRoundRect*(d: Drawing, r: Rect, radius: float, c: Color) =
   if d.clipEmpty: return
   if c.a == 0 or r.w <= 0 or r.h <= 0: return

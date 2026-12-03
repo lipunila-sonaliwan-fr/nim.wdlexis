@@ -98,7 +98,8 @@ retourner { ;
     "empreinte varchar)", ;
   "create table if not exists favoris(cle varchar, libelle varchar, cree timestamp)", ;
   "create table if not exists journal(quand timestamp, niveau varchar, message varchar)", ;
-  "create table if not exists espaces(nom varchar, contenu varchar, modifie timestamp)"}
+  "create table if not exists espaces(nom varchar, contenu varchar, modifie timestamp)", ;
+  "create table if not exists carto_positions(vue varchar, noeud varchar, x double, y double)"}
 
 procedure OUVRIR_ENTREPOT(dossier)
   && la base du programme : toutes les sessions des agents l'utilisent
@@ -243,7 +244,8 @@ retourner fichier.joindre(fichier.dossierperso(), ".atlassql.json")
 fonction REGLAGES_DEFAUT()
 retourner {sombre = vrai, agents = 4, parserveur = 3, projet = "", lot = 20, profilage = faux, ;
            ia_moteur = "regles", ia_modele = "", ia_url = "", ia_nom = "", ia_cle_env = "", ;
-           sep_gauche = 0.22, panneau_masque = faux, sep_bas = 0.70, police = 13, vue = 1, espace = "Standard"}
+           sep_gauche = 0.22, panneau_masque = faux, sep_bas = 0.70, police = 13, vue = 1, espace = "Standard", ;
+           carto_max = 2500}
 
 fonction LIRE_REGLAGES()
   locale r = REGLAGES_DEFAUT()

@@ -93,17 +93,18 @@ procedure RAFRAICHIR_VUES
   NOMS_COMPLETION()
 retourner
 
-procedure RAFRAICHIR_VUE_OBJET
+procedure RAFRAICHIR_VUE_OBJET(origine)
   && vues qui suivent l'objet courant
   locale nom = NOMS_VUES()[vueactive]
-  faire cas
-  cas nom = "Dépendances"
-    REMPLIR_DEPENDANCES()
-  cas nom = "Cartographie" et carto.suivre
+  && la carte suit l'objet courant : dans son onglet, ou dans sa fenêtre (second écran) ;
+  && un objet choisi sur la carte elle-même ne la recentre pas
+  si (nom = "Cartographie" ou carto.fen <> nul) et carto.suivre et origine <> "carto"
     CARTO_OBJET(courant.id)
-  cas nom = "Code SQL"
-    && le code n'est ouvert qu'à la demande (double-clic, bouton Code)
-  fincas
+  finsi
+  si nom = "Dépendances"
+    REMPLIR_DEPENDANCES()
+  finsi
+  && Code SQL : le code n'est ouvert qu'à la demande (double-clic, bouton Code)
 retourner
 
 fonction GRILLE(parent, colonnes)
@@ -278,46 +279,108 @@ retourner joindre(md, car(10))
 
 procedure CONSTRUIRE_CARTO(page)
   globale carto
-  carto = {niveau = nul, suivre = vrai, cible = nul, ids = {}}
-  locale haut = page:ajouter(ui.rangee())
+  carto = {niveau = nul, suivre = vrai, cible = nul, ids = {}, cle = "", titres = {}, trouve = 0, trouves = {}, ;
+           fen = nul, page = page, isole = faux}
+  && tout le contenu de la carte vit dans « contenu » : il peut partir dans sa propre fenêtre
+  && (second écran) puis revenir ; la page affiche alors un rappel
+  carto.attente = page:ajouter(ui.colonne())
+  carto.attente.ancrage = "centre"
+  carto.attente.marge = 30
+  carto.attente.visible = faux
+  locale la = carto.attente:ajouter(ui.etiquette("La cartographie est affichée dans sa propre fenêtre."))
+  la.couleur = "#9CA3AF"
+  OUTIL(carto.attente, "⧈ Ramener la carte ici", @CARTO_FENETRE, "Remettre la cartographie dans la fenêtre principale")
+  carto.contenu = page:ajouter(ui.conteneur("bordure"))
+  carto.contenu.ancrage = "centre"
+  carto.contenu.marge = 0
+  carto.contenu.espacement = 0
+  locale haut = carto.contenu:ajouter(ui.rangee())
   haut.marge = 2
+  haut.espacement = 2
   haut.ancrage = "haut"
-  carto.vue = haut:ajouter(ui.combo("Vue globale", "Vue serveur", "Vue base", "Vue schéma", "Vue objet"))
-  carto.vue.largeurfixe = 140
+  carto.vue = haut:ajouter(ui.combo("Globale", "Serveur", "Base", "Schéma", "Objet"))
+  carto.vue.largeurfixe = 104
   carto.vue:selectionner(1)
   carto.vue.surselection = @CARTO_VUE
-  && options sur une seule ligne : une case par option
+  carto.vue.infobulle = "Niveau de la carte (double-clic sur un élément : descendre d'un niveau)"
+  && genres d'objets affichés : une case par genre
   carto.opt = {}
-  pour chaque lib dans {"Tables", "Vues", "Code", "Profondeur 2"}
+  pour chaque lib dans {"Tables", "Vues", "Code"}
     locale cc = haut:ajouter(ui.cases(lib))
-    cc:cocher(1, lib <> "Profondeur 2")
+    cc:cocher(1, vrai)
     cc.surchangement = @CARTO_REFAIRE
     inserer(carto.opt, cc)
   suivant
-  OUTIL(haut, "Disposer", @CARTO_DISPOSER, "Disposition automatique en couches")
-  OUTIL(haut, "Ajuster", @CARTO_AJUSTER, "Tout le graphe dans la vue")
-  OUTIL(haut, "−", @CARTO_ZOOM_MOINS, "Zoom arrière (molette)")
-  OUTIL(haut, "+", @CARTO_ZOOM_PLUS, "Zoom avant (molette)")
-  OUTIL(haut, "⧉ Fenêtre", @CARTO_FENETRE, "Ouvrir cette cartographie dans une nouvelle fenêtre (second écran)")
-  carto.resume = haut:ajouter(ui.etiquette(""))
-  carto.resume.poids = 1
-  carto.resume.couleur = "#9CA3AF"
-  carto.dia = page:ajouter(ui.diagramme{modifiable = faux, direction = "droite"})
+  ESPACE_BARRE(haut)
+  && voisinage : niveaux et sens (vue objet ; ailleurs avec « Isoler »)
+  carto.niv = haut:ajouter(ui.combo("1 niveau", "2 niveaux", "4 niveaux", "Tous niveaux"))
+  carto.niv.largeurfixe = 138
+  carto.niv:selectionner(1)
+  carto.niv.surselection = @CARTO_VOISINAGE
+  carto.niv.infobulle = "Profondeur du voisinage : vue objet, ou élément isolé (« Isoler »)"
+  carto.sens = haut:ajouter(ui.combo("⇄ Les deux", "← Entrants", "→ Sortants"))
+  carto.sens.largeurfixe = 124
+  carto.sens:selectionner(1)
+  carto.sens.surselection = @CARTO_VOISINAGE
+  carto.sens.infobulle = "Entrants : ce qui utilise l'élément (amont) ; sortants : ce qu'il utilise (aval)"
+  carto.isoler = haut:ajouter(ui.cases("Isoler"))
+  carto.isoler.surchangement = @CARTO_ISOLER
+  carto.isoler.infobulle = "N'afficher que le voisinage de l'élément sélectionné (niveaux et sens ci-contre) ; double-clic : isoler un autre élément"
+  ESPACE_BARRE(haut)
+  carto.cherche = haut:ajouter(ui.saisie{indication = "Trouver sur la carte…"})
+  carto.cherche.largeurfixe = 150
+  carto.cherche.surchangement = @CARTO_CHERCHE_CHANGE
+  carto.cherche.surtouchebas = @CARTO_CHERCHER_TOUCHE
+  carto.cherche.infobulle = "Nom (ou partie) d'un élément affiché ; Entrée : suivant"
+  ESPACE_BARRE(haut)
+  OUTIL(haut, "Disposer", @CARTO_DISPOSER, "Disposition automatique en couches (oublie les positions déplacées à la souris)")
+  OUTIL(haut, "Ajuster", @CARTO_AJUSTER, "Tout le graphe dans la vue (touche 0)")
+  OUTIL(haut, "−", @CARTO_ZOOM_MOINS, "Zoom arrière (molette, touche -)")
+  OUTIL(haut, "+", @CARTO_ZOOM_PLUS, "Zoom avant (molette, touche +)")
+  carto.bfen = OUTIL(haut, "⧉ Fenêtre", @CARTO_FENETRE, "Afficher la cartographie dans sa propre fenêtre (second écran) ; la fermer la ramène ici")
+  carto.dia = carto.contenu:ajouter(ui.diagramme{modifiable = faux, deplacable = vrai, direction = "droite"})
   carto.dia.ancrage = "centre"
   carto.dia.surselection = @CARTO_CHOIX
   carto.dia.surdoubleclic = @CARTO_DOUBLE
+  carto.dia.surchangement = @CARTO_DEPLACE
+  && légende et mesures sous la carte
+  locale bas = carto.contenu:ajouter(ui.rangee())
+  bas.ancrage = "bas"
+  bas.marge = 2
+  carto.resume = bas:ajouter(ui.etiquette(""))
+  carto.resume.poids = 1
+  carto.resume.couleur = "#9CA3AF"
 retourner
 
 fonction CARTO_OPTION(i)
 retourner carto.opt[i]:coche(1)
 
+fonction CARTO_NIVEAUX()
+  && profondeur choisie : 1, 2, 4 ou « tous » (borné par le nombre d'objets affichables)
+retourner {1, 2, 4, 30}[carto.niv:selection()]
+
+fonction CARTO_NIV_TEXTE()
+retourner {"1 niveau", "2 niveaux", "4 niveaux", "tous niveaux"}[carto.niv:selection()]
+
+fonction CARTO_SENS()
+retourner {"tous", "entrants", "sortants"}[carto.sens:selection()]
+
+fonction CARTO_MAX()
+  && au-delà, la carte se limite aux objets les plus proches (réglage carto_max)
+retourner max(200, entier(sisinon(reglages.carto_max = nul, 2500, reglages.carto_max)))
+
 procedure CARTO_AJUSTER(ev)
-  carto.dia:ajuster(35)
+  carto.dia:ajuster(5)
 retourner
 
 procedure CARTO_DISPOSER(ev)
+  && oublie les positions mémorisées de cette vue
+  si carto.cle <> ""
+    RQ(nul, "delete from carto_positions where vue = ?", {carto.cle})
+  finsi
   carto.dia:disposer()
-  carto.dia:ajuster(35)
+  carto.dia:ajuster(5)
+  CARTO_STATUT("Disposition automatique : les positions déplacées de cette vue sont oubliées.")
 retourner
 
 procedure CARTO_ZOOM_PLUS(ev)
@@ -328,8 +391,21 @@ procedure CARTO_ZOOM_MOINS(ev)
   carto.dia:zoom(0.8)
 retourner
 
+procedure CARTO_STATUT(m)
+  STATUT(m)
+retourner
+
 procedure CARTO_VUE(ev)
   locale i = carto.vue:selection()
+  si i > 1 et courant = nul
+    && sans objet courant, seule la vue globale a un sens
+    CARTO_STATUT("Sélectionnez d'abord un objet (explorateur, recherche ou clic sur la carte).")
+    carto.vue:selectionner(1)
+    si carto.niveau = nul ou carto.niveau.genre <> "GLOBAL"
+      CARTO_GLOBALE()
+    finsi
+    retourner
+  finsi
   faire cas
   cas i = 1
     CARTO_GLOBALE()
@@ -348,13 +424,53 @@ procedure CARTO_REFAIRE(ev)
   finsi
 retourner
 
+procedure CARTO_VOISINAGE(ev)
+  && niveaux ou sens changés : la vue objet est recalculée, l'isolement réappliqué
+  si carto.niveau <> nul et carto.niveau.genre = "OBJET"
+    CARTO_OBJET(carto.niveau.id)
+  sinonsi carto.isole
+    CARTO_ISOLER_SELECTION()
+  finsi
+retourner
+
+procedure CARTO_ISOLER(ev)
+  carto.isole = carto.isoler:coche(1)
+  si carto.isole
+    CARTO_ISOLER_SELECTION()
+  sinon
+    && toute la vue, avec ses positions mémorisées
+    CARTO_REFAIRE(nul)
+  finsi
+retourner
+
+procedure CARTO_ISOLER_SELECTION
+  locale sel = carto.dia:selection()
+  si sel = nul ou sel.genre <> "noeud" ou sel.id = ""
+    CARTO_STATUT("Isoler : sélectionnez un élément de la carte.")
+    retourner
+  finsi
+  locale n = carto.dia:filtrer(sel.id, CARTO_NIVEAUX(), CARTO_SENS())
+  carto.dia:disposer()
+  carto.dia:ajuster(5)
+  carto.dia:selectionner(sel.id)
+  carto.resume.libelle = "Isolé : " + CARTO_TITRE(sel.id) + " · " + n + " éléments (" + CARTO_NIV_TEXTE() + ", " + ;
+                         {"entrants et sortants", "entrants", "sortants"}[carto.sens:selection()] + ") · double-clic : isoler un autre élément · décochez « Isoler » pour revoir toute la vue"
+retourner
+
+fonction CARTO_TITRE(id)
+  locale t = carto.titres[id]
+retourner sisinon(t = nul, id, t)
+
 procedure CARTO_NIVEAU(nd)
   && nd : {genre = SERVEUR | BASE | SCHEMA | OBJET, …}
   si nd = nul
     CARTO_GLOBALE()
     retourner
   finsi
-  vues.valeur = INDEX_VUE("Cartographie")
+  && la carte détachée reste dans sa fenêtre : l'onglet courant ne change pas
+  si carto.fen = nul
+    vues.valeur = INDEX_VUE("Cartographie")
+  finsi
   faire cas
   cas nd.genre = "SERVEUR"
     CARTO_SERVEUR(nd.serveur)
@@ -364,22 +480,95 @@ procedure CARTO_NIVEAU(nd)
     CARTO_SCHEMA(nd.serveur, nd.base, nd.sch)
   cas nd.genre = "OBJET"
     CARTO_OBJET(nd.id)
+  cas nd.genre = "GLOBAL"
+    CARTO_GLOBALE()
   fincas
 retourner
 
 procedure RECENTRER(ev)
   si courant <> nul
-    vues.valeur = INDEX_VUE("Cartographie")
+    si carto.fen = nul
+      vues.valeur = INDEX_VUE("Cartographie")
+    finsi
     CARTO_OBJET(courant.id)
   finsi
 retourner
 
-procedure CARTO_GLOBALE
-  carto.niveau = {genre = "GLOBAL"}
-  carto.vue:selectionner(1)
+&& Construction d'une vue : CARTO_DEBUT vide la carte (sans dessin intermédiaire),
+&& CARTO_FIN dispose, rétablit les positions déplacées à la main et cadre.
+
+procedure CARTO_DEBUT(niveau, cle, ivue)
+  carto.niveau = niveau
+  carto.cle = cle
+  carto.vue:selectionner(ivue)
+  carto.t0 = systeme.horloge()
+  carto.titres = {}
+  carto.lotn = {}
+  carto.lotl = {}
+  carto.trouves = nul
+  carto.trouve = 0
+  si carto.isole
+    carto.isole = faux
+    carto.isoler:cocher(1, faux)
+  finsi
+  carto.dia:suspendre(vrai)
+  carto.dia:vider()
+retourner
+
+procedure CARTO_NOEUD(d, nd)
+  && nœud (ajouté au lot, envoyé d'un coup par CARTO_FIN) + titre pour « Trouver sur la carte »
+  inserer(carto.lotn, nd)
+  carto.titres[nd.id] = nd.titre
+retourner
+
+procedure CARTO_LIEN(l)
+  inserer(carto.lotl, l)
+retourner
+
+fonction CARTO_FIN(direction, marge)
+  && renvoie le nombre de positions rétablies
   locale d = carto.dia
-  d:vider()
-  carto.ids = {}
+  && tout le graphe en deux appels : les milliers de nœuds et de liens passent d'un bloc
+  && graphe de taille moyenne : zoom lisible (au moins 35 %), cadré sur son début s'il déborde ;
+  && très grand graphe : tout dans la vue (vue d'ensemble), puis molette ou « Trouver »
+  si #carto.lotn <= 200
+    marge = max(marge, 35)
+  finsi
+  d:noeuds(carto.lotn)
+  d:liens(carto.lotl)
+  carto.lotn = {}
+  carto.lotl = {}
+  d:disposer(direction)
+  locale n = 0
+  pour chaque p dans RQ(nul, "select noeud, x, y from carto_positions where vue = ?", {carto.cle})
+    d:position(p.noeud, p.x, p.y)
+    n += 1
+  suivant
+  d:suspendre(faux)
+  d:ajuster(marge)
+retourner n
+
+fonction CARTO_MESURE(nnoeuds, nliens, nposes)
+  locale ms = entier((systeme.horloge() - carto.t0) * 1000)
+retourner NB(nnoeuds) + " éléments · " + NB(nliens) + " liens · " + ms + " ms" + ;
+          sisinon(nposes > 0, " · " + nposes + sisinon(nposes > 1, " positions retrouvées", " position retrouvée") + " (Disposer : oublier)", "")
+
+procedure CARTO_DEPLACE(ev)
+  && un nœud déplacé à la souris : sa position est mémorisée pour cette vue
+  si ev.texte <> "deplace" ou carto.cle = "" ou carto.isole
+    retourner
+  finsi
+  locale a = carto.dia:action()
+  si a = nul ou a.id = "" ou a.x = nul
+    retourner
+  finsi
+  RQ(nul, "delete from carto_positions where vue = ? and noeud = ?", {carto.cle, a.id})
+  RQ(nul, "insert into carto_positions values (?, ?, ?, ?)", {carto.cle, a.id, a.x, a.y})
+retourner
+
+procedure CARTO_GLOBALE
+  CARTO_DEBUT({genre = "GLOBAL"}, "G", 1)
+  locale d = carto.dia
   locale srvs = RQ(nul, "select serveur, base, count(*) as n, sum(case when genre = 'TABLE' then 1 else 0 end) as t, " + ;
                         "sum(case when genre in ('PROCEDURE', 'FONCTION', 'VUE', 'DECLENCHEUR') then 1 else 0 end) as c " + ;
                         "from objets where base <> '' and genre <> 'JOB' group by serveur, base order by serveur, base", nul)
@@ -388,16 +577,23 @@ procedure CARTO_GLOBALE
     si parsrv[r.serveur] = nul
       parsrv[r.serveur] = {}
     finsi
-    inserer(parsrv[r.serveur], {texte = "🗄 " + r.base, detail = r.t + " tables · " + r.c + " modules"})
+    inserer(parsrv[r.serveur], {texte = "🗄 " + r.base, detail = NB(r.t) + " tables · " + NB(r.c) + " modules"})
   suivant
+  locale jobs = {}
+  pour chaque r dans RQ(nul, "select serveur, count(*) as n from objets where genre = 'JOB' group by serveur", nul)
+    jobs[r.serveur] = r.n
+  suivant
+  locale nn = 0
   pour chaque k, lignes dans parsrv
-    locale nj = RV(nul, "select count(*) from objets where serveur = ? and genre = 'JOB'", {k})
-    d:noeud{id = "S:" + k, titre = "🖥 " + k, soustitre = sisinon(nj > 0, nj + " jobs SQL Agent", "serveur"), lignes = lignes, ;
-            couleur = "#0EA5E9"}
+    locale nj = sisinon(jobs[k] = nul, 0, jobs[k])
+    CARTO_NOEUD(d, {id = "S:" + k, titre = "🖥 " + k, soustitre = sisinon(nj > 0, nj + " jobs SQL Agent", "serveur"), lignes = lignes, ;
+                    couleur = "#0EA5E9"})
+    nn += 1
   suivant
   && serveurs connus seulement par un serveur lié
   pour chaque r dans RQ(nul, "select distinct cible from objets where genre = 'SERVEUR_LIE' and cible not in (select serveur from objets)", nul)
-    d:noeud{id = "S:" + r.cible, titre = "🖥 " + r.cible, soustitre = "non analysé", lignes = {}, couleur = "#6B7280"}
+    CARTO_NOEUD(d, {id = "S:" + r.cible, titre = "🖥 " + r.cible, soustitre = "non analysé", lignes = {}, couleur = "#6B7280"})
+    nn += 1
   suivant
   && liens inter-serveurs
   locale nl = 0
@@ -406,63 +602,65 @@ procedure CARTO_GLOBALE
                              "left join objets b on b.id = d.vers_id where d.interserveur group by all", nul)
     si r.s1 <> r.s2
       nl += 1
-      d:lien{de = "S:" + r.s1, a = "S:" + r.s2, libelle = r.n + " · " + r.natures, couleur = "#F97316", epaisseur = min(6, 1 + r.n / 2), fleche = vrai}
+      CARTO_LIEN({de = "S:" + r.s1, a = "S:" + r.s2, libelle = NB(r.n) + " · " + COURT(r.natures, 26), couleur = "#F97316", epaisseur = min(6, 1 + r.n / 2), fleche = vrai})
     finsi
   suivant
   pour chaque r dans RQ(nul, "select serveur, nom, cible from objets where genre = 'SERVEUR_LIE'", nul)
-    d:lien{id = "LS:" + r.serveur + ">" + r.nom, de = "S:" + r.serveur, a = "S:" + r.cible, libelle = "⇄ " + r.nom, pointille = vrai, couleur = "#94A3B8", fleche = vrai}
+    nl += 1
+    CARTO_LIEN({id = "LS:" + r.serveur + ">" + r.nom, de = "S:" + r.serveur, a = "S:" + r.cible, libelle = "⇄ " + r.nom, pointille = vrai, couleur = "#94A3B8", fleche = vrai})
   suivant
-  d:disposer("droite")
-  d:ajuster(40)
-  carto.resume.libelle = "Vue globale : " + #RQ(nul, "select distinct serveur from objets", nul) + " serveurs · liens inter-serveurs en orange, serveurs liés en pointillé · double-clic : descendre"
+  locale np = CARTO_FIN("droite", 40)
+  carto.resume.libelle = "Vue globale · liens inter-serveurs en orange, serveurs liés en pointillé · double-clic : descendre · " + CARTO_MESURE(nn, nl, np)
 retourner
 
 procedure CARTO_SERVEUR(serveur)
-  carto.niveau = {genre = "SERVEUR", serveur = serveur}
-  carto.vue:selectionner(2)
+  CARTO_DEBUT({genre = "SERVEUR", serveur = serveur}, "S|" + serveur, 2)
   locale d = carto.dia
-  d:vider()
+  locale parbase = {}
   pour chaque r dans RQ(nul, "select base, sch, count(*) as n from objets where serveur = ? and base <> '' and genre in " + ;
                              "('TABLE', 'VUE', 'PROCEDURE', 'FONCTION', 'DECLENCHEUR', 'SYNONYME') group by base, sch order by base, sch", {serveur})
     locale id = "B:" + serveur + "|" + r.base
-    si carto.ids[id] = nul
-      carto.ids[id] = {}
+    si parbase[id] = nul
+      parbase[id] = {}
     finsi
-    inserer(carto.ids[id], {texte = r.sch, detail = r.n + " objets"})
+    inserer(parbase[id], {texte = r.sch, detail = NB(r.n) + " objets"})
   suivant
-  pour chaque k, lignes dans carto.ids
-    si commencepar(k, "B:" + serveur + "|")
-      d:noeud{id = k, titre = "🗄 " + decouper(k, "|")[2], soustitre = serveur, lignes = lignes, couleur = "#2563EB"}
+  locale nn = 0
+  pour chaque k, lignes dans parbase
+    && au-delà de 12 schémas, le détail reste dans la fiche (clic) : nœuds compacts
+    locale l = lignes
+    si #l > 12
+      l = {}
+      pour i = 1 a 11
+        inserer(l, lignes[i])
+      suivant
+      inserer(l, {texte = "… " + (#lignes - 11) + " autres schémas", detail = ""})
     finsi
+    CARTO_NOEUD(d, {id = k, titre = "🗄 " + decouper(k, "|")[2], soustitre = serveur, lignes = l, couleur = "#2563EB"})
+    nn += 1
   suivant
   && dépendances entre bases (et vers d'autres serveurs)
+  locale nl = 0
   pour chaque r dans RQ(nul, "select a.base as b1, coalesce(b.serveur, '?') as s2, coalesce(b.base, split_part(d.vers_nom, '.', 2)) as b2, count(*) as n, " + ;
                              "string_agg(distinct d.nature, ', ') as natures from dependances d join objets a on a.id = d.de_id " + ;
                              "left join objets b on b.id = d.vers_id where a.serveur = ? and (d.interbase or d.interserveur) group by all", {serveur})
     locale dst = "B:" + r.s2 + "|" + r.b2
-    si r.s2 <> serveur
-      d:noeud{id = dst, titre = "🗄 " + r.b2, soustitre = "🖥 " + r.s2 + " (autre serveur)", lignes = {}, couleur = "#6B7280"}
+    si r.s2 <> serveur et carto.titres[dst] = nul
+      CARTO_NOEUD(d, {id = dst, titre = "🗄 " + r.b2, soustitre = "🖥 " + r.s2 + " (autre serveur)", lignes = {}, couleur = "#6B7280"})
+      nn += 1
     finsi
-    d:lien{de = "B:" + serveur + "|" + r.b1, a = dst, libelle = r.n + " · " + r.natures, ;
-           couleur = sisinon(r.s2 <> serveur, "#F97316", "#EF4444"), pointille = r.s2 <> serveur, epaisseur = min(6, 1 + r.n / 3), fleche = vrai}
+    nl += 1
+    CARTO_LIEN({de = "B:" + serveur + "|" + r.b1, a = dst, libelle = NB(r.n) + " · " + COURT(r.natures, 26), ;
+           couleur = sisinon(r.s2 <> serveur, "#F97316", "#EF4444"), pointille = r.s2 <> serveur, epaisseur = min(6, 1 + r.n / 3), fleche = vrai})
   suivant
-  d:disposer("droite")
-  d:ajuster(40)
-  carto.resume.libelle = "Serveur " + serveur + " : bases et schémas · liens inter-bases (rouge) et inter-serveurs (orange)"
+  locale np = CARTO_FIN("droite", 30)
+  carto.resume.libelle = "Serveur " + serveur + " · liens inter-bases (rouge) et inter-serveurs (orange) · " + CARTO_MESURE(nn, nl, np)
 retourner
 
 procedure CARTO_BASE(serveur, base)
-  carto.niveau = {genre = "BASE", serveur = serveur, base = base}
-  carto.vue:selectionner(3)
+  CARTO_DEBUT({genre = "BASE", serveur = serveur, base = base}, "B|" + serveur + "|" + base, 3)
   locale d = carto.dia
-  d:vider()
-  pour chaque r dans RQ(nul, "select sch, genre, count(*) as n from objets where serveur = ? and base = ? and genre in " + ;
-                             "('TABLE', 'VUE', 'PROCEDURE', 'FONCTION', 'DECLENCHEUR', 'SYNONYME', 'SEQUENCE', 'TYPE') group by sch, genre order by sch, genre", ;
-                             {serveur, base})
-    locale id = "C:" + serveur + "|" + base + "|" + r.sch
-    d:noeud{id = id, titre = r.sch, soustitre = "schéma de " + base, couleur = "#7C3AED"}
-  suivant
-  && contenu des schémas
+  && contenu des schémas (une requête)
   locale contenu = {}
   pour chaque r dans RQ(nul, "select sch, genre, count(*) as n from objets where serveur = ? and base = ? and genre in " + ;
                              "('TABLE', 'VUE', 'PROCEDURE', 'FONCTION', 'DECLENCHEUR', 'SYNONYME', 'SEQUENCE', 'TYPE') group by sch, genre order by sch, genre", ;
@@ -470,24 +668,29 @@ procedure CARTO_BASE(serveur, base)
     si contenu[r.sch] = nul
       contenu[r.sch] = {}
     finsi
-    inserer(contenu[r.sch], {texte = ICONE_GENRE(r.genre) + " " + LIBELLE_GENRE(r.genre), detail = chaine(r.n)})
+    inserer(contenu[r.sch], {texte = ICONE_GENRE(r.genre) + " " + LIBELLE_GENRE(r.genre), detail = NB(r.n)})
   suivant
+  locale nn = 0
   pour chaque k, l dans contenu
-    d:noeud{id = "C:" + serveur + "|" + base + "|" + k, titre = k, soustitre = "schéma de " + base, lignes = l, couleur = "#7C3AED"}
+    CARTO_NOEUD(d, {id = "C:" + serveur + "|" + base + "|" + k, titre = k, soustitre = "schéma de " + base, lignes = l, couleur = "#7C3AED"})
+    nn += 1
   suivant
+  locale nl = 0
   pour chaque r dans RQ(nul, "select a.sch as s1, coalesce(b.serveur, '') as srv2, coalesce(b.base, '') as b2, coalesce(b.sch, split_part(d.vers_nom, '.', 3)) as s2, " + ;
                              "count(*) as n from dependances d join objets a on a.id = d.de_id left join objets b on b.id = d.vers_id " + ;
                              "where a.serveur = ? and a.base = ? and (b.sch is null or b.sch <> a.sch or b.base <> a.base) group by all", {serveur, base})
     locale dst = "C:" + sisinon(r.srv2 = "", serveur, r.srv2) + "|" + sisinon(r.b2 = "", base, r.b2) + "|" + r.s2
-    si r.b2 <> "" et (r.b2 <> base ou r.srv2 <> serveur)
-      d:noeud{id = dst, titre = r.b2 + "." + r.s2, soustitre = sisinon(r.srv2 <> serveur, "🖥 " + r.srv2, "autre base"), couleur = "#6B7280"}
+    si r.b2 <> "" et (r.b2 <> base ou r.srv2 <> serveur) et carto.titres[dst] = nul
+      CARTO_NOEUD(d, {id = dst, titre = r.b2 + "." + r.s2, soustitre = sisinon(r.srv2 <> serveur, "🖥 " + r.srv2, "autre base"), couleur = "#6B7280"})
+      nn += 1
     finsi
-    d:lien{de = "C:" + serveur + "|" + base + "|" + r.s1, a = dst, libelle = chaine(r.n), fleche = vrai, ;
-           couleur = sisinon(r.b2 <> base et r.b2 <> "", "#EF4444", "#94A3B8"), pointille = r.b2 <> base et r.b2 <> ""}
+    nl += 1
+    CARTO_LIEN({de = "C:" + serveur + "|" + base + "|" + r.s1, a = dst, libelle = NB(r.n), fleche = vrai, ;
+           couleur = sisinon(r.b2 <> base et r.b2 <> "", "#EF4444", "#94A3B8"), pointille = r.b2 <> base et r.b2 <> "", ;
+           epaisseur = min(6, 1 + r.n / 20)})
   suivant
-  d:disposer("droite")
-  d:ajuster(40)
-  carto.resume.libelle = "Base " + serveur + " › " + base + " : schémas et dépendances"
+  locale np = CARTO_FIN("droite", 30)
+  carto.resume.libelle = "Base " + serveur + " › " + base + " : schémas et dépendances · " + CARTO_MESURE(nn, nl, np)
 retourner
 
 fonction COULEUR_NATURE(n)
@@ -530,45 +733,81 @@ fonction GENRES_CARTO()
   finsi
 retourner "(" + joindre(g, ", ") + ")"
 
-procedure NOEUD_OBJET(d, o, centre)
+fonction COLONNES_DE(ids)
+  && colonnes (12 premières) de toutes les tables et vues affichées, en une requête :
+  && {"<id>" = {lignes du nœud}}
+  locale r = {}
+  si #ids = 0
+    retourner r
+  finsi
+  pour chaque c dans RQ(nul, "select objet_id, nom, type_sql, pk, fk_vers from (select *, row_number() over (partition by objet_id order by ordre) as rn " + ;
+                             "from colonnes where objet_id in (select unnest(string_split(?, ',')::integer[]))) where rn <= 12 order by objet_id, rn", ;
+                             {joindre(ids, ",")})
+    locale k = chaine(c.objet_id)
+    si r[k] = nul
+      r[k] = {}
+    finsi
+    inserer(r[k], {texte = c.nom, detail = c.type_sql, marque = sisinon(c.pk, "PK", sisinon(c.fk_vers = nul, "", "FK"))})
+  suivant
+retourner r
+
+procedure NOEUD_OBJET(d, o, centre, cols)
+  && cols : colonnes préchargées (COLONNES_DE), ou nul pour un nœud compact
   locale lignes = {}
   locale meta = ""
   si o.genre = "TABLE" ou o.genre = "VUE"
-    pour chaque c dans RQ(nul, "select nom, type_sql, pk, fk_vers from colonnes where objet_id = ? order by ordre limit 12", {o.id})
-      inserer(lignes, {texte = c.nom, detail = c.type_sql, marque = sisinon(c.pk, "PK", sisinon(c.fk_vers = nul, "", "FK"))})
-    suivant
+    si cols <> nul et cols[chaine(o.id)] <> nul
+      lignes = cols[chaine(o.id)]
+    finsi
     meta = sisinon(o.lignes = nul, "", NB(o.lignes) + " lignes")
   finsi
-  d:noeud{id = "O:" + o.id, titre = ICONE_GENRE(o.genre) + " " + o.nom, ;
-          soustitre = o.base + "." + o.sch + sisinon(meta = "", "", " · " + meta), lignes = lignes, ;
-          couleur = sisinon(centre, "#F59E0B", COULEUR_GENRE(o.genre)), forme = sisinon(#lignes > 0, "table", "boite"), ;
-          pastille = sisinon(o.classe = nul ou o.classe = "", "", sisinon("Critique" $ o.classe, "◆", "") + sisinon("Sensible" $ o.classe, "🔒", ""))}
+  CARTO_NOEUD(d, {id = "O:" + o.id, titre = ICONE_GENRE(o.genre) + " " + o.nom, ;
+                  soustitre = o.base + "." + o.sch + sisinon(meta = "", "", " · " + meta), lignes = lignes, ;
+                  couleur = sisinon(centre, "#F59E0B", COULEUR_GENRE(o.genre)), forme = sisinon(#lignes > 0, "table", "boite"), ;
+                  pastille = sisinon(o.classe = nul ou o.classe = "", "", sisinon("Critique" $ o.classe, "◆", "") + sisinon("Sensible" $ o.classe, "🔒", ""))})
+retourner
+
+fonction CARTO_OBJETS(d, objs, centre_id)
+  && nœuds des objets (colonnes détaillées tant que la carte reste lisible) ; renvoie les ids
+  locale ids = {}
+  pour chaque o dans objs
+    inserer(ids, o.id)
+  suivant
+  locale cols = nul
+  si #objs <= 300
+    cols = COLONNES_DE(ids)
+  finsi
+  pour chaque o dans objs
+    NOEUD_OBJET(d, o, o.id = centre_id, cols)
+  suivant
+retourner ids
+
+procedure LIENS_OBJETS(d, sql_ids, p)
+  && liens entre objets affichés ; sql_ids : sous-requête des ids (paramètres p)
+  locale l = RQ(nul, "with v as (" + sql_ids + ") select d.de_id, d.vers_id, string_agg(distinct d.nature, ', ') as natures, " + ;
+                     "bool_or(d.interbase) as ib, bool_or(d.interserveur) as isv, max(d.frequence) as f from dependances d " + ;
+                     "where d.de_id in (select id from v) and d.vers_id in (select id from v) and d.de_id <> d.vers_id group by all", p)
+  pour chaque r dans l
+    CARTO_LIEN({de = "O:" + r.de_id, a = "O:" + r.vers_id, libelle = COURT(r.natures, 24) + sisinon(r.f = nul, "", " · " + NB(r.f) + "×"), fleche = vrai, ;
+           couleur = COULEUR_NATURE(decouper(r.natures, ",")[1]), pointille = r.ib ou r.isv, ;
+           epaisseur = sisinon(r.f = nul, 1.5, min(5, 1 + log(1 + r.f) / 3))})
+  suivant
+  carto.nliens = #l
 retourner
 
 procedure CARTO_SCHEMA(serveur, base, sch)
-  carto.niveau = {genre = "SCHEMA", serveur = serveur, base = base, sch = sch}
-  carto.vue:selectionner(4)
+  CARTO_DEBUT({genre = "SCHEMA", serveur = serveur, base = base, sch = sch}, "C|" + serveur + "|" + base + "|" + sch + "|" + GENRES_CARTO(), 4)
   locale d = carto.dia
-  d:vider()
+  locale lim = CARTO_MAX()
+  locale filtre = "where o.serveur = ? and o.base = ? and o.sch = ? and o.genre in " + GENRES_CARTO()
+  locale total = RV(nul, "select count(*) from objets o " + filtre, {serveur, base, sch})
   locale objs = RQ(nul, "select o.id, o.nom, o.genre, o.base, o.sch, o.lignes, m.classe from objets o left join metriques m on m.objet_id = o.id " + ;
-                        "where o.serveur = ? and o.base = ? and o.sch = ? and o.genre in " + GENRES_CARTO() + " order by o.genre, o.nom limit 150", ;
-                        {serveur, base, sch})
-  locale ids = {}
-  pour chaque o dans objs
-    o.serveur = serveur
-    NOEUD_OBJET(d, o, faux)
-    inserer(ids, o.id)
-  suivant
-  si #ids > 0
-    pour chaque r dans RQ(nul, "select de_id, vers_id, string_agg(distinct nature, ', ') as natures, bool_or(interbase) as ib from dependances " + ;
-                               "where list_contains(string_split(?, ',')::integer[], de_id) and list_contains(string_split(?, ',')::integer[], vers_id) " + ;
-                               "and de_id <> vers_id group by all", {joindre(ids, ","), joindre(ids, ",")})
-      d:lien{de = "O:" + r.de_id, a = "O:" + r.vers_id, libelle = r.natures, fleche = vrai, couleur = COULEUR_NATURE(decouper(r.natures, ",")[1])}
-    suivant
-  finsi
-  d:disposer("droite")
-  d:ajuster(35)
-  carto.resume.libelle = "Schéma " + base + "." + sch + " : " + #objs + " objets · couleur des liens : lecture bleu, écriture vert/orange, suppression rouge, appel violet"
+                        filtre + " order by o.genre, o.nom limit " + lim, {serveur, base, sch})
+  CARTO_OBJETS(d, objs, nul)
+  LIENS_OBJETS(d, "select o.id from objets o " + filtre + " order by o.genre, o.nom limit " + lim, {serveur, base, sch})
+  locale np = CARTO_FIN("droite", 5)
+  carto.resume.libelle = "Schéma " + base + "." + sch + sisinon(total > #objs, " · limité à " + NB(#objs) + " objets sur " + NB(total), "") + ;
+                         " · liens : lecture bleu, écriture vert/orange, suppression rouge, appel violet · " + CARTO_MESURE(#objs, carto.nliens, np)
 retourner
 
 procedure CARTO_OBJET(id)
@@ -576,62 +815,51 @@ procedure CARTO_OBJET(id)
   si o = nul
     retourner
   finsi
-  carto.niveau = {genre = "OBJET", id = id}
-  carto.vue:selectionner(5)
+  locale prof = CARTO_NIVEAUX()
+  locale sens = CARTO_SENS()
+  CARTO_DEBUT({genre = "OBJET", id = id}, "O|" + id + "|" + prof + "|" + sens + "|" + GENRES_CARTO(), 5)
   locale d = carto.dia
-  d:vider()
-  locale cl = RV(nul, "select classe from metriques where objet_id = ?", {id})
-  o.classe = cl
-  NOEUD_OBJET(d, o, vrai)
-  locale vus = {}
-  vus[chaine(id)] = vrai
-  locale frontiere = {id}
-  locale prof = sisinon(CARTO_OPTION(4), 2, 1)
-  locale nliens = 0
-  pour niveau = 1 a prof
-    locale suivante = {}
-    pour chaque fid dans frontiere
-      pour chaque r dans RQ(nul, "select d.de_id, d.vers_id, string_agg(distinct d.nature, ', ') as natures, bool_or(d.interbase) as ib, " + ;
-                                 "bool_or(d.interserveur) as isv, max(d.frequence) as f from dependances d where (d.de_id = ? or d.vers_id = ?) " + ;
-                                 "and d.vers_id is not null and d.de_id <> d.vers_id group by all limit 80", {fid, fid})
-        pour chaque autre dans {r.de_id, r.vers_id}
-          si vus[chaine(autre)] = nul
-            locale x = RQ(nul, "select o.*, m.classe from objets o left join metriques m on m.objet_id = o.id where o.id = ? and o.genre in " + GENRES_CARTO(), {autre})
-            si #x > 0
-              vus[chaine(autre)] = vrai
-              NOEUD_OBJET(d, x[1], faux)
-              inserer(suivante, autre)
-            finsi
-          finsi
-        suivant
-        si vus[chaine(r.de_id)] <> nul et vus[chaine(r.vers_id)] <> nul
-          nliens += 1
-          d:lien{de = "O:" + r.de_id, a = "O:" + r.vers_id, libelle = r.natures + sisinon(r.f = nul, "", " · " + NB(r.f) + "×"), fleche = vrai, ;
-                 couleur = COULEUR_NATURE(decouper(r.natures, ",")[1]), pointille = r.ib ou r.isv, ;
-                 epaisseur = sisinon(r.f = nul, 1.5, min(5, 1 + log(1 + r.f) / 3))}
-        finsi
-      suivant
-    suivant
-    frontiere = suivante
-  suivant
-  d:disposer("droite")
-  d:ajuster(45)
+  locale lim = CARTO_MAX()
+  locale g = GENRES_CARTO()
+  && voisinage orienté en une requête récursive : amont (ce qui utilise l'objet) et aval
+  && (ce qu'il utilise) parcourus séparément, à travers les genres affichés seulement
+  locale amont = "select ?::integer as id, 0 as niv union select d.de_id, a.niv + 1 from amont a join dependances d on d.vers_id = a.id " + ;
+                 "join objets x on x.id = d.de_id where a.niv < ? and x.genre in " + g
+  locale aval = "select ?::integer as id, 0 as niv union select d.vers_id, a.niv + 1 from aval a join dependances d on d.de_id = a.id " + ;
+                "join objets x on x.id = d.vers_id where a.niv < ? and d.vers_id is not null and x.genre in " + g
+  locale parts = {}
+  locale p = {}
+  si sens <> "sortants"
+    inserer(parts, "select id, niv from amont")
+  finsi
+  si sens <> "entrants"
+    inserer(parts, "select id, niv from aval")
+  finsi
+  locale sql_v = "with recursive amont(id, niv) as (" + amont + "), aval(id, niv) as (" + aval + "), " + ;
+                 "v0 as (" + joindre(parts, " union all ") + "), v as (select id, min(niv) as niv from v0 group by id order by niv, id limit " + lim + ")"
+  p = {id, prof, id, prof}
+  locale objs = RQ(nul, sql_v + " select o.*, m.classe, v.niv from v join objets o on o.id = v.id left join metriques m on m.objet_id = o.id " + ;
+                        "order by v.niv, o.genre, o.nom", p)
+  CARTO_OBJETS(d, objs, id)
+  && liens : seulement dans le sens parcouru (amont : vers l'objet ; aval : depuis l'objet)
+  LIENS_OBJETS(d, sql_v + " select id from v", p)
+  locale np = CARTO_FIN("droite", 5)
   d:selectionner("O:" + id)
-  carto.resume.libelle = o.nom + " : " + nliens + " relations (pointillé : inter-base ou inter-serveur ; épaisseur : fréquence)"
+  locale lib = {"entrants et sortants", "entrants (ce qui l'utilise)", "sortants (ce qu'il utilise)"}[carto.sens:selection()]
+  carto.resume.libelle = o.nom + " · " + CARTO_NIV_TEXTE() + ", " + lib + ;
+                         sisinon(#objs >= lim, " · limité aux " + NB(lim) + " plus proches", "") + ;
+                         " · pointillé : inter-base ou inter-serveur ; épaisseur : fréquence · " + CARTO_MESURE(#objs, carto.nliens, np)
 retourner
 
 procedure CARTO_CHOIX(ev)
   locale t = ev.texte
-  si t = nul ou t = ""
+  si t = nul ou t = "" ou commencepar(t, "lien:")
     retourner
   finsi
   si commencepar(t, "O:")
     locale id = nombre(souschaine(t, 3))
     && sans recentrer la carte : l'objet devient courant (propriétés, fil d'Ariane)
-    locale s = carto.suivre
-    carto.suivre = faux
     ALLER_OBJET(id, "carto")
-    carto.suivre = s
   sinonsi commencepar(t, "S:")
     FICHE_CONTENEUR({genre = "SERVEUR", serveur = souschaine(t, 3)})
   sinonsi commencepar(t, "B:")
@@ -646,6 +874,11 @@ retourner
 procedure CARTO_DOUBLE(ev)
   locale sel = carto.dia:selection()
   si sel = nul ou sel.genre <> "noeud"
+    retourner
+  finsi
+  si carto.isole
+    && isolement : le double-clic déplace le voisinage sur l'élément
+    CARTO_ISOLER_SELECTION()
     retourner
   finsi
   locale t = sel.id
@@ -663,20 +896,114 @@ procedure CARTO_DOUBLE(ev)
   fincas
 retourner
 
+&& Trouver sur la carte : les éléments affichés dont le nom contient le texte
+
+procedure CARTO_CHERCHER(ev)
+  locale q = minuscule(rogner(chaine(sisinon(carto.cherche.valeur = nul, "", carto.cherche.valeur))))
+  carto.trouves = {}
+  carto.trouve = 0
+  si #q < 2
+    retourner
+  finsi
+  pour chaque id, titre dans carto.titres
+    si q $ minuscule(titre)
+      inserer(carto.trouves, {t = minuscule(titre), id = id})
+    finsi
+  suivant
+  trier(carto.trouves, @CARTO_AVANT)
+  CARTO_TROUVE_SUIVANT()
+retourner
+
+fonction CARTO_AVANT(a, b)
+retourner a.t < b.t
+retourner
+
+procedure CARTO_CHERCHE_CHANGE(ev)
+  && texte modifié : la prochaine Entrée relance la recherche (rien à chaque frappe :
+  && une carte de milliers d'éléments ne doit pas être recentrée à chaque lettre)
+  carto.trouves = nul
+retourner
+
+procedure CARTO_CHERCHER_TOUCHE(ev)
+  si ev.touche = 13 ou ev.touche = 1073741912
+    si carto.trouves = nul
+      CARTO_CHERCHER(nul)
+    sinon
+      CARTO_TROUVE_SUIVANT()
+    finsi
+  sinonsi ev.touche = 27
+    carto.cherche.valeur = ""
+  finsi
+retourner
+
+procedure CARTO_TROUVE_SUIVANT
+  si carto.trouves = nul ou #carto.trouves = 0
+    si carto.cherche.valeur <> nul et #rogner(chaine(carto.cherche.valeur)) >= 2
+      CARTO_STATUT("Aucun élément affiché ne correspond à « " + carto.cherche.valeur + " ».")
+    finsi
+    retourner
+  finsi
+  carto.trouve = carto.trouve % #carto.trouves + 1
+  locale id = carto.trouves[carto.trouve].id
+  && au centre, assez grand pour être lu ; l'objet devient courant (propriétés)
+  carto.dia:centrer(id, 80)
+  CARTO_STATUT("Trouvé " + carto.trouve + "/" + #carto.trouves + " : " + CARTO_TITRE(id) + " (Entrée : suivant)")
+  CARTO_CHOIX({texte = id})
+retourner
+
+&& Carte dans sa propre fenêtre (second écran) : le contenu de la page y est déplacé,
+&& tout reste actif (sélection, propriétés, recentrage) ; fermer la fenêtre le ramène.
+
 procedure CARTO_FENETRE(ev)
-  && une cartographie indépendante dans sa fenêtre (écrans multiples)
-  locale w = ui.fenetre{titre = "Atlas SQL — Cartographie " + sisinon(courant = nul, "globale", courant.nom), largeur = 1100, hauteur = 760, ;
+  si carto.fen <> nul
+    CARTO_RATTACHER()
+    retourner
+  finsi
+  locale w = ui.fenetre{titre = "Atlas SQL — Cartographie", largeur = 1280, hauteur = 860, ;
                         disposition = "bordure", sombre = reglages.sombre, densite = "compacte"}
-  locale d2 = w:ajouter(ui.diagramme{modifiable = faux, direction = "droite"})
-  d2.ancrage = "centre"
-  && copie des nœuds et des liens de la carte affichée
-  pour chaque n dans carto.dia:noeuds()
-    d2:noeud{id = n.id, titre = n.titre, x = n.x, y = n.y}
-  suivant
-  pour chaque l dans carto.dia:liens()
-    d2:lien{de = l.de, a = l.a, libelle = l.libelle, fleche = vrai}
-  suivant
-  d2:ajuster(35)
+  w.marge = 0
+  w.surfermeture = @CARTO_FENETRE_FERMEE
+  w.surtouchebas = @TOUCHE
+  carto.fen = w
+  w:ajouter(carto.contenu)
+  carto.contenu.ancrage = "centre"
+  carto.attente.visible = vrai
+  carto.bfen.libelle = "⧈ Ramener"
+  carto.bfen.infobulle = "Remettre la cartographie dans la fenêtre principale"
+  si carto.niveau = nul
+    CARTO_GLOBALE()
+  finsi
+  carto.dia:ajuster(5)
+  STATUT("Cartographie dans sa fenêtre : elle suit l'objet courant ; fermez-la (ou ⧈ Ramener) pour la remettre dans l'onglet Carte.")
+retourner
+
+procedure CARTO_REPLACER
+  carto.page:ajouter(carto.contenu)
+  carto.contenu.ancrage = "centre"
+  carto.attente.visible = faux
+  carto.bfen.libelle = "⧉ Fenêtre"
+  carto.bfen.infobulle = "Afficher la cartographie dans sa propre fenêtre (second écran) ; la fermer la ramène ici"
+retourner
+
+procedure CARTO_RATTACHER
+  locale w = carto.fen
+  carto.fen = nul
+  CARTO_REPLACER()
+  si w <> nul
+    essayer
+      w:fermer()
+    capturer e
+    finessayer
+  finsi
+  vues.valeur = INDEX_VUE("Cartographie")
+  STATUT("Cartographie remise dans l'onglet Carte.")
+retourner
+
+procedure CARTO_FENETRE_FERMEE(ev)
+  si carto.fen <> nul
+    carto.fen = nul
+    CARTO_REPLACER()
+  finsi
 retourner
 
 &&

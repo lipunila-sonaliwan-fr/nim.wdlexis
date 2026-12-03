@@ -80,6 +80,9 @@ procedure MENU(ev)
     si fenpanneau <> nul
       fenpanneau:fixertheme("natif", reglages.sombre, "compacte")
     finsi
+    si carto.fen <> nul
+      carto.fen:fixertheme("natif", reglages.sombre, "compacte")
+    finsi
     ECRIRE_REGLAGES()
   cas choix = "Enregistrer l'espace de travail…"
     ESPACE_ENREGISTRER()
@@ -118,7 +121,10 @@ retourner joindre({"F5            lancer l'analyse complète (éditeur : continu
   "F10 / F11     pas à pas / pas à pas détaillé (entre dans EXEC)", ;
   "Ctrl+S        enregistrer le script", "", ;
   "Explorateur : double-clic sur un objet = son code ; sur un serveur, une base, un schéma = sa cartographie.", ;
-  "Cartographie : molette = zoom, glisser le fond = déplacement, double-clic = descendre d'un niveau."}, car(10))
+  "Cartographie : molette = zoom (autour du pointeur), + / - / 0 = zoom avant, arrière, tout voir ;", ;
+  "  glisser le fond = déplacement ; glisser un élément = le placer (mémorisé ; Disposer pour oublier) ;", ;
+  "  double-clic = descendre d'un niveau (avec « Isoler » : isoler cet élément) ;", ;
+  "  Trouver sur la carte + Entrée = élément suivant ; ⧉ Fenêtre = carte sur un second écran."}, car(10))
 
 procedure EXPORTER_CSV(nom, sql)
   locale p = ui.enregistrerfichier{nom = nom, filtre = "CSV|*.csv"}

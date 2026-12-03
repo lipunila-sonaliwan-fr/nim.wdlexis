@@ -121,7 +121,7 @@ chaque agent. Les réglages sont conservés dans `~/.atlassql.json`.
   | Onglet | Contenu |
   |---|---|
   | Accueil | indicateurs, graphiques, objets à risque, synthèse |
-  | Carte | vues globale, serveur, base, schéma et objet ; zoom, disposition, recentrage, fenêtre détachable |
+  | Carte | vues globale, serveur, base, schéma et objet ; voisinage entrant / sortant sur 1, 2, 4 niveaux ou tous ; « Isoler » l'élément sélectionné ; nœuds déplaçables (positions mémorisées) ; « Trouver sur la carte » ; zoom, disposition, fenêtre dédiée (second écran) ; milliers d'objets |
   | Dépendances | qui lit, écrit, supprime, met à jour, appelle ; impact transitif |
   | Dictionnaire | objets métier, familles, sensibilité, RGPD, descriptions ; export Markdown |
   | Types | types métier déduits (CODE_CLIENT…) et incohérences de types SQL |
@@ -154,6 +154,22 @@ Raccourcis :
 | Alt+← / Alt+→ | historique |
 | F12 | aller à la définition (éditeur) |
 | F9 / F10 / F11 | point d'arrêt / pas / pas détaillé (débogueur) |
+| + / - / 0 | carte : zoom avant, arrière, tout voir (la molette zoome autour du pointeur) |
+
+### La carte avec des milliers d'objets
+
+- **Voisinage** : en vue objet, choisissez la profondeur (1, 2, 4 niveaux ou tous) et le sens :
+  **← Entrants** (ce qui utilise l'objet), **→ Sortants** (ce qu'il utilise) ou les deux.
+  Sur les autres vues, cochez **Isoler** : seul le voisinage de l'élément sélectionné reste
+  affiché ; un double-clic isole un autre élément.
+- **Réorganiser** : glissez un élément ; sa place est mémorisée pour cette vue (dans
+  `atlas.duckdb`) et retrouvée à la prochaine ouverture. **Disposer** oublie ces positions.
+- **Trouver sur la carte** : tapez une partie du nom puis Entrée (Entrée à nouveau : suivant) ;
+  l'élément est centré et devient l'objet courant.
+- **⧉ Fenêtre** : la carte passe dans sa propre fenêtre (second écran) et suit l'objet courant ;
+  **⧈ Ramener**, ou fermer la fenêtre, la remet dans l'onglet.
+- Au-delà de `carto_max` objets (réglage, 2 500 par défaut) la carte garde les plus proches et
+  le signale sous le graphe, avec le nombre d'éléments, de liens et le temps de construction.
 
 ## Limites connues
 
