@@ -6,7 +6,7 @@
 #   systeme.supprimer(chemin) systeme.renommer(a, b) systeme.nomtemporaire()
 #   systeme.quitter([code]) systeme.attendre(secondes) systeme.plateforme() systeme.args
 
-import std/[os, osproc, times, strutils, monotimes, streams]
+import std/[os, osproc, times, strutils, monotimes, streams, locks]
 from std/unicode import toRunes, `$`
 import ../lexis/api
 import ../lexis/sansfenetre
@@ -62,6 +62,127 @@ proc strftime(fmt: string, dt: DateTime): string =
     of 'Z': result.add dt.timezone.name
     of '%': result.add '%'
     else: rtError("conversion invalide « %" & $c & " » dans systeme.date")
+
+#
+# systeme.lancer : processus lancé en arrière-plan, sortie reçue ligne par ligne
+#
+
+type
+  RunProc = ref object of LUser
+    owner: Interp
+    onLine, onEnd: Value
+    p: Process
+    lock: Lock
+    running, stopped: bool
+    code: int
+    thr: ptr Thread[RunProc]
+
+var runMethods: LTable
+
+proc runCall(r: RunProc, h: Value, ev: LTable) =
+  if h.kind == vkNil: return
+  let L = r.owner
+  if L.stopRequested(): return
+  L.enter()
+  try:
+    curCtx = Ctx()
+    discard L.call(h, @[tableV(ev)])
+  except LexisStop: discard
+  except LexisError as e: L.onError(e.msg & "\n" & e.traceback)
+  except Exception as e: L.onError("erreur interne dans systeme.lancer : " & e.msg)
+  finally: L.leave()
+
+proc runMain(r: RunProc) {.thread.} =
+  {.cast(gcsafe).}:
+    var line = ""
+    try:
+      let o = r.p.outputStream
+      while o.readLine(line):
+        var stop = false
+        withLock r.lock: stop = r.stopped
+        if stop: break
+        let ev = newLTable()
+        ev.set "ligne", strV(line.strip(leading = false, chars = {'\r'}))
+        r.runCall(r.onLine, ev)
+    except CatchableError: discard
+    var code = -1
+    try: code = r.p.waitForExit()
+    except CatchableError: discard
+    try: r.p.close()
+    except CatchableError: discard
+    var stopped = false
+    withLock r.lock:
+      r.running = false
+      r.code = code
+      stopped = r.stopped
+    let ev = newLTable()
+    ev.set "code", intV(code)
+    ev.set "arrete", boolV(stopped)
+    r.runCall(r.onEnd, ev)
+
+proc checkRun(L: Interp, a: seq[Value], fname: string): RunProc =
+  let v = arg(a, 1)
+  if v.kind != vkUser or not (v.u of RunProc): rtError("« " & fname & " » : appelez-la avec « : » (processus:" & fname & "())")
+  RunProc(v.u)
+
+proc defineRunMethods() =
+  runMethods = newLib()
+  runMethods.fn "ecrire", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # p:ecrire(texte) : envoie une ligne sur l'entrée standard du processus.
+    let r = L.checkRun(a, "ecrire")
+    let t = L.checkStr(a, 2, "ecrire")
+    var ok = false
+    withLock r.lock: ok = r.running
+    if ok:
+      try:
+        r.p.inputStream.write(t & "\n")
+        r.p.inputStream.flush()
+      except CatchableError, OSError: ok = false
+    @[boolV(ok)]
+  runMethods.fn "arreter", proc (L: Interp, a: seq[Value]): seq[Value] =
+    let r = L.checkRun(a, "arreter")
+    var run = false
+    withLock r.lock:
+      r.stopped = true
+      run = r.running
+    if run:
+      try: r.p.terminate()
+      except CatchableError, OSError: discard
+  runMethods.fn "actif", proc (L: Interp, a: seq[Value]): seq[Value] =
+    let r = L.checkRun(a, "actif")
+    var x = false
+    withLock r.lock: x = r.running
+    @[boolV(x)]
+  runMethods.fn "code", proc (L: Interp, a: seq[Value]): seq[Value] =
+    let r = L.checkRun(a, "code")
+    var x = 0
+    var run = false
+    withLock r.lock:
+      x = r.code
+      run = r.running
+    if run: @[nilV] else: @[intV(x)]
+
+proc newRun(L: Interp, cmd: string, onLine, onEnd: Value): Value =
+  if runMethods.isNil: defineRunMethods()
+  let r = RunProc(owner: L, onLine: onLine, onEnd: onEnd)
+  initLock(r.lock)
+  try:
+    r.p = startProcess(cmd, options = {poEvalCommand, poStdErrToStdOut, poUsePath} + SansFenetre)
+  except CatchableError, OSError:
+    rtError("systeme.lancer : lancement impossible : " & cmd)
+  r.running = true
+  r.thr = createShared(Thread[RunProc])
+  createThread(r.thr[], runMain, r)
+  L.closers.add proc () =
+    {.cast(gcsafe).}:
+      var run = false
+      withLock r.lock:
+        r.stopped = true
+        run = r.running
+      if run:
+        try: r.p.terminate()
+        except CatchableError, OSError: discard
+  L.wrap(r, "systeme.processus", runMethods)
 
 proc openSysteme(L: Interp): Value =
   let m = newLib()
@@ -121,6 +242,9 @@ proc openSysteme(L: Interp): Value =
     L.blocking:
       res = execCmdEx(cmd, options = {poStdErrToStdOut, poUsePath} + SansFenetre)
     @[record({"sortie": strV(res.output), "code": intV(res.exitCode)})]
+  m.fn "lancer", proc (L: Interp, a: seq[Value]): seq[Value] =
+    let cmd = L.checkStr(a, 1, "lancer")
+    @[L.newRun(cmd, arg(a, 2), arg(a, 3))]
   m.fn "supprimer", proc (L: Interp, a: seq[Value]): seq[Value] =
     let p = L.checkStr(a, 1, "supprimer")
     try:
@@ -170,6 +294,7 @@ registerPackage PackageDef(name: "systeme", global: true, open: openSysteme,
     "système.fixerenv(nom, valeur)", "Définit une variable d'environnement.",
     "système.exécuter(commande)", "Exécute une commande système ; renvoie son code de retour.",
     "système.capturer(commande)", "Exécute une commande ; renvoie {sortie, code}.",
+    "système.lancer(commande, [@LIGNE], [@FIN])", "Lance une commande en arrière-plan (sans fenêtre d'invite sous Windows) ; LIGNE(ev) reçoit chaque ligne de sortie (ev.ligne), FIN(ev) le code de retour (ev.code, ev.arrete). Renvoie un processus : p:ecrire(texte) (entrée standard), p:arreter(), p:actif(), p:code().",
     "système.supprimer(chemin)", "Supprime un fichier ou un dossier.",
     "système.renommer(ancien, nouveau)", "Renomme un fichier.",
     "système.nomtemporaire()", "Nom de fichier temporaire.",

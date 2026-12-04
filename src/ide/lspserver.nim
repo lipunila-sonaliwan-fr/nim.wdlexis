@@ -181,7 +181,7 @@ proc handle(s: var Server, msg: JsonNode) =
           "documentSymbolProvider": true,
           "workspaceSymbolProvider": true,
           "documentFormattingProvider": true},
-        "serverInfo": {"name": "wdlexis-lsp", "version": "2.1.9"}})
+        "serverInfo": {"name": "wdlexis-lsp", "version": "2.2.0"}})
     of "initialized", "$/cancelRequest", "$/setTrace", "workspace/didChangeConfiguration",
        "workspace/didChangeWatchedFiles":
       discard

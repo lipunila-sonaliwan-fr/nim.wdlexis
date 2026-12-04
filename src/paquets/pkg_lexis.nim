@@ -473,6 +473,23 @@ proc startExec(L: Interp, path: string, o: LTable): Value =
 # Paquet
 #
 
+proc hostTargetName(): string =
+  ## cible de l'hôte, au format des dossiers gen/<cible> de la chaîne de génération
+  when defined(windows): (when defined(arm64): "windows-arm64" else: "windows-x64")
+  elif defined(macosx): (when defined(arm64): "macos-arm64" else: "macos-x64")
+  else: (when defined(arm64): "linux-arm64" else: "linux-x64")
+
+proc toolDirs(): seq[string] =
+  ## dossiers où chercher les outils (lexis.outil), comme la chaîne de wdlexis+
+  let app = getAppDir().normalizedPath
+  var roots = @[app]
+  if app.endsWith("Contents" / "MacOS"):
+    roots.add app.parentDir / "Resources"          # paquet macOS : données dans Resources
+  for r in roots:
+    result.add r
+    result.add r / "gen" / hostTargetName()
+  result.add app.parentDir
+
 proc openLexis(L: Interp): Value =
   initLangDocs()
   execMethods = newLib()
@@ -733,9 +750,12 @@ proc openLexis(L: Interp): Value =
     for k in Keywords: ks.add k
     @[toV(ks)]
   m.fn "outil", proc (L: Interp, a: seq[Value]): seq[Value] =
-    # Chemin d'un outil livré à côté du runtime (wdlexisgen...), nul s'il est absent.
+    # Chemin d'un outil livré avec le runtime (wdlexisgen...), nul s'il est absent. Mêmes
+    # emplacements que la chaîne de génération de wdlexis+ (ide/toolchain.chainRoot) : à côté
+    # de l'exécutable, dans Contents/Resources d'un paquet macOS, et leur sous-dossier
+    # gen/<cible de l'hôte> ; puis le dossier parent.
     let n = L.checkStr(a, 1, "outil")
-    for dir in [getAppDir(), getAppDir().parentDir]:
+    for dir in toolDirs():
       for cand in [dir / n, dir / n.addFileExt(ExeExt)]:
         if fileExists(cand): return @[strV(cand)]
     @[nilV]

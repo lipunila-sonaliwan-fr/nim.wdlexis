@@ -52,9 +52,12 @@ propre dossier).
 | Police, minicarte, thème sombre / clair, options d'analyse (dont collisions et types) | oui, conservés dans `~/.wdlexis-atelier.json` |
 | Session (fichiers ouverts), arguments, fichier principal | oui, dans `.wdlexis/atelier.json` du projet |
 | Fichier > Exporter le projet (archive)… / Importer un projet (archive)… : `.zip` ou `.tar.gz`, dossier de tête au nom du projet, sans fichiers cachés ni `distribution/` (réglages de génération gardés) ; l'import refuse d'écraser un projet existant puis ouvre le projet | oui (`projet.prg`, paquet `archive`) ; natif : `ide/projarchive.nim` |
-| Générer l'application, icône avec aperçu et cadrage (glisser le cadre, molette ou coin : taille) | boîte en Lexis+ (`ui.cadrage`), compilation par l'outil `wdlexisgen` (`--icone=`, `--cadrage=`) ; mêmes réglages (`.wdlexis/application.ini`) |
+| Générer l'application : pages Projet et Détails (journal coloré au fil de l'eau), étape, jauge et chronomètre, Annuler qui interrompt puis devient Fermer ; icône avec aperçu et cadrage (glisser le cadre, molette ou coin : taille) | boîte en Lexis+ (`ui.onglets`, `ui.journal`, `ui.cadrage`), compilation par l'outil `wdlexisgen --journal` lancé par `systeme.lancer` (`--icone=`, `--cadrage=`) ; mêmes réglages (`.wdlexis/application.ini`) |
 | Concepteur de formulaires (menu Conception, double-clic sur un `form_<nom>.prg`) | oui (`concepteur.prg`) ; mêmes fichiers `form_<nom>.prg` que l'atelier natif |
 | Éditeur d'états PDF (menu Conception, double-clic sur un `etat_<nom>.prg`) | oui (`etats.prg`) ; mêmes fichiers `etat_<nom>.prg` que l'atelier natif |
+| Concepteur de bases DuckDB (Conception › Nouvelle base DuckDB…, Ouvrir base DuckDB…, clic sur un `.duckdb` du projet) : structure, index, clés, données, SQL, schéma, DDL, informations, import / export | oui (`concepteurbase.prg`) : le même fichier que celui embarqué dans wdlexis+ |
+| Concepteur RAD (Conception › Concepteur RAD…) : analyse d'une base DuckDB, choix des tables, vues et tables filles avec leurs options (saisir, voir, trouver, éditer) et leurs champs ; génération dans `RAD/` des formulaires, états, menus et code d'accès aux données (`RAD_OUVRE()`) | oui (`concepteurrad.prg`) : le même fichier que celui embarqué dans wdlexis+ |
+| Concepteur de formulaires : option `compacte` de la fenêtre (`densité = "compacte"`) | oui (modèle natif partagé) |
 
 ## Ce qui est en Lexis+ et ce qui est natif
 
@@ -92,8 +95,6 @@ frappes, l'atelier n'analyse pas deux fois le même texte.
 
 - Les fichiers modifiés sont enregistrés avant l'exécution (l'atelier natif
   exécute les documents tels qu'à l'écran, même non enregistrés).
-- Pendant la génération, le détail s'affiche dans la Console de l'atelier
-  une fois l'outil terminé, pas au fil de l'eau.
 - Les gestionnaires d'événements s'exécutent chacun sur leur fil, dans un ordre
   non garanti : l'atelier relit l'état réel (`ed:curseur()`) au lieu de se fier
   à l'ordre d'arrivée.

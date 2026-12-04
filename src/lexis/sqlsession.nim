@@ -16,6 +16,16 @@
 import std/[locks, times, tables, strutils]
 import core, interp, api, duck, zones
 
+proc sqlParams*(params: openArray[Value]): seq[Value] =
+  ## Paramètres d'une requête : requete(sql, a, b) ou requete(sql, {a, b}) (liste construite
+  ## par le programme ; nombre de « ? » variable).
+  if params.len == 1 and params[0].kind == vkTable:
+    let t = params[0].t
+    for i in 1 .. t.rawLen: result.add t.rawGet(intV(i))
+  else:
+    result = @params
+
+
 type
   SqlSession* = ref object of LUser
     owner: Interp
@@ -104,7 +114,8 @@ proc defineSessionMethods() =
     let s = L.checkSession(a, "requete")
     let sql = L.checkStr(a, 2, "requete")
     var cells: seq[DbCell]
-    for i in 3 .. a.len: cells.add toCell(a[i - 1])
+    if a.len > 2:
+      for p in sqlParams(a[2 .. ^1]): cells.add toCell(p)
     s.reserve(sql)
     var r: QueryResult
     var err = ""
@@ -184,7 +195,7 @@ proc queryReleased*(L: Interp, sql: string, params: openArray[Value]): QueryResu
   ## Comme L.query, mais l'interpréteur est libéré pendant que DuckDB travaille :
   ## l'interface et les autres gestionnaires restent réactifs.
   var cells: seq[DbCell]
-  for p in params: cells.add toCell(p)
+  for p in sqlParams(params): cells.add toCell(p)
   let c = L.connection
   var err = ""
   L.blocking:

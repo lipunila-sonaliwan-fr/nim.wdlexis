@@ -19,7 +19,9 @@ par enregistrement à la manière de dBase. On y trouve :
   **concepteur de formulaires** (menu *Conception*) qui dessine les fenêtres à la
   souris et génère le code Lexis+, et un **éditeur d'états** : des zones (en-tête,
   pied, zones nommées) dessinées au millimètre, remplies par le programme avec le
-  paquet `rapport` pour produire des PDF de plusieurs pages ;
+  paquet `rapport` pour produire des PDF de plusieurs pages, et un **concepteur de
+  bases DuckDB** (structure des tables, index, clés, données, requêtes SQL, schéma
+  entité-relation, import et export) ;
 - des **paquets** écrits en Nim, aux noms français : entrées / sorties, système,
   fichiers, binaire, CSV, JSON, réseau (TCP/UDP, HTTP/HTTPS, FTP, SSH/SFTP),
   SQLite, **Firebird**, tâches, fils d'exécution, **l'interface graphique wdgui** et
@@ -110,6 +112,11 @@ wdlexis/
                          palette, repères, hiérarchie, inspecteur ; modèle et
                          génération de form_<nom>.prg
   ide/reportdesigner.nim éditeur d'états (menu Conception)
+  ide/concepteurbase.nim, ide/outils/concepteurbase.prg, ide/outils/concepteurrad.prg
+                         outils écrits en Lexis+ et embarqués (mêmes fichiers que l'atelier
+                         Lexis+) : concepteur de bases DuckDB (menu Conception, fichiers
+                         .duckdb) et concepteur RAD (formulaires, états et code d'accès
+                         aux données générés à partir d'une base DuckDB)
   ide/etats.nim          états : modèle, mise en page, pagination (sans interface)
   ide/pdfwriter.nim, ide/pdfmetrics.nim, ide/zflate.nim
                          écriture PDF en Nim pur : polices standard, images PNG / JPEG,

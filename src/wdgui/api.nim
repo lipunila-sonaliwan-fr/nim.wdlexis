@@ -192,6 +192,13 @@ proc setWindowState*(winId: ControlId, s: WindowState) =
     f.stateRequested = true
   wakeUI()
 
+proc raiseWindow*(winId: ControlId) =
+  ## Met la fenêtre au premier plan (même avant son ouverture : dès qu'elle s'affiche).
+  withControl(winId, Window, f):
+    f.raiseCount = 3
+    f.raiseAt = 0
+  wakeUI()
+
 proc windowState*(winId: ControlId): WindowState =
   readControl(winId, Window, f): result = currentWindowState(f)
 

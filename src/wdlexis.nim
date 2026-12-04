@@ -3,7 +3,7 @@
   __      ____| | | _____  _(_)___   _
   \ \ /\ / / _` | |/ _ \ \/ / / __|_| |_
    \ V  V / (_| | |  __/>  <| \__ \_   _|
-    \_/\_/ \__,_|_|\___/_/\_\_|___/ |_|   [S]tudio 2.1.9,
+    \_/\_/ \__,_|_|\___/_/\_\_|___/ |_|   [S]tudio 2.2.0,
       Développez naturellement vos applications métier.
 
   wdlexis+ - atelier pour le langage Lexis+, construit sur wdgui.
@@ -42,6 +42,7 @@ from ide/generer import generationDialog
 import ide/designer
 from ide/formmodel import isFormFile
 import ide/reportdesigner
+import ide/concepteurbase
 import ide/appicon
 import ide/blueprint
 import ide/projectview
@@ -298,6 +299,7 @@ proc fileIcon(path: string): (string, Color) =
   of ".txt", ".log", ".csv", ".ini", ".cfg", ".json", ".html": ("texte", hex"#8C8F96")
   of ".sql": ("sql", hex"#3B82F6")
   of ".pdf": ("pdf", hex"#DC2626")
+  of ".duckdb": ("sql", hex"#D97706")
   else: ("", hex"#000000")
 
 proc isImageFile(path: string): bool =
@@ -1672,6 +1674,29 @@ proc openPdfWindow(path: string) =
   if not pdfOpen(v.id, path): status("PDF illisible : " & path)
   else: status("PDF : " & relPath(path))
 
+proc dbDesigner(path: string, create: bool) =
+  ## Conception > Nouvelle base DuckDB… / Ouvrir base DuckDB…, clic sur un .duckdb du
+  ## projet : le concepteur de bases (écrit en Lexis+, embarqué, même code que l'atelier).
+  let o = opts()
+  openDbDesigner(path, create, o.dark, root(), proc (msg: string) =
+    {.cast(gcsafe).}:
+      consoleAppend("[concepteur de bases] " & msg & (if msg.len > 0 and msg[^1] == '\n': "" else: "\n"))
+      status("Concepteur de bases : " & msg.splitLines()[0]))
+  if path.len > 0: status("Concepteur de bases : " & relPath(path))
+
+proc radDesigner() =
+  ## Conception > Concepteur RAD… : formulaires, états et code d'accès aux données générés
+  ## à partir d'une base DuckDB (dans le dossier RAD/ du projet ; outils/concepteurrad.prg).
+  let o = opts()
+  openRadDesigner("", o.dark, root(), proc (msg: string) =
+    {.cast(gcsafe).}:
+      if msg.startsWith("§rafraichir"):
+        fillProjectTree()
+        reindex()
+        return
+      consoleAppend("[concepteur RAD] " & msg & (if msg.len > 0 and msg[^1] == '\n': "" else: "\n"))
+      status("Concepteur RAD : " & msg.splitLines()[0]))
+
 proc openProjectFile(p: string) =
   # Clic sur un fichier de la page Projet : image -> onglet d'aperçu ; PDF -> fenêtre
   # dédiée ; sinon l'éditeur (texte brut, Markdown, SQL, Lexis+).
@@ -1679,6 +1704,7 @@ proc openProjectFile(p: string) =
     discard editorOpenImage(edId, p)
     status("Aperçu de l'image " & relPath(p))
   elif p.toLowerAscii.endsWith(".pdf"): openPdfWindow(p)
+  elif p.toLowerAscii.endsWith(".duckdb"): dbDesigner(p, false)
   else:
     discard openFile(p)
     lintDoc(activeUid())
@@ -1896,6 +1922,9 @@ proc onMenu(path: string) =
                 title = "Concepteur de formulaires")
         else: openFormDesigner(p)
   of "Concepteur de formulaires": designerButton()
+  of "Nouvelle base DuckDB…": dbDesigner("", true)
+  of "Ouvrir base DuckDB…": dbDesigner("", false)
+  of "Concepteur RAD…": radDesigner()
   of "Nouvel état…": openReport("")
   of "Ouvrir un état…":
     let r = root()
@@ -1947,7 +1976,7 @@ proc onMenu(path: string) =
     var names: seq[string]
     for p in packages(): names.add p.name
     alert(iconInformation,
-      "wdlexis+ [S]tudio 2.1.9\nAtelier du langage Lexis+\n" &
+      "wdlexis+ [S]tudio 2.2.0\nAtelier du langage Lexis+\n" &
       "Développez naturellement vos applications métier\n\n" &
       "Tous droits réservés 2026 - Jean-Marc QUÉRÉ\n" &
       "⛶ https://sonaliwan.fr  ✉ metalab (at) sonaliwan.fr\n" &
@@ -1982,7 +2011,8 @@ proc buildMenu(m: ControlId) =
               "-", "Valider (commit)…"]),
     ("Conception", @["Vue projet…", "Vue blueprint du fichier courant", "-",
                      "Nouveau formulaire pour le fichier courant…", "Ouvrir un formulaire…",
-                     "Concepteur de formulaires", "-", "Nouvel état…", "Ouvrir un état…"]),
+                     "Concepteur de formulaires", "-", "Nouvel état…", "Ouvrir un état…", "-",
+                     "Nouvelle base DuckDB…", "Ouvrir base DuckDB…", "Concepteur RAD…"]),
     ("Affichage", @["Agrandir la police (Ctrl++)", "Réduire la police (Ctrl+-)",
                     "Taille de police par défaut (Ctrl+0)", "Minicarte afficher / masquer",
                     "Thème sombre / clair", "-",

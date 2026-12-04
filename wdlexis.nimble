@@ -1,5 +1,5 @@
 # CC BY-NC-SA 4.0 - jean-marc "jihem" quere 2026
-version       = "2.1.9"
+version       = "2.0.1"
 author        = "Jean-Marc QUÉRÉ, sonaliwan.fr"
 description   = "wdlexis+ : atelier et runtime du langage Lexis+"
 license       = "Propriétaire - tous droits réservés"
@@ -14,7 +14,11 @@ proc iconeFinder(exe: string) =
     exec "nim r --hints:off outils/icones.nim macos " & exe
 
 task atelier, "Compile l'atelier (exécutable wdlexis+)":
-  exec "nim c -d:release -d:sdlttf -o:wdlexis+ src/wdlexis.nim"
+  when defined(windows):
+    # application à fenêtres : pas de fenêtre d'invite de commandes au lancement
+    exec "nim c --app:gui -d:release -d:sdlttf -o:wdlexis+ src/wdlexis.nim"
+  else:
+    exec "nim c -d:release -d:sdlttf -o:wdlexis+ src/wdlexis.nim"
   iconeFinder("wdlexis+")
 
 task runtime, "Compile le runtime autonome (wdlexisrt)":
@@ -48,6 +52,19 @@ task rtc, "Runtime C des applications générées (dossier rtc/, toutes les cibl
 task generateur, "Outil de génération d'applications en ligne de commande (wdlexisgen)":
   exec "nim c -d:release -o:wdlexisgen src/wdlexisgen.nim"
   iconeFinder("wdlexisgen")
+
+task gen, "Outil wdlexisgen pour tous les hôtes, dans gen/<cible>/ (compilation croisée par Zig ; option : chemin de zig)":
+  # nimble gen                       zig du PATH, toutes les cibles
+  # nimble gen zig/linux-x64/zig     zig de la chaîne
+  # nimble gen <zig> linux-x64 windows-x64
+  # Sous Windows : sh de Git Bash ou de WSL. Binaires macOS à signer sur un Mac (outils/signer_macos.sh).
+  var args = ""
+  var seen = false
+  for i in 0 ..< paramCount() + 1:
+    let p = paramStr(i)
+    if seen and p.len > 0 and p[0] != '-': args.add " \"" & p & "\""
+    if p == "gen": seen = true
+  exec "sh outils/wdlexisgen_hotes.sh" & args
 
 task testgeneration, "Génération d'une application pour l'hôte (Zig embarqué et rtc/ requis)":
   exec "nim c -r -d:release --hints:off -o:tests/t_generation tests/t_generation.nim"

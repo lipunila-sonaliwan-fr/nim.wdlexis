@@ -177,6 +177,9 @@ proc SDL_SetWindowModal*(w: SDL_Window, modal: bool): bool
 proc SDL_GetWindowPosition*(w: SDL_Window, px, py: ptr cint): bool
 proc SDL_SetWindowPosition*(w: SDL_Window, x, y: cint): bool
 proc SDL_RaiseWindow*(w: SDL_Window): bool
+proc SDL_SetHint*(name, value: cstring): bool
+proc SDL_SetWindowSize*(w: SDL_Window, width, height: cint): bool
+proc SDL_SetWindowMinimumSize*(w: SDL_Window, minW, minH: cint): bool
 proc SDL_MaximizeWindow*(w: SDL_Window): bool
 proc SDL_MinimizeWindow*(w: SDL_Window): bool
 proc SDL_RestoreWindow*(w: SDL_Window): bool

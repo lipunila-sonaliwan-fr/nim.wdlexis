@@ -14,16 +14,49 @@
 #     --signature="Developer ID Application: Nom (EQUIPE)"   macOS : signature Developer ID
 #                               (sur un Mac ; sinon signature ad hoc). Notarisation : outils/signer_macos.sh
 #     --sauver                  enregistre ces paramètres dans le projet (.wdlexis/application.ini)
+#     --journal                 sortie pour un programme (boîte « Générer l'application » de l'exemple
+#                               atelier) : « J<tab>genre<tab>texte » et « P<tab>fraction<tab>libellé » ;
+#                               une ligne « annuler » sur l'entrée standard interrompt la génération
 #
 # Sans option, les paramètres enregistrés par l'atelier (bouton [Sauver]) sont utilisés.
 # Même chaîne que la boîte « Générer l'application » de l'atelier (ide/toolchain.nim).
 
-import std/[os, strutils, terminal]
+import std/[os, strutils, terminal, atomics, sequtils]
 import ide/[toolchain, imagetools]
 
 proc usage() =
   echo "wdlexisgen <dossier_du_projet> [--type=...] [--cibles=...] [--archive] [--sans-bibliotheques]"
   echo "           [--icone=image] [--cadrage=g,h,c] [--principal=fichier.prg] [--chaine] [--signature=ID] [--sauver]"
+
+var gCancel: Atomic[bool]
+var gWatcher: Thread[void]
+
+when defined(posix):
+  proc cExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
+elif defined(windows):
+  proc cExit(code: cint) {.importc: "_exit", header: "<process.h>", noreturn.}
+else:
+  proc cExit(code: cint) {.importc: "_exit", header: "<stdlib.h>", noreturn.}
+
+proc watchStdin() {.thread.} =
+  ## --journal : « annuler » sur l'entrée standard demande l'interruption.
+  var line = ""
+  try:
+    while stdin.readLine(line):
+      if line.strip == "annuler":
+        gCancel.store(true)
+        return
+  except CatchableError: discard
+
+proc chainDir(): string =
+  ## Dossier de la chaîne de génération (rtc/, zig/…) : celui de wdlexisgen (ou Contents/Resources
+  ## d'un paquet macOS, voir chainRoot), ou deux niveaux plus haut quand l'outil est rangé dans
+  ## gen/<cible>/ de la chaîne (dans Resources sur macOS).
+  let a = getAppDir()
+  for d in [a, a.parentDir.parentDir]:
+    let r = chainRoot(d)
+    if dirExists(r / "rtc") or dirExists(r / "zig"): return d
+  a
 
 proc main(): int =
   var root, mainRel = ""
@@ -65,6 +98,7 @@ proc main(): int =
     of "sans-chaine": s.embedChain = false
     of "signature": s.signId = v
     of "sauver": save = true
+    of "journal": discard
     of "principal": discard
     of "aide", "help":
       usage()
@@ -74,8 +108,42 @@ proc main(): int =
       return 1
   if info.usesUi: s.appType = atGraphique
   if save: saveSettings(info, s)
-  let color = isatty(stdout)
+  let journal = opts.anyIt(it[0] == "journal")
+  let color = isatty(stdout) and not journal
   var hooks: BuildHooks
+  if journal:
+    createThread(gWatcher, watchStdin)           # global : jamais rejoint (un fil local le serait
+                                                 # à la sortie de main, bloqué sur l'entrée standard)
+    hooks.log = proc (kind: LogKind, text: string) =
+      {.cast(gcsafe).}:
+        let g = case kind
+          of lgStep: "etape"
+          of lgDone: "ok"
+          of lgFinal: "final"
+          of lgCommand: "commande"
+          of lgWarning: "avertissement"
+          of lgError: "erreur"
+          of lgOutput: "texte"
+        var first = true
+        for l in text.splitLines:
+          stdout.write "J\t", (if first: g else: "suite"), "\t", l, "\n"
+          first = false
+        stdout.flushFile()
+    var lastP = -1
+    hooks.progress = proc (f: float, label: string) =
+      {.cast(gcsafe).}:
+        let pc = int(f * 1000)
+        if pc != lastP:
+          lastP = pc
+          stdout.write "P\t", formatFloat(f, ffDecimal, 3), "\t", label, "\n"
+          stdout.flushFile()
+    hooks.cancelled = proc (): bool =
+      {.cast(gcsafe).}: gCancel.load()
+    let code = (if build(info, s, chainDir(), hooks): 0 else: 2)
+    # sortie immédiate : exit() viderait aussi stdin, verrouillé par le fil qui le lit (blocage)
+    stdout.flushFile()
+    stderr.flushFile()
+    cExit(cint(code))
   hooks.log = proc (kind: LogKind, text: string) =
     {.cast(gcsafe).}:
       let (pre, post) =
@@ -93,7 +161,7 @@ proc main(): int =
       if kind in {lgStep, lgDone}: echo ""
   hooks.progress = proc (f: float, label: string) = discard
   hooks.cancelled = proc (): bool = false
-  if build(info, s, getAppDir(), hooks): 0 else: 2
+  if build(info, s, chainDir(), hooks): 0 else: 2
 
 when isMainModule:
   quit main()

@@ -50,6 +50,8 @@ type
     items: seq[tuple[r: Rect, page: int]]
 
   PdfViewer* = ref object of Container
+    topBar: Toolbar              # première barre : sa largeur fixe celle, minimale, de la fenêtre
+    minWinW: int
     doc: FPDF_DOCUMENT
     data: PdfData
     path*: string
@@ -1129,7 +1131,20 @@ method onWheel*(sb: PdfSidebar, dx, dy: float): bool =
 # construction
 
 method typeName*(v: PdfViewer): string = "PDF Viewer"
-method preferredSize*(v: PdfViewer, d: Drawing, t: Theme): tuple[w, h: float] = (800.0, 600.0)
+method preferredSize*(v: PdfViewer, d: Drawing, t: Theme): tuple[w, h: float] =
+  (max(800.0, (if v.topBar.isNil: 0.0 else: v.topBar.preferredSize(d, t).w)), 600.0)
+
+method draw*(v: PdfViewer, d: Drawing, t: Theme) =
+  # Largeur minimale de la fenêtre : toute la barre du haut visible (aucun bouton caché).
+  if v.topBar.isNil or v.win.isNil or v.win.sdlWin.isNil or v.rect.w <= 0: return
+  let need = ceil(v.topBar.preferredSize(d, t).w)
+  let around = max(0.0, float(v.win.width) - v.rect.w)     # autour de la visionneuse
+  let minW = int(need + around)
+  if minW != v.minWinW:
+    v.minWinW = minW
+    discard SDL_SetWindowMinimumSize(v.win.sdlWin, minW.cint, 300)
+    if v.win.width < minW:
+      discard SDL_SetWindowSize(v.win.sdlWin, minW.cint, v.win.height.cint)
 
 proc newPdfViewer*(): PdfViewer =
   # The complete viewer / editor (command bars, sidebar, pages, status line).
@@ -1144,6 +1159,7 @@ proc newPdfViewer*(): PdfViewer =
       if it.cmd == "|":
         let s = result.addChild(newShape(skVLine))
         s.fixedWidth = 10
+        s.fixedHeight = 18          # sinon 60 px (taille par défaut d'un trait) : barres trop hautes
         s.stretch = true
       else:
         let b = result.addChild(newToolButton(v, it.caption, it.cmd, it.tip))
@@ -1160,6 +1176,7 @@ proc newPdfViewer*(): PdfViewer =
                    ("Rechercher", "find", "Rechercher dans le texte (Cmd/Ctrl+F, F3 = suivant)"),
                    ("Infos", "info", "Informations sur le document (titre, auteur…)"),
                    ("Vignettes et signets", "sidebar", "Afficher / masquer les vignettes des pages et les signets")])
+  v.topBar = tb1
   let pb = tb1.addChild(newToolButton(v, "0 / 0", "goto", "Aller à la page (F2)"))
   v.pageButton = pb
   let zl = tb1.addChild(newLabel("100 %"))

@@ -7,7 +7,7 @@ procedure CHARGER_PROJET(d)
     ENREGISTRER_SESSION()
   finsi
   dossier = d
-  fen.titre = "wdlexis+ [S]tudio 2.1.9 - " + fichier.nom(dossier)
+  fen.titre = "wdlexis+ [S]tudio 2.2.0 - " + fichier.nom(dossier)
   ARBRE_PROJET()
   vb:projet(dossier)        && procédures du projet : palette et liens d'appel entre fichiers
   ed:infobulles(vrai, dossier)   && infobulles : procédures et globales de tout le projet
@@ -40,7 +40,7 @@ procedure ARBRE_PROJET
     si finitpar(nom, "/") ou commencepar(nom, ".") ou ("/." $ nom) ou commencepar(nom, "distribution/")
       boucler
     finsi
-    si minuscule(fichier.extension(nom)) $ ".prg.md.txt.json.csv.sql.ini.cfg.htm.html.png.jpg.jpeg.gif.bmp.pdf.log"
+    si minuscule(fichier.extension(nom)) $ ".prg.md.txt.json.csv.sql.ini.cfg.htm.html.png.jpg.jpeg.gif.bmp.pdf.log.duckdb"
       arbreprojet:ajouter(nom)
       locale t = TYPE_FICHIER(nom)
       si t <> nul
@@ -69,6 +69,8 @@ fonction TYPE_FICHIER(nom)
     retourner {"sql", "#3B82F6"}
   cas x = ".pdf"
     retourner {"pdf", "#DC2626"}
+  cas x = ".duckdb"
+    retourner {"sql", "#D97706"}
   cas x $ ".txt.log.csv.json.ini.cfg.htm.html"
     retourner {"texte", "#8C8F96"}
   fincas
@@ -128,6 +130,9 @@ procedure ARBRE(ev)
     etat.libelle = "Aperçu de l'image " + fichier.nom(p)
   cas minuscule(fichier.extension(p)) = ".pdf"
     PDF_OUVRIR(p)
+  cas minuscule(fichier.extension(p)) = ".duckdb"
+    CB_OUVRIR(p, faux, reglages.sombre, dossier)    && concepteur de bases (concepteurbase.prg)
+    etat.libelle = "Concepteur de bases : " + fichier.nom(p)
   autrement
     ed:ouvrir(p)                      && texte brut, Markdown, SQL, Lexis+
     ANALYSER(vrai)

@@ -153,6 +153,8 @@ type
     placeX*, placeY*: int
     stateRequest*: WindowState      # demandé par setWindowState (appliqué par la boucle UI)
     stateRequested*: bool
+    raiseCount*: int                # premier plan demandé (répété quelques fois, voir raiseWindow)
+    raiseAt*: uint64
     winState*: WindowState          # état courant (suivi des événements SDL)
 
 var

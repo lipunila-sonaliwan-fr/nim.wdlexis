@@ -23,7 +23,7 @@ type
     hasImage: bool
     imgW, imgH: int
     tab, pgProjet, pgDetails, body, rbType, iconRow, crop, btnChoose, btnRemove, lblIcon,
-      rbDist, cbLibs, lblInfo, progRow, lblStep, prog, lblTime, btnDetails, shell,
+      rbDist, cbLibs, lblInfo, progRow, lblStep, prog, lblTime, shell,
       btnCancel, btnSave, btnCompile, lblStatus: ControlId
     cbTargets: array[Target, ControlId]
     building, started, cancelReq, closing: Atomic[bool]
@@ -172,6 +172,7 @@ proc buildLoop(g: GenState) {.thread.} =
     except CatchableError as e:
       g.logLine(lgError, "erreur : " & e.msg)
     if ok: g.prog.valueNum = 100
+    g.btnCancel.caption = "Fermer"                # compilation terminée : plus rien à annuler.
     g.building.store(false)
 
 proc startBuild(g: GenState) =
@@ -182,7 +183,6 @@ proc startBuild(g: GenState) =
   g.btnCompile.state = csGrayed
   g.pgDetails.state = csActive
   g.progRow.visible = true
-  g.btnDetails.state = csActive
   g.lblStatus.caption = ""
   g.tab.value = "2"                             # bascule sur Détails.
   g.lblStep.caption = "Préparation…"
@@ -239,8 +239,6 @@ proc genDispatch(ev: var Event) {.nimcall, gcsafe.} =
     case ev.kind
     of evClick:
       if ev.id == g.btnCompile: g.startBuild()
-      elif ev.id == g.btnDetails:
-        g.tab.value = (if g.tab.value == "2": "1" else: "2")
       elif ev.id == g.btnSave and not g.started.load():
         g.readOptions()
         try:
@@ -305,9 +303,6 @@ proc generationDialog*(root, mainRel: string, theme: Theme, appDir = getAppDir()
     let lt = pline.addChild(newLabel("⏱ 00:00", alRight))
     lt.fixedWidth = 90
     g.lblTime = lt.id
-    let bd = pline.addChild(newButton("Détails"))
-    bd.tooltip = "Commandes lancées et leurs retours"
-    g.btnDetails = bd.id
     pr.visible = false
     let brow = foot.addChild(newSupercontrol(lkHorizontal))
     let st = brow.addChild(newLabel(""))

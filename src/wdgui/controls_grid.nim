@@ -267,7 +267,8 @@ proc cellColors(g: Grid, r, c: int): tuple[bg, fg: Color] =
 # edit modes.
 proc columnEditable(g: Grid, c: int): bool =
   let col = g.columns[c]
-  if col.state != csActive or col.kind in {gcImage, gcButton}: return false
+  # une colonne masquée (identifiant de ligne, par exemple) ne reçoit jamais la saisie
+  if not col.visible or col.state != csActive or col.kind in {gcImage, gcButton}: return false
   case col.editMode
   of emEditable: true
   of emReadOnly: false
@@ -276,7 +277,7 @@ proc columnEditable(g: Grid, c: int): bool =
 proc cellEditable*(g: Grid, r, c: int): bool =
   # Effective edit mode: cell, else row, else column, else grid.
   if r < 0 or r >= g.rows.len or c < 0 or c >= g.columns.len: return false
-  if g.state != csActive or g.columns[c].kind in {gcImage, gcButton}: return false
+  if g.state != csActive or not g.columns[c].visible or g.columns[c].kind in {gcImage, gcButton}: return false
   let row = g.rows[r]
   if c < row.cellModes.len and row.cellModes[c] != emInherit: return row.cellModes[c] == emEditable
   if row.editMode != emInherit: return row.editMode == emEditable

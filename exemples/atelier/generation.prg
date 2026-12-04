@@ -1,12 +1,17 @@
 && CC BY-NC-SA 4.0 - jean-marc "jihem" quere 2026
 && Atelier Lexis+ : boîte « Générer l'application ». Les choix sont ceux de
 && l'atelier natif et s'enregistrent au même format (.wdlexis/application.ini) ;
-&& la compilation est faite par l'outil wdlexisgen livré avec le runtime.
+&& la compilation est faite par l'outil wdlexisgen livré avec le runtime, lancé en
+&& arrière-plan (systeme.lancer) : son journal s'affiche dans la page « Détails ».
+&& Deux pages comme l'atelier natif : « Projet » (options) et « Détails » (journal
+&& coloré des commandes, grisée jusqu'à la compilation) ; en pied, l'étape en cours,
+&& la progression et le chronomètre, puis Annuler (Fermer en fin de compilation),
+&& Sauver et Compiler.
 
 
 fonction CIBLES_GEN()
 retourner {{id = "linux-x64", libelle = "Linux x64"}, {id = "linux-arm64", libelle = "Linux arm64"}, ;
-           {id = "macos-x64", libelle = "macOS x64"}, {id = "macos-arm64", libelle = "macOS Mx (Apple Silicon)"}, ;
+           {id = "macos-x64", libelle = "macOS x64"}, {id = "macos-arm64", libelle = "macOS Mx"}, ;
            {id = "windows-x64", libelle = "Windows x64"}, {id = "windows-arm64", libelle = "Windows arm64"}}
 
 fonction TYPES_GEN()
@@ -52,15 +57,46 @@ procedure GENERER_DIALOGUE
   finsi
   locale s = LIRE_INI()
   locale ui_force = PROJET_INTERFACE()
-  gendlg = ui.fenetre{titre = "Générer l'application", largeur = 680, hauteur = 840, sombre = reglages.sombre}
+  gendlg = ui.fenetre{titre = "Générer l'application - " + fichier.nom(dossier), largeur = 780, hauteur = 760, ;
+                      disposition = "bordure", sombre = reglages.sombre, densite = "compacte"}
   gendlg.surfermeture = @GEN_FERMETURE
-  genctl = {}
-  gendlg:ajouter(ui.etiquette("Projet : " + fichier.nom(dossier) + "   -   principal : " + FICHIER_PRINCIPAL()))
-  locale corps = gendlg:ajouter(ui.rangee())
-  locale cg = corps:ajouter(ui.colonne())
-  cg.poids = 1
-  cg:ajouter(ui.etiquette("Type d'application"))
-  genctl.type = cg:ajouter(ui.radio("Console", "Graphique", "Service", "Bibliothèque"))
+  genctl = {lance = faux, fin = faux, blanc = vrai}
+  && pied : étape, progression et chronomètre (affichés à la compilation), puis boutons
+  locale pied = gendlg:ajouter(ui.colonne())
+  pied.ancrage = "bas"
+  genctl.progres = pied:ajouter(ui.colonne())
+  genctl.etape = genctl.progres:ajouter(ui.etiquette("Prêt"))
+  locale lp = genctl.progres:ajouter(ui.rangee())
+  genctl.jauge = lp:ajouter(ui.jauge())
+  genctl.jauge.poids = 1
+  genctl.chrono = lp:ajouter(ui.etiquette("⏱ 00:00"))
+  genctl.chrono.largeurfixe = 90
+  genctl.progres.visible = faux
+  locale rb = pied:ajouter(ui.rangee())
+  genctl.etat = rb:ajouter(ui.etiquette(""))
+  genctl.etat.poids = 1
+  genctl.annuler = rb:ajouter(ui.bouton("Annuler", {annuler = vrai}))
+  genctl.annuler.surclic = @GEN_FERMER
+  genctl.sauver = rb:ajouter(ui.bouton("Sauver"))
+  genctl.sauver.infobulle = "Enregistre ces paramètres dans le projet"
+  genctl.sauver.surclic = @GEN_SAUVER
+  genctl.compiler = rb:ajouter(ui.bouton("Compiler", {defaut = vrai}))
+  genctl.compiler.infobulle = "Transpile le projet en C et compile chaque cible avec Zig"
+  genctl.compiler.surclic = @GEN_COMPILER
+  && pages : Projet (options), Détails (journal, grisée jusqu'à la compilation)
+  genctl.onglets = gendlg:ajouter(ui.onglets())
+  genctl.onglets.ancrage = "centre"
+  locale pp = genctl.onglets:ajouterpage("Projet")
+  genctl.corps = pp
+  locale pd = genctl.onglets:ajouterpage("Détails", "bordure")
+  genctl.journal = pd:ajouter(ui.journal())
+  genctl.journal.ancrage = "centre"
+  genctl.details = pd
+  && page Projet : même ordre que l'atelier natif (type, icône, cibles, distribution)
+  pp:ajouter(ui.etiquette("Type d'application :"))
+  locale rt = ui.radio("Console", "Graphique", "Service", "Bibliothèque")
+  rt.horizontal = vrai
+  genctl.type = pp:ajouter(rt)
   pour i = 1 a 4
     si TYPES_GEN()[i] = s.type
       genctl.type.valeur = i
@@ -69,28 +105,11 @@ procedure GENERER_DIALOGUE
   genctl.type.surchangement = @GEN_ETAT_ICONE
   si ui_force
     genctl.type.actif = faux
-    cg:ajouter(ui.etiquette("(le paquet interface impose Graphique)"))
+    genctl.type.infobulle = "Le projet utilise le paquet « interface » : application graphique"
   finsi
-  cg:ajouter(ui.etiquette("Distribution"))
-  genctl.options = cg:ajouter(ui.cases("Archive (.zip / .tar.gz)", "Intégrer les bibliothèques"))
-  genctl.options:cocher(1, s.distribution = "archive")
-  genctl.options:cocher(2, s.bibliotheques = "1" ou s.bibliotheques = "oui" ou s.bibliotheques = "vrai")
-  locale cd = corps:ajouter(ui.colonne())
-  cd.poids = 1
-  cd:ajouter(ui.etiquette("Générer un exécutable pour"))
-  locale libelles = {}
-  pour chaque c dans CIBLES_GEN()
-    inserer(libelles, c.libelle)
-  suivant
-  genctl.cibles = cd:ajouter(ui.cases(libelles))
-  pour i = 1 a 6
-    si CIBLES_GEN()[i].id $ s.cibles
-      genctl.cibles:cocher(i, vrai)
-    finsi
-  suivant
-  && icône : aperçu de l'image avec son cadrage (comme l'atelier natif)
-  gendlg:ajouter(ui.etiquette("Icône de l'application :"))
-  locale rang = gendlg:ajouter(ui.rangee())
+  && icône : aperçu de l'image avec son cadrage
+  pp:ajouter(ui.etiquette("Icône de l'application :"))
+  locale rang = pp:ajouter(ui.rangee())
   rang.espacement = 12
   genctl.cadrage = rang:ajouter(ui.cadrage())
   genctl.cadrage.largeurfixe = 230
@@ -104,9 +123,27 @@ procedure GENERER_DIALOGUE
   genctl.retirer.etirer = faux
   genctl.retirer.surclic = @GEN_RETIRER_ICONE
   genctl.icone = ci:ajouter(ui.etiquette(""))
+  && cibles : grille de 3 colonnes (Linux, macOS, Windows), une case par cible
+  pp:ajouter(ui.etiquette("Générer un exécutable pour :"))
+  locale grille = pp:ajouter(ui.conteneur("grille", 3))
+  genctl.cibles = {}
+  pour chaque i dans {1, 3, 5, 2, 4, 6}
+    locale cc = grille:ajouter(ui.cases(CIBLES_GEN()[i].libelle))
+    cc:cocher(1, contient(s.cibles, CIBLES_GEN()[i].id))
+    genctl.cibles[i] = cc
+  suivant
+  pp:ajouter(ui.etiquette("Distribution :"))
+  genctl.distribution = pp:ajouter(ui.radio("Fichiers dans un dossier", ;
+                                            "Archive (zip ou tgz selon l'environnement) dans un dossier"))
+  genctl.distribution.valeur = sisinon(s.distribution = "archive", 2, 1)
+  genctl.bibliotheques = pp:ajouter(ui.cases("Intégrer les bibliothèques requises"))
+  genctl.bibliotheques:cocher(1, s.bibliotheques = "1" ou s.bibliotheques = "oui" ou s.bibliotheques = "vrai")
+  genctl.bibliotheques.infobulle = "Dossier linOS, macOS ou winOS (selon la cible), bibliothèques à côté de wdlexis+ et dossier ttf"
+  locale info = pp:ajouter(ui.etiquette("Fichier principal : " + FICHIER_PRINCIPAL() + car(10) + ;
+                                        "Destination : " + fichier.joindre(dossier, "distribution")))
+  info.couleur = "#8A8F98"
   genctl.cheminicone = ""
   genctl.taille = nul
-  genctl.etat = gendlg:ajouter(ui.etiquette(""))
   && icône enregistrée (chemin relatif au projet ou absolu) et son cadrage
   si s.icone <> ""
     locale iconeabs = fichier.joindre(dossier, s.icone)      && relatif au projet…
@@ -118,27 +155,19 @@ procedure GENERER_DIALOGUE
     finsi
   finsi
   GEN_ETAT_ICONE()
-  locale rb = gendlg:ajouter(ui.rangee())
-  locale esp = rb:ajouter(ui.etiquette(""))
-  esp.poids = 1
-  locale ba = rb:ajouter(ui.bouton("Annuler", {annuler = vrai}))
-  ba.surclic = @GEN_FERMER
-  locale bs = rb:ajouter(ui.bouton("Sauver"))
-  bs.surclic = @GEN_SAUVER
-  genctl.compiler = rb:ajouter(ui.bouton("Compiler", {defaut = vrai}))
-  genctl.compiler.surclic = @GEN_COMPILER
+  genctl.details.actif = faux
 retourner
 
 fonction GEN_CHOIX()
   locale c = {}
   pour i = 1 a 6
-    si genctl.cibles:coche(i)
+    si genctl.cibles[i]:coche(1)
       inserer(c, CIBLES_GEN()[i].id)
     finsi
   suivant
   locale t = TYPES_GEN()[max(1, nombre(genctl.type.valeur) ou 1)]
-  locale r = {type = t, cibles = joindre(c, ","), archive = genctl.options:coche(1)}
-  r.bibliotheques = genctl.options:coche(2)
+  locale r = {type = t, cibles = joindre(c, ","), archive = nombre(genctl.distribution.valeur) = 2}
+  r.bibliotheques = genctl.bibliotheques:coche(1)
   r.icone = genctl.cheminicone
   r.cadrage = sisinon(r.icone <> "", genctl.cadrage.valeur, "")     && « gauche,haut,cote »
 retourner r
@@ -193,6 +222,9 @@ procedure GEN_ETAT_ICONE
 retourner
 
 procedure GEN_SAUVER
+  si genctl.lance
+    retourner
+  finsi
   locale c = GEN_CHOIX()
   && image dans le projet : chemin relatif (comme l'atelier natif)
   si c.icone <> "" et (commencepar(c.icone, dossier + "/") ou commencepar(c.icone, dossier + car(92)))
@@ -229,22 +261,142 @@ procedure GEN_COMPILER
   si c.icone <> "" et c.type = "graphique"
     cmd = cmd + " --icone=" + q + c.icone + q + " --cadrage=" + c.cadrage
   finsi
+  && options grisées, page Détails active et affichée, progression visible
+  genctl.lance = vrai
+  genctl.corps.actif = faux
+  genctl.sauver.actif = faux
   genctl.compiler.actif = faux
-  genctl.etat.libelle = "Compilation en cours… (le détail s'affiche dans la console de l'atelier)"
-  bas.valeur = 2
-  console.valeur = "$ " + cmd + car(10)
-  locale r = systeme.capturer(cmd)
-  SORTIE(r.sortie)
+  genctl.details.actif = vrai
+  genctl.progres.visible = vrai
+  genctl.etat.libelle = ""
+  genctl.onglets.valeur = 2
+  genctl.etape.libelle = "Préparation…"
+  genctl.jauge.valeur = 0
+  genctl.journal:vider()
+  genctl.journal:ajouter("$ " + cmd, "commande")
+  genctl.blanc = faux
+  genctl.debut = systeme.horloge()
+  genctl.minuterie = ui.minuterie(250, @GEN_CHRONO)
+  genctl.processus = systeme.lancer(cmd + " --journal", @GEN_LIGNE, @GEN_FIN)
+retourner
+
+fonction GEN_DUREE()
+  locale s = plancher(systeme.horloge() - genctl.debut)
+  locale m = plancher(s / 60)
+  s = s - m * 60
+retourner sisinon(m < 10, "0", "") + chaine(m) + ":" + sisinon(s < 10, "0", "") + chaine(s)
+
+procedure GEN_CHRONO(ev)
+  si gendlg <> nul et non genctl.fin
+    genctl.chrono.libelle = "⏱ " + GEN_DUREE()
+  finsi
+retourner
+
+procedure GEN_BLANC
+  si non genctl.blanc
+    genctl.journal:ajouter("")
+    genctl.blanc = vrai
+  finsi
+retourner
+
+procedure GEN_LIGNE(ev)
+  && lignes de wdlexisgen --journal : « J<tab>genre<tab>texte », « P<tab>fraction<tab>libellé »
+  si gendlg = nul
+    retourner
+  finsi
+  locale l = ev.ligne
+  locale t = car(9)
+  si commencepar(l, "P" + t)
+    locale r = souschaine(l, 3)
+    locale i = position(t, r)
+    si i > 0
+      genctl.jauge.valeur = arrondi(nombre(gauche(r, i - 1)) * 100)
+      locale lib = souschaine(r, i + 1)
+      si lib <> "" et lib <> genctl.dernieretape
+        genctl.dernieretape = lib
+        genctl.etape.libelle = lib
+      finsi
+    finsi
+    retourner
+  finsi
+  si non commencepar(l, "J" + t)
+    genctl.journal:ajouter(l)              && sortie inattendue : telle quelle
+    genctl.blanc = faux
+    retourner
+  finsi
+  locale r = souschaine(l, 3)
+  locale i = position(t, r)
+  locale genre = gauche(r, i - 1)
+  locale texte = souschaine(r, i + 1)
+  faire cas
+  cas genre = "suite"
+    genctl.journal:ajouter(texte, genctl.genre)
+  cas genre = "etape" ou genre = "ok"
+    GEN_BLANC()
+    genctl.journal:ajouter(texte, genre)
+    genctl.journal:ajouter("")
+    genctl.blanc = vrai
+  cas genre = "final"
+    GEN_BLANC()
+    genctl.journal:ajouter(texte, "ok")
+    genctl.blanc = faux
+    genctl.etape.libelle = texte
+    genctl.etape.couleur = "#3FB950"
+  cas genre = "commande"
+    genctl.journal:ajouter("$ " + texte, "commande")
+    genctl.blanc = faux
+  autrement
+    genctl.journal:ajouter(texte, genre)
+    genctl.blanc = faux
+    si genre = "erreur" et (commencepar(texte, "Génération interrompue") ou commencepar(texte, "Génération arrêtée"))
+      genctl.etape.libelle = texte
+      genctl.etape.couleur = "#F85149"
+    finsi
+  fincas
+  si genre <> "suite"
+    genctl.genre = genre
+  finsi
+retourner
+
+procedure GEN_FIN(ev)
+  && fin de wdlexisgen : bouton Annuler -> Fermer, arbre du projet à jour
+  genctl.fin = vrai
+  genctl.lance = faux
+  si genctl.minuterie <> nul
+    genctl.minuterie:arreter()
+  finsi
   si gendlg <> nul
-    genctl.compiler.actif = vrai
-    genctl.etat.libelle = sisinon(r.code = 0, "Application générée (voir le dossier distribution/ du projet).", ;
-                                  "Échec de la génération (code " + r.code + ") : voir la console.")
+    genctl.chrono.libelle = "⏱ " + GEN_DUREE()
+    si ev.code = 0
+      genctl.jauge.valeur = 100
+    sinon
+      si ev.arrete ou genctl.interrompu
+        genctl.etape.libelle = "Génération interrompue."
+      sinon
+        si genctl.etape.libelle = "Préparation…" ou non commencepar(genctl.etape.libelle, "Génération")
+          genctl.etape.libelle = "Échec de la génération (code " + chaine(ev.code) + ")."
+        finsi
+      finsi
+      genctl.etape.couleur = "#F85149"
+    finsi
+    genctl.annuler.libelle = "Fermer"
+    si genctl.fermerapres
+      GEN_FERMER()
+    finsi
   finsi
   ARBRE_PROJET()
 retourner
 
 procedure GEN_FERMER
   globale gendlg
+  si genctl <> nul et genctl.lance
+    && compilation en cours : on l'interrompt, la boîte se ferme à la fin
+    genctl.interrompu = vrai
+    genctl.fermerapres = vrai
+    genctl.etape.libelle = "Interruption…"
+    genctl.processus:ecrire("annuler")
+    retourner
+  finsi
   si gendlg <> nul
     gendlg:fermer()
   finsi
@@ -253,5 +405,9 @@ retourner
 
 procedure GEN_FERMETURE(ev)
   globale gendlg
+  si genctl <> nul et genctl.lance
+    genctl.interrompu = vrai
+    genctl.processus:ecrire("annuler")       && croix : la compilation est interrompue
+  finsi
   gendlg = nul
 retourner

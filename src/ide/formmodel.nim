@@ -134,7 +134,8 @@ proc windowEntry*(): PaletteEntry =
                events: @["surouverture", "surfermeture", "surredimension", "surtouchebas"],
                props: @[prop("titre", pkString, "Formulaire"), prop("largeur", pkInt, "640"),
                         prop("hauteur", pkInt, "480"), prop("disposition", pkEnum, "vertical", layoutChoices),
-                        prop("theme", pkEnum, "natif", themeChoices), prop("sombre", pkBool, "false")])
+                        prop("theme", pkEnum, "natif", themeChoices), prop("sombre", pkBool, "false"),
+                        prop("compacte", pkBool, "false")])
 
 proc commonProps*(): seq[PropDef] =
   @[prop("infobulle", pkString, ""), prop("visible", pkBool, "true"),
@@ -598,6 +599,7 @@ proc generateCode*(m: FormModel): string =
                "hauteur = " & valueLit(r, "hauteur"), "disposition = " & valueLit(r, "disposition")]
   if r.getProp("theme") notin ["", "natif"]: opts.add "theme = " & valueLit(r, "theme")
   if isTrue(r.getProp("sombre")): opts.add "sombre = vrai"
+  if isTrue(r.getProp("compacte")): opts.add "densite = \"compacte\""
   o.add "  f.fenetre = interface.fenetre{" & opts.join(", ") & "}"
   var body: seq[string]
   for c in r.children: genNode(c, "f.fenetre", r.getProp("disposition"), body)

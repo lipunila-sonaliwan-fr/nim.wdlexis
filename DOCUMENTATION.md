@@ -1314,9 +1314,9 @@ en C** pour chaque cible (dossier `rtc/`).
 **[Annuler]** ferme la boîte ; **[Compiler]** lance la génération : l'onglet
 **Détails** devient accessible et s'affiche, les options de l'onglet *Projet*
 sont grisées, ainsi que [Sauver] et [Compiler]. Au-dessus des boutons, le
-libellé de l'étape en cours, la jauge et le temps écoulé ; le bouton *Détails*
-passe d'un onglet à l'autre. [Annuler] interrompt alors la compilation (les
-processus de Zig sont arrêtés) et ferme la boîte.
+libellé de l'étape en cours, la jauge et le temps écoulé. [Annuler] interrompt
+alors la compilation (les processus de Zig sont arrêtés) et ferme la boîte ; la
+compilation terminée, il devient [Fermer].
 
 **Onglet Détails** : les commandes lancées et leurs retours, dans une zone de
 type shell (retour à la ligne automatique, ascenseur ; Ctrl+C ou clic droit
@@ -1387,7 +1387,13 @@ raison, wdlexis+ lui retire cet attribut et le signale en orange.
 **En ligne de commande** : `wdlexisgen <dossier_du_projet> [--type=...]
 [--cibles=linux-x64,windows-x64,...|toutes] [--archive] [--icone=image]` fait la
 même chose sans interface (utile pour l'intégration continue) ; sans option, il
-reprend les paramètres enregistrés par [Sauver].
+reprend les paramètres enregistrés par [Sauver]. Avec `--journal`, la sortie est
+faite pour un programme qui la suit : une ligne `J<tab>genre<tab>texte` par
+message (genre : `etape`, `ok`, `final`, `commande`, `avertissement`, `erreur`,
+`texte` ; `suite` pour les lignes suivantes d'un message) et
+`P<tab>fraction<tab>libellé` pour la progression ; une ligne `annuler` sur son
+entrée standard interrompt la génération. C'est ainsi que la boîte de l'atelier
+en Lexis+ affiche le journal au fil de l'eau.
 
 ### 8.2 L'atelier écrit en Lexis+
 
@@ -1416,9 +1422,11 @@ wdlexisrt exemples/atelier/principal.prg [dossier_du_projet]
 | `vueprojet.prg` | vue projet : graphe de tout le projet, une colonne par fichier (`lexis.graphe`, `ui.diagramme`) |
 | `execution.prg` | exécution, débogage, console, variables, pile d'appels |
 | `reference.prg` | référence des fonctions et paquets : recherche, tri alphabétique, fiches Markdown |
-| `generation.prg` | boîte « Générer l'application » (outil `wdlexisgen`) ; icône avec aperçu et cadrage (`ui.cadrage`) |
+| `generation.prg` | boîte « Générer l'application », même aspect que l'atelier natif : pages *Projet* et *Détails* (journal `ui.journal`), étape, jauge et chronomètre, [Annuler] devenant [Fermer] ; outil `wdlexisgen --journal` lancé par `systeme.lancer` ; icône avec aperçu et cadrage (`ui.cadrage`) |
 | `concepteur.prg` | concepteur de formulaires (menu *Conception*, chapitre 8.3) |
 | `etats.prg` | éditeur d'états PDF (menu *Conception*, chapitre 8.4) |
+| `concepteurbase.prg` | concepteur de bases DuckDB (menu *Conception*, clic sur un `.duckdb`, chapitre 8.9) ; même fichier que celui embarqué dans wdlexis+ |
+| `concepteurrad.prg` | concepteur RAD (menu *Conception*, chapitre 8.10) ; même fichier que celui embarqué dans wdlexis+ |
 | `outils.prg` | usages, formateur et conventions, tests unitaires, profileur, git |
 | `menus.prg` | menus, raccourcis, à propos |
 
@@ -1464,7 +1472,11 @@ projet qu'elle appelle. `ui.cadrage()` affiche une image avec un cadre carré à
 déplacer et redimensionner (`cd:charger(chemin, "gauche,haut,cote")`,
 `cd.valeur`) : c'est le choix de l'icône de la boîte « Générer l'application ».
 `ui.cadrage` est écrit en Nim pur (images PNG, JPEG, GIF) : il fonctionne aussi
-dans les applications générées.
+dans les applications générées. `ui.journal()` est la zone de type shell de la
+page *Détails* (`j:ajouter(texte, "etape")`, couleurs par genre de ligne), et
+`systeme.lancer(commande, @LIGNE, @FIN)` lance `wdlexisgen --journal` en
+arrière-plan : chaque ligne de sortie arrive dans `LIGNE(ev)` (`ev.ligne`),
+`p:ecrire("annuler")` interrompt la génération, `FIN(ev)` reçoit `ev.code`.
 
 Le paquet `lexis` met le langage lui-même à la portée des programmes :
 
@@ -1559,7 +1571,8 @@ la fenêtre).
   bordure), `couleur` et `fond` (avec un sélecteur de couleur).
 - Le `nom` s'applique par **Entrée** (ou à la sortie du champ). Pour la fenêtre,
   c'est le nom du formulaire : `titre`, `largeur`, `hauteur`, `disposition`,
-  `thème`, `sombre`.
+  `thème`, `sombre`, `compacte` (coché : `densité = "compacte"` dans la création
+  de la fenêtre, marges et hauteurs de contrôle réduites).
 - **Événements** : chaque événement du contrôle (`surclic`, `surchangement`,
   `sursélection`, `surdoubleclic`… ; `surouverture`, `surfermeture`… pour la
   fenêtre) a une liste :
@@ -1971,6 +1984,132 @@ wdlexisrt exemples/ardoise/principal.prg [fichier ...]
 
 Le détail est dans `exemples/ardoise/LISEZMOI.md`.
 
+### 8.9 Concepteur de bases DuckDB
+
+*Conception > Nouvelle base DuckDB…* et *Conception > Ouvrir base DuckDB…*, ou un
+clic sur un fichier `.duckdb` dans l'arbre du projet, ouvrent le **concepteur de
+bases**. Il est écrit en Lexis+ (`concepteurbase.prg`) : le même fichier sert à
+l'atelier Lexis+ et, embarqué, à wdlexis+, où il tourne dans son propre
+interpréteur (un programme peut s'exécuter ou se déboguer en même temps). Une
+seule fenêtre, mise au premier plan une fois la base choisie (`fen:premierplan()`) ;
+les boîtes de fichiers s'ouvrent dans le dossier du projet ; ouvrir une autre base
+la remplace. La base est attachée à une base
+DuckDB en mémoire (`ATTACH … AS cbN`) et deux sessions SQL y travaillent (le
+concepteur, l'onglet SQL).
+
+- **Arbre** (à gauche, filtrable) : tables (avec leurs colonnes et leur nombre de
+  lignes), vues, index, séquences, macros et schémas ; la fiche de l'objet
+  sélectionné en dessous. Clic : structure ; double-clic : données.
+- **Structure** : nom, schéma et commentaire de la table ; ses colonnes (nom,
+  type, requis, clé primaire, unique, défaut, vérification `CHECK`, commentaire),
+  ajoutées, supprimées, déplacées ; ses **index**, ses **clés étrangères** et ses
+  contraintes sur plusieurs colonnes. **Aperçu SQL** montre les instructions,
+  **Appliquer** les exécute dans une transaction : `ALTER TABLE` quand c'est
+  possible, sinon (clé primaire, unicité, contraintes, clés étrangères ou ordre
+  des colonnes modifiés) **reconstruction** de la table (nouvelle table, copie des
+  données, échange, index), après confirmation. Une erreur annule tout.
+- **Données** : 500 lignes par page, filtre (`WHERE`) et tri (`ORDER BY`),
+  saisie dans la grille, ajout et suppression de lignes ; rien n'est écrit avant
+  **Enregistrer** (Ctrl+S), qui exécute les `UPDATE`, `INSERT` et `DELETE` dans
+  une transaction. Une cellule vide vaut `NULL`. Les vues sont en lecture seule.
+- **SQL** : éditeur de scripts (instructions séparées par `;`), exécution du
+  script ou de la sélection (F9, Ctrl+Entrée), plan (`EXPLAIN`), arrêt, résultat
+  (1 000 lignes) exportable en CSV, scripts ouverts et enregistrés.
+- **Schéma** : diagramme entité-relation (tables, colonnes, clés primaires et
+  étrangères, vues en option) ; double-clic : la structure de la table.
+- **DDL** : définition SQL de l'objet sélectionné, copiable dans l'onglet SQL.
+- **Informations** : version de DuckDB, tailles du fichier, de la base et du
+  journal, blocs, mémoire, tableau des tables ; **Compacter** (point de contrôle) ;
+  **Statistiques de la table** (`SUMMARIZE`).
+- Menus **Base** (nouvelle, ouvrir, fermer, actualiser F5, informations,
+  compacter, exporter la base dans un dossier — `EXPORT DATABASE`, Parquet —,
+  importer un dossier exporté, exporter le schéma en SQL), **Table** (nouvelle,
+  structure, renommer, dupliquer avec ses contraintes et ses données, vider,
+  supprimer, importer CSV / Parquet / JSON dans une table nouvelle ou existante,
+  exporter en CSV / Parquet / JSON), **Objets** (vue, index, séquence, macro,
+  schéma ; supprimer), **Données**, **Requête**, **Affichage**.
+
+Limite de DuckDB : modifier une colonne indexée d'une ligne revient à la supprimer
+puis la réinsérer, ce qui est refusé quand une autre table la référence par une
+clé étrangère ; le concepteur l'explique quand cela arrive.
+
+### 8.10 Concepteur RAD
+
+*Conception > Concepteur RAD…* produit une application de gestion à partir d'une
+base DuckDB : fenêtres de saisie, fiches de consultation, formulaires de
+recherche, états imprimés, menus et code d'accès aux données, le tout en Lexis+
+lisible et modifiable, dans le dossier `RAD/` du projet. Comme le concepteur de
+bases, il est écrit en Lexis+ (`concepteurrad.prg`, même fichier dans l'atelier
+Lexis+) et tourne dans son propre interpréteur.
+
+**Analyse.** Le bouton **Base…** choisit la base (ouverte en lecture seule) ;
+l'arbre de gauche en montre les tables et les vues, leurs champs (type, clé,
+obligatoire, valeur par défaut, clé étrangère), leurs relations (mère, filles
+1.n) et la liste des relations ; la fiche dessous résume l'objet sélectionné.
+
+**Choix.** Un double-clic (ou **Ajouter ›**) place une table ou une vue dans la
+grille de droite ; **Tout ajouter** y met toutes les tables ; **Retirer** enlève
+la ligne sélectionnée. Une table mère d'une relation 1.n amène ses tables filles,
+en lignes décalées (« ↳ lignes (numero) »). Chaque ligne a quatre options, en
+colonnes : *Saisir* (fenêtre de saisie), *Voir* (fiche de consultation), *Trouver*
+(formulaire de recherche), *Éditer* (état imprimé), chacune avec sa case et son
+bouton **\***. Le bouton ouvre la liste des champs de la table à cocher pour
+cette option (tous par défaut) : il affiche alors `*` si tous sont retenus, sinon
+le nombre retenu sur le total (`4/7`). Une vue se consulte, se recherche et
+s'édite, mais ne se saisit pas.
+
+**Annuler** abandonne les choix et ferme le concepteur ; **Générer**, après
+confirmation (avec les points à vérifier : champs obligatoires non retenus dans
+une saisie, filles sans fenêtre mère), remplace les fichiers `rad-*.prg` du
+dossier `RAD/` et garde les choix dans `RAD/rad-config.json` (repris à la
+prochaine ouverture de la même base).
+
+**Fichiers générés** (option : `saisir`, `voir`, `trouver`, `editer`) :
+
+| Fichier | Contenu |
+| --- | --- |
+| `rad-<table>-<option>-form.prg` | fenêtre (saisie, fiche, recherche) : `RAD_<TABLE>_<OPTION>_FORM()` |
+| `rad-<table>-<option>-code.prg` | son code : `RAD_<TABLE>_<OPTION>(…)` l'ouvre ; gestionnaires, description des champs |
+| `rad-<table>-editer-etat.prg` | état imprimé (paquet `rapport`) : `ETAT_RAD_<TABLE>_EDITER()` |
+| `rad-<table>-editer-code.prg` | `RAD_<TABLE>_EDITER(filtre, lignes)` : PDF affiché dans une fenêtre |
+| `rad-<table>-crud-code.prg` | accès aux données : `_CLES`, `_LIRE`, `_LISTE`, `_CLE_DE`, `_CREER`, `_MODIFIER`, `_SUPPRIMER`, listes des clés étrangères `_CHOIX_<COLONNE>` |
+| `rad-<mère>-<fille>-<option>-….prg` | options d'une table fille, ouvertes depuis sa mère |
+| `rad-menu-form.prg`, `rad-menu-code.prg` | fenêtre principale : un menu (et une rangée de boutons) par table |
+| `rad-commun-code.prg` | moteur commun (navigation, champs, filles, recherche, états) et `RAD_OUVRE` |
+
+`RAD_OUVRE()` ouvre la fenêtre principale sur la base analysée (cherchée d'abord
+dans le dossier du programme) ; `RAD_OUVRE(chemin)` sur une autre base de même
+structure ; *Fichier > Ouvrir une autre base…* en change en cours de route. Les
+noms des procédures suivent ceux des fichiers (`rad-clients-saisir-code.prg` :
+`RAD_CLIENTS_SAISIR`).
+
+**Saisie.** Barre de navigation (`<<`, `<`, position, `>`, `>>`), **Ajouter**,
+**Modifier**, **Supprimer** (après confirmation), **Enregistrer** et **Annuler** ;
+les champs ne sont modifiables qu'en ajout ou en modification (la clé, en
+modification, et une clé à valeur par défaut restent en lecture) ; les champs
+obligatoires sont marqués « * » ; une clé étrangère se choisit dans une liste
+déroulante (valeur et premier champ texte de la table mère) ; un nombre accepte la
+virgule décimale ; une modification n'écrit que les colonnes changées. Sous les
+champs, **une grille par table fille** montre les enregistrements rattachés à
+celui qui est affiché, avec les boutons des options retenues pour la fille :
+*Ajouter* (saisie d'une nouvelle fille, colonnes de la relation remplies et
+verrouillées), *Saisir*, *Voir* (la fille sélectionnée), *Trouver* (recherche
+parmi les filles), *Éditer* (état des filles) ; double-clic : saisie, sinon
+fiche. La fiche de consultation montre les mêmes grilles (sans saisie).
+
+**Recherche.** Un critère par champ retenu (texte : contient ; autres : commence
+par ; logique : oui / non), **Chercher**, **Effacer**, résultats en grille (1000
+au plus) ; **Saisir**, **Voir** (ou double-clic) ouvrent l'enregistrement
+sélectionné, **Éditer la liste** imprime les résultats.
+
+**États.** En-tête (titre, date, nombre d'enregistrements, titres des colonnes),
+une ligne par enregistrement (paysage au-delà de six champs), pied paginé ; le PDF
+s'ouvre dans la visionneuse PDFium.
+
+Une table sans clé primaire est parcourue par son `rowid` ; les tables d'un autre
+schéma que `main` sont préfixées (`rad-ventes_factures-…`). `RAD_OUVRE` ouvre la
+base comme base du programme (`ouvrirbase`).
+
 ## 9. Le runtime
 
 ```
@@ -2082,7 +2221,7 @@ Fonctions intégrées de Lexis+
 | `appeler(@proc, ...)` | Appelle une procédure référencée. |
 | `json(v)` | Texte JSON d'une valeur. |
 | `dejson(s)` | Valeur d'un texte JSON (clefs d'objets en majuscules). |
-| `requête(sql, ...)` | Liste des lignes d'une requête DuckDB (paramètres « ? ») ; l'interpréteur est libéré pendant l'exécution. |
+| `requête(sql, ...)` | Liste des lignes d'une requête DuckDB (paramètres « ? », un par argument ou tous dans une liste construite par le programme : `requête(sql, {a, b})`) ; l'interpréteur est libéré pendant l'exécution. |
 | `valeursql(sql, ...)` | Première valeur de la première ligne, ou nul. |
 | `sessionsql()` | Nouvelle session SQL (sa propre connexion sur la base) : `s:requête(sql, ...)`, `s:lancer(sql, @FIN, [params])`, `s:annuler()`, `s:occupée()`, `s:durée()`, `s:sql()`, `s:fermer()` (voir 4.1). |
 | `interromprebase()` | Interrompt la requête en cours de la base du programme. |
@@ -2143,6 +2282,7 @@ Système d'exploitation - toujours disponible.
 | `système.fixerenv(nom, valeur)` | Définit une variable d'environnement. |
 | `système.exécuter(commande)` | Exécute une commande système ; renvoie son code de retour. |
 | `système.capturer(commande)` | Exécute une commande ; renvoie {sortie, code}. |
+| `système.lancer(commande, [@LIGNE], [@FIN])` | Lance une commande en arrière-plan (sans fenêtre d'invite sous Windows) ; LIGNE(ev) reçoit chaque ligne de sortie (ev.ligne), FIN(ev) le code de retour (ev.code, ev.arrete). Renvoie un processus : p:ecrire(texte) (entrée standard), p:arreter(), p:actif(), p:code(). |
 | `système.supprimer(chemin)` | Supprime un fichier ou un dossier. |
 | `système.renommer(ancien, nouveau)` | Renomme un fichier. |
 | `système.nomtemporaire()` | Nom de fichier temporaire. |
@@ -2830,7 +2970,7 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `interface.saisie(texte \| {texte=, indication=, multiligne=, motdepasse=})` | Champ de saisie ; `motdepasse = vrai` : caractères masqués, copie interdite. |
 | `interface.demandersecret(message, [{mémoriser=, coche=, titre=}])` | Boîte de saisie masquée (mot de passe), avec une case à cocher facultative (`mémoriser` : son libellé) ; nul si annulée, sinon `{valeur, mémoriser}`. |
 | `interface.cases(option, ...)` | Cases à cocher ; valeur = masque de bits. |
-| `interface.radio(option, ...)` | Boutons radio ; valeur = index choisi. |
+| `interface.radio(option, ...)` | Boutons radio ; valeur = index choisi ; horizontal = vrai : sur une ligne. |
 | `interface.liste([multi])` | Liste. |
 | `interface.combo(élément, ...)` | Liste déroulante. |
 | `interface.tableau()` | Tableau simple. |
@@ -2865,7 +3005,7 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `interface.confirmer(message, [icône])` | OK / Annuler ; renvoie un logique. |
 | `interface.demander(message, [défaut])` | Saisie d'un texte. |
 | `interface.ouvrirfichier{titre=, filtre=, dossier=}` | Choix d'un fichier à ouvrir ; nul si annulé. |
-| `interface.enregistrerfichier{nom=, filtre=}` | Choix d'un fichier à enregistrer ; nul si annulé. |
+| `interface.enregistrerfichier{titre=, dossier=, nom=, filtre=}` | Choix d'un fichier à enregistrer ; nul si annulé. |
 | `interface.rechercher{texte=, remplacement=, remplacer=, casse=, motentier=}` | Boîte Rechercher (et Remplacer) ; renvoie `{action, texte, remplacement, casse, motentier, arrière}` ou nul ; `action` : chercher, remplacer, toutremplacer. |
 | `interface.couleur(["#RRGGBB"])` | Sélecteur de couleur. |
 | `interface.police([famille], [taille])` | Sélecteur de police : {famille, taille, gras, italique}. |
@@ -2878,6 +3018,7 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `fen:agrandir()` | Agrandit (maximise) la fenêtre ; aussi `fen:maximiser()`. |
 | `fen:réduire()` | Réduit (minimise) la fenêtre dans le Dock ou la barre des tâches ; aussi `fen:minimiser()`. |
 | `fen:restaurer()` | Rend à la fenêtre sa taille normale (après agrandir, réduire ou plein écran). |
+| `fen:premierplan()` | Met la fenêtre au premier plan (aussi juste après sa création, ou après une boîte de dialogue). |
 | `fen:pleinécran([actif])` | Plein écran ; `fen:pleinécran(faux)` : retour à la fenêtre normale. |
 | `fen.étatfenêtre` | État de la fenêtre : `normale`, `agrandie`, `reduite` ou `pleinecran` (lecture et écriture). Un changement d'état déclenche `surredimension` (`ev.texte` : le nouvel état). |
 | `fen:fixerthème(nom, [sombre], [densité])` | Change le thème (densité : `compacte`). |
@@ -2977,6 +3118,9 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `toile:grille{taille=, visible=, magnétisme=, objets=}` · `toile:guide("v" \| "h", position)` · `toile:zoom([%])` · `toile:ajuster([largeur])` · `toile:dimensions([l, h])` · `toile:fond(couleur)` | Vue et planche. |
 | `toile:annuler()` · `toile:rétablir()` · `toile:historique()` · `toile:mémoriser()` · `toile:action()` · `toile:png(chemin[, largeur])` · `toile:versécran(x, y)` · `toile:versscène(x, y)` | Historique, dernière action, rendu PNG, conversions de repères. |
 | `toile:chargerpages({svg...}, {colonnes=, écart=, légendes=, choisie=, garderposition=})` | Planche de pages ou de vignettes (aperçu de document, trieuse de diapositives, plateau de storyboard) : chaque page est le groupe `page-N`. |
+| `interface.journal()` | Journal coloré de type shell (fond sombre, une couleur par ligne, retour à la ligne, suit la fin tant qu'on ne remonte pas ; Ctrl+C ou clic droit : copie). |
+| `journal:ajouter(texte, [genre])` | Ajoute une ou plusieurs lignes ; genre : etape (jaune), ok (vert), commande (bleu-gris), avertissement (orange), erreur (rouge), texte (défaut). |
+| `journal:vider()` / `journal:texte()` | Efface le journal / tout son texte. |
 | `interface.cadrage([texte])` | Cadrage carré d'une image (choix de l'icône d'une application ; images PNG, JPEG, GIF) : l'image entière avec un cadre ; glisser dans le cadre le déplace, la molette ou le coin bas droit change sa taille, un clic hors du cadre le centre là. `valeur` (ou `ev.texte` de `surchangement`) : « gauche,haut,cote » en fractions de l'image. |
 | `cadrage:charger(chemin, [cadrage])` | Affiche l'image avec le cadrage « gauche,haut,cote » (défaut : le plus grand carré centré) ; renvoie {largeur, hauteur}, nul si l'image est illisible. |
 | `cadrage:vider()` | Retire l'image. |
@@ -3028,7 +3172,7 @@ Voir le chapitre 8.2.
 | `lexis.paquets()` | Paquets disponibles : liste de `{nom, description, global}`. |
 | `lexis.motsclés()` | Mots-clés du langage. |
 | `lexis.exécuter(chemin, [{arguments=, sursortie=, surdemande=, surfin=, déboguer=, pasàpas=, pointsarrêt=, surpause=, profil=, surprofil=}])` | Exécute un `.prg` dans un interpréteur séparé, sans bloquer l'appelant ; renvoie l'exécution. `sursortie(texte)`, `surdemande(invite)`, `surfin(ev)` avec `ev = {ok, message, source, ligne}`. Débogage : `pointsarrêt = {{source=, lignes={…}}}`, `pasàpas` (pause sur la première instruction), `surpause(ev)` avec `ev = {source, ligne, pile, globales}` ; `pile[1]` est le cadre courant `{nom, source, ligne, variables}`, chaque variable `{nom, valeur, genre, portée, table}`. Profil : `profil = vrai` ou `surprofil(rapport)` (rapport du paquet `profileur`, reçu avant `surfin`). |
-| `lexis.outil(nom)` | Chemin d'un outil livré à côté du runtime (`wdlexisgen`…) ; nul s'il est absent. |
+| `lexis.outil(nom)` | Chemin d'un outil livré avec le runtime (`wdlexisgen`…), cherché comme la chaîne de génération de wdlexis+ : à côté de l'exécutable, dans `Contents/Resources` d'un paquet macOS (`.app`), dans leur sous-dossier `gen/<cible>` (`macos-arm64`…), puis dans le dossier parent ; nul s'il est absent. |
 | `lexis.définition(source, ligne, colonne, [{nom=, projet=}])` | Définition du symbole à cette position (procédure, locale, globale, paramètre) dans le texte et le projet : liste de `{chemin, ligne, colonne, longueur, genre, déclaration, code}`. |
 | `lexis.usages(source, ligne, colonne, [{nom=, projet=}])` | Usages du symbole (déclarations, appels, lectures, affectations, `@NOM`), même forme. |
 | `lexis.infobulle(source, ligne, colonne, [{nom=, projet=}])` | Texte d'infobulle du nom à cette position ; nul sinon. |

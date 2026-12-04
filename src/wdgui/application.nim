@@ -561,6 +561,9 @@ proc tick() =
 
 proc uiLoop() {.thread.} =
   {.cast(gcsafe).}:
+    # Windows : SDL_RaiseWindow passe vraiment la fenêtre au premier plan (sans cela, après
+    # une boîte de dialogue du système, Windows se contente de faire clignoter la barre des tâches)
+    discard SDL_SetHint("SDL_FORCE_RAISEWINDOW", "1")
     if not SDL_Init(SDL_INIT_VIDEO):
       stderr.writeLine("wdgui: SDL_Init échec: ", $SDL_GetError())
       quitFlag.store(true)
@@ -587,6 +590,12 @@ proc uiLoop() {.thread.} =
             destroyWindow(f)
           elif not f.closed and f.sdlWin == nil: realize(f)
           if f.opened and f.stateRequested: applyStateRequest(f)
+          if f.opened and f.raiseCount > 0 and SDL_GetTicks() >= f.raiseAt:
+            # premier plan : répété (0, 150, 300 ms) car la fermeture d'une boîte de dialogue
+            # du système ou le relâchement du clic peuvent rendre la main à l'autre fenêtre
+            discard SDL_RaiseWindow(f.sdlWin)
+            dec f.raiseCount
+            f.raiseAt = SDL_GetTicks() + 150
           if f.opened: inc openCount
         if openCount > 0: hadWindow = true
         elif hadWindow: finished = true

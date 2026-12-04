@@ -27,7 +27,8 @@ retourner { ;
            "Conflits : garder la version fusionnée", "Conflits : garder les deux", "Abandonner la fusion", ;
            "-", "Valider (commit)…"}}, ;
   {"Conception", {"Vue projet…", "Vue blueprint du fichier courant", "-", "Nouveau formulaire pour le fichier courant…", "Ouvrir un formulaire…", ;
-                  "Concepteur de formulaires", "-", "Nouvel état…", "Ouvrir un état…"}}, ;
+                  "Concepteur de formulaires", "-", "Nouvel état…", "Ouvrir un état…", "-", ;
+                  "Nouvelle base DuckDB…", "Ouvrir base DuckDB…", "Concepteur RAD…"}}, ;
   {"Affichage", {"Agrandir la police (Ctrl++)", "Réduire la police (Ctrl+-)", ;
                  "Taille de police par défaut (Ctrl+0)", "Minicarte afficher / masquer", ;
                  "Thème sombre / clair", "-", ;
@@ -184,6 +185,12 @@ procedure MENU(ev)
     ETAT_NOUVEAU()
   cas choix = "Ouvrir un état…"
     ETAT_CHOISIR()
+  cas choix = "Nouvelle base DuckDB…"
+    CB_OUVRIR("", vrai, reglages.sombre, dossier)        && concepteur de bases (concepteurbase.prg)
+  cas choix = "Ouvrir base DuckDB…"
+    CB_OUVRIR("", faux, reglages.sombre, dossier)
+  cas choix = "Concepteur RAD…"
+    CR_OUVRIR("", reglages.sombre, dossier, @ARBRE_PROJET)   && concepteur RAD (concepteurrad.prg)
   && Affichage
   cas choix = "Projet - Structure - ... : afficher / masquer"
     GAUCHE_BASCULER(nul)
@@ -231,7 +238,7 @@ procedure MENU(ev)
   cas choix = "Référence des fonctions et paquets"
     AFFICHER_OUTILS(3)
   cas choix = "À propos"
-    ui.alerte("wdlexis+ [S]tudio 2.1.9\nAtelier du langage Lexis+\n" +
+    ui.alerte("wdlexis+ [S]tudio 2.2.0\nAtelier du langage Lexis+\n" +
               "Développez naturellement vos applications métier\n\n" +
               "Tous droits réservés 2026 - Jean-Marc QUÉRÉ\n" +
               "⛶ https://sonaliwan.fr  ✉ metalab (at) sonaliwan.fr\n" +

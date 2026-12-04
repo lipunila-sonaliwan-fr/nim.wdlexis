@@ -57,6 +57,7 @@ from ../ide/cropviewpure import PureCropView, newPureCropView, loadCropImage, pa
 from ../ide/formmodel import isFormFile
 from ../ide/etats import isReportFile
 from ../ide/imagedecode import decodeImageFile, RgbaImage
+from ../ide/shellview import newShellView, shellAppend, shellClear, shellText, ShellStep, ShellOk, ShellCmd, ShellWarn, ShellErr, ShellFg
 from std/unicode import runeOffset
 
 type
@@ -248,9 +249,9 @@ proc stateOf(s: string): typeof(csActive) =
   of "lecture", "lectureseule", "readonly": csReadOnly
   else: csActive
 
-# ---------------------------------------------------------------------------
+# 
 # Accès aux propriétés (getters/setters de l'API par identifiant)
-# ---------------------------------------------------------------------------
+# 
 
 template defGetter(pname, field, conv: untyped) =
   proc pname(id: ControlId): Value =
@@ -423,6 +424,12 @@ proc setProp(L: Interp, c: UiCtl, key: string, v: Value) =
     if c.family == "fenetre":
       let th = themeOf(L.tostr(v), false)
       setAny(id.theme, th, key)
+  of "horizontal":
+    # boutons radio sur une ligne (à fixer avant l'ajout au conteneur)
+    let b = truthy(v)
+    if c.ctl.isNil or not (c.ctl of RadioButton): unsupported(key)
+    guarded: RadioButton(c.ctl).horizontal = b
+    requestRedraw(id)
   of "ancrage", "poids", "largeurfixe", "hauteurfixe", "etirer", "marge", "espacement", "colonnes":
     var o = c.ctl
     if o.isNil and c.family == "fenetre" and key in ["marge", "espacement"] and c.win != nil:
@@ -1020,6 +1027,9 @@ proc defineMethods() =
   mfn "fenetre", "reduire", stateMethod("reduire", wsMinimized)
   mfn "fenetre", "minimiser", stateMethod("minimiser", wsMinimized)
   mfn "fenetre", "restaurer", stateMethod("restaurer", wsNormal)
+  mfn "fenetre", "premierplan", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # fen:premierplan() : fenêtre au premier plan (aussi juste après sa création).
+    raiseWindow(L.self(a, "premierplan").id)
   mfn "fenetre", "pleinecran", proc (L: Interp, a: seq[Value]): seq[Value] =
     # fen:pleinecran() ou fen:pleinecran(vrai) : plein écran ; fen:pleinecran(faux) : fenêtre normale.
     setWindowState(L.self(a, "pleinecran").id, if optBool(a, 2, true): wsFullscreen else: wsNormal)
@@ -2086,6 +2096,32 @@ proc defineMethods() =
     let b = optBool(a, 2, true)
     L.withDiagram(a, "deplacable", c):
       c.movable = b
+  # journal coloré, de type shell (ui.journal)
+  mfn "journal", "ajouter", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # j:ajouter(texte, [genre]) : genre = etape (jaune), ok (vert), commande (bleu-gris),
+    # avertissement (orange), erreur (rouge), texte (défaut, blanc).
+    let c0 = L.self(a, "ajouter")
+    if c0.family != "journal": rtError("« ajouter » : journal attendu")
+    let t = L.tostr(arg(a, 2))
+    let g = if arg(a, 3).kind == vkStr: a[2].s else: ""
+    let col = case g
+      of "etape", "étape": ShellStep
+      of "ok", "fait", "final": ShellOk
+      of "commande": ShellCmd
+      of "avertissement", "avert": ShellWarn
+      of "erreur": ShellErr
+      else: ShellFg
+    shellAppend(c0.id, t, col)
+    wakeUI()
+  mfn "journal", "vider", proc (L: Interp, a: seq[Value]): seq[Value] =
+    let c0 = L.self(a, "vider")
+    if c0.family != "journal": rtError("« vider » : journal attendu")
+    shellClear(c0.id)
+    wakeUI()
+  mfn "journal", "texte", proc (L: Interp, a: seq[Value]): seq[Value] =
+    let c0 = L.self(a, "texte")
+    if c0.family != "journal": rtError("« texte » : journal attendu")
+    @[strV(shellText(c0.id))]
   # cadrage d'image (ui.cadrage)
   mfn "cadrage", "charger", proc (L: Interp, a: seq[Value]): seq[Value] =
     # cd:charger(chemin, ["gauche,haut,cote"]) : affiche l'image ; sans cadrage, le plus grand carré centré.
@@ -2699,6 +2735,9 @@ proc openInterface(L: Interp): Value =
     c.snapGrid = optField(o, "magnetisme", false)
     c.gridSize = optField(o, "taillegrille", 10.0)
     @[L.newCtl(c, "toile")]
+  m.fn "journal", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # Journal coloré sur fond sombre (génération, commandes) : suit la fin, copie par Ctrl+C.
+    @[L.newCtl(newShellView(), "journal")]
   m.fn "cadrage", proc (L: Interp, a: seq[Value]): seq[Value] =
     # Cadrage carré d'une image (icône) : glisser le cadre, molette ou coin pour sa taille.
     let o = optsArg(a, 1)
@@ -2797,7 +2836,8 @@ proc openInterface(L: Interp): Value =
     let o = optsArg(a, 1)
     var p = ""
     L.blocking:
-      p = saveFileDialog(defaultName = optField(o, "nom", ""),
+      p = saveFileDialog(title = optField(o, "titre", "Enregistrer sous"), folder = optField(o, "dossier", ""),
+                         defaultName = optField(o, "nom", ""),
                          filter = optField(o, "filtre", "Tous les fichiers|*"))
     @[(if p.len > 0: strV(p) else: nilV)]
   m.fn "rechercher", proc (L: Interp, a: seq[Value]): seq[Value] =
@@ -2835,7 +2875,7 @@ proc openInterface(L: Interp): Value =
   tableV(m)
 
 const uiDocs = [
-  "interface.fenêtre{titre=, largeur=, hauteur=, disposition=, thème=, sombre=, x=, y=, état=, parent=, modale=}", "Crée une fenêtre. disposition : vertical, horizontal, grille, flux, bordure, pile, absolue ; thème : windows, macos, linux, natif ; x, y : position à l'écran (sinon centrée) ; état : normale, agrandie, reduite ou pleinecran à l'ouverture ; parent = fenêtre : rattachée à celle-ci (centrée dans son tiers supérieur, fermée avec elle ; modale = vrai : bloque les autres fenêtres).",
+  "interface.fenêtre{titre=, largeur=, hauteur=, disposition=, thème=, sombre=, densité=, x=, y=, état=, parent=, modale=}", "Crée une fenêtre. disposition : vertical, horizontal, grille, flux, bordure, pile, absolue ; thème : windows, macos, linux, natif ; densité : compacte (marges et hauteurs réduites) ou normale ; x, y : position à l'écran (sinon centrée) ; état : normale, agrandie, reduite ou pleinecran à l'ouverture ; parent = fenêtre : rattachée à celle-ci (centrée dans son tiers supérieur, fermée avec elle ; modale = vrai : bloque les autres fenêtres).",
   "fenêtre:agrandir()", "Agrandit (maximise) la fenêtre ; aussi fen:maximiser(). fen.étatfenêtre vaut alors « agrandie ».",
   "fenêtre:réduire()", "Réduit (minimise) la fenêtre dans le Dock ou la barre des tâches ; aussi fen:minimiser().",
   "fenêtre:restaurer()", "Rend à la fenêtre sa taille normale (après agrandir, réduire ou plein écran).",
@@ -2851,7 +2891,7 @@ const uiDocs = [
   "interface.demandersecret(message, [{mémoriser=, coche=, titre=}])", "Saisie masquée (mot de passe) avec case « mémoriser » facultative ; nul si annulée, sinon {valeur, mémoriser}.",
   "interface.saisie(texte | {texte=, indication=, multiligne=, motdepasse=})", "Champ de saisie (motdepasse = vrai : caractères masqués, copie interdite).",
   "interface.cases(option, ...)", "Cases à cocher ; valeur = masque de bits.",
-  "interface.radio(option, ...)", "Boutons radio ; valeur = index choisi.",
+  "interface.radio(option, ...)", "Boutons radio ; valeur = index choisi ; horizontal = vrai : sur une ligne.",
   "interface.liste([multi])", "Liste.", "interface.combo(élément, ...)", "Liste déroulante.",
   "interface.tableau()", "Tableau simple.", "interface.arbre()", "Arbre.",
   "interface.grille{multi=, remplissage=\"programme|manuel|automatique\"}", "Grille de saisie.",
@@ -2879,7 +2919,7 @@ const uiDocs = [
   "interface.confirmer(message, [icône])", "OK / Annuler ; renvoie un logique.",
   "interface.demander(message, [défaut])", "Saisie d'un texte.",
   "interface.ouvrirfichier{titre=, filtre=, dossier=}", "Choix d'un fichier à ouvrir ; nul si annulé.",
-  "interface.enregistrerfichier{nom=, filtre=}", "Choix d'un fichier à enregistrer ; nul si annulé.",
+  "interface.enregistrerfichier{titre=, dossier=, nom=, filtre=}", "Choix d'un fichier à enregistrer ; nul si annulé.",
   "interface.rechercher{texte=, remplacement=, remplacer=, casse=, motentier=}", "Boîte Rechercher (et Remplacer) ; renvoie {action, texte, remplacement, casse, motentier, arrière} ou nul. action : chercher, remplacer, toutremplacer.",
   "interface.couleur([\"#RRGGBB\"])", "Sélecteur de couleur.",
   "interface.police([famille], [taille])", "Sélecteur de police : {famille, taille, gras, italique}.",
@@ -2982,6 +3022,10 @@ const uiDocs = [
   "concepteur:supprimer()", "Supprime l'élément sélectionné.", "concepteur:monter()", "Plus tôt dans l'ordre d'affichage.",
   "concepteur:descendre()", "Plus tard dans l'ordre d'affichage.", "concepteur:sortir()", "Sort l'élément de son conteneur.",
   "interface.état{projet=, fichier= | nom=}", "Canevas de l'éditeur d'états : zones à l'échelle, glisser-déposer, poignées, repères, hauteur des zones. fichier : etat_<nom>.prg à rouvrir ; nom : état neuf. sursélection : sélection ; surchangement : état modifié à la souris ou au clavier.",
+  "interface.journal()", "Journal coloré de type shell (fond sombre, une couleur par ligne, retour à la ligne, suit la fin tant qu'on ne remonte pas ; Ctrl+C ou clic droit : copie).",
+  "journal:ajouter(texte, [genre])", "Ajoute une ou plusieurs lignes ; genre : etape (jaune), ok (vert), commande (bleu-gris), avertissement (orange), erreur (rouge), texte (défaut).",
+  "journal:vider()", "Efface le journal.", "journal:texte()", "Tout le texte du journal.",
+  "fenêtre:premierplan()", "Met la fenêtre au premier plan (aussi juste après sa création, ou après une boîte de dialogue).",
   "interface.cadrage([texte])", "Cadrage carré d'une image (choix de l'icône d'une application ; images PNG, JPEG, GIF) : l'image entière avec un cadre ; glisser dans le cadre le déplace, la molette ou le coin bas droit change sa taille, un clic hors du cadre le centre là. valeur (ou ev.texte de surchangement) : « gauche,haut,cote » en fractions de l'image. texte : affiché sans image.",
   "cadrage:charger(chemin, [cadrage])", "Affiche l'image (png, jpg, bmp, gif…) avec le cadrage « gauche,haut,cote » (défaut : le plus grand carré centré) ; renvoie {largeur, hauteur}, nul si l'image est illisible (formats : PNG, JPEG non progressif, GIF).",
   "cadrage:vider()", "Retire l'image.", "cadrage:image()", "Vrai si une image est affichée.",
