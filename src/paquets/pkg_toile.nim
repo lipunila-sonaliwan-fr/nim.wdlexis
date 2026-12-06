@@ -208,6 +208,90 @@ proc defineToileMethods() =
     try: writeFile(path, encodePngPure(imagedecode.RgbaImage(w: w, h: h, px: px)))
     except IOError, OSError: return @[boolV(false)]
     @[boolV(true)]
+  mfn "toile", "contours", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # contours([ids], [précision=0.05]) : formes aplaties en polylignes, coordonnées de la scène
+    # (rotation comprise) : {{id, calque, genre, ferme, points = {x1, y1, x2, y2, ...}}, ...}.
+    # Un texte donne sa boîte (pas les glyphes) ; les formes masquées sont ignorées.
+    let ids = L.idsArg(a, 2)
+    let tol = max(0.005, L.optNum(a, 3, "contours", 0.05))
+    let k = 0.25 / tol
+    let t = newLTable()
+    L.withToile(a, "contours", c):
+      for sh in c.scene.shapes:
+        if ids.len > 0 and sh.id notin ids: continue
+        if ids.len == 0 and (sh.hidden or not c.scene.layerVisible(sh)): continue
+        let polys = outline(sh, scaleM(k, k))
+        for i, poly in polys:
+          if poly.len < 2: continue
+          let e = newLTable()
+          e.set("id", strV(sh.id))
+          e.set("calque", strV(sh.layer))
+          e.set("genre", strV($sh.kind))
+          var closed = sh.kind notin {vkLine, vkPath}
+          if sh.kind == vkPath and i < sh.subs.len: closed = sh.subs[i].closed
+          e.set("ferme", boolV(closed))
+          let pts = newLTable()
+          for q in poly:
+            pts.arr.add numV(round(q.x / k * 10000) / 10000)
+            pts.arr.add numV(round(q.y / k * 10000) / 10000)
+          e.set("points", tableV(pts))
+          t.arr.add tableV(e)
+    @[tableV(t)]
+  mfn "toile", "rendu", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # rendu(chemin, largeur_px, hauteur_px, {x, y, largeur, hauteur, ids, noir = vrai, images = vrai})
+    # PNG d'une zone de la scène (fond blanc) ; noir : formes pleines en noir (gravure en remplissage),
+    # lignes ouvertes tracées en noir ; images = faux les écarte.
+    let path = L.programPath(L.checkStr(a, 2, "rendu"))
+    let w = max(1, int(L.checkNum(a, 3, "rendu")))
+    let h = max(1, int(L.checkNum(a, 4, "rendu")))
+    if w.int64 * h.int64 > 80_000_000: rtError("rendu : image trop grande")
+    let o = optsArg(a, 5)
+    let noir = optField(o, "noir", true)
+    let avecImages = optField(o, "images", true)
+    var ids: seq[string]
+    let iv = field(o, "ids")
+    if iv.kind == vkTable:
+      for i in 1 .. iv.t.rawLen: ids.add L.tostr(iv.t.rawGet(intV(i)))
+    var sc: VScene
+    L.withToile(a, "rendu", c):
+      sc = c.scene.cloneScene
+    let zx = optField(o, "x", 0.0)
+    let zy = optField(o, "y", 0.0)
+    let zw = optField(o, "largeur", sc.width)
+    let zh = optField(o, "hauteur", sc.height)
+    var sub = VScene(width: zw, height: zh, background: "#ffffff", layers: sc.layers, base: sc.base)
+    for sh in sc.shapes:
+      if ids.len > 0 and sh.id notin ids: continue
+      if ids.len == 0 and (sh.hidden or not sc.layerVisible(sh)): continue
+      if sh.kind == vkImage and not avecImages: continue
+      let n = sh.clone
+      n.hidden = false
+      n.opacity = 1
+      n.shadow = false
+      if noir and n.kind != vkImage:
+        var open = n.kind == vkLine
+        if n.kind == vkPath:
+          open = true
+          for sb in n.subs:
+            if sb.closed: open = false
+        if open:
+          n.fill = "none"
+          n.stroke = "#000000"
+          n.strokeWidth = max(n.strokeWidth, 0.1)
+        else:
+          n.fill = "#000000"
+          n.stroke = "none"
+      n.moveShape(-zx, -zy)
+      sub.shapes.add n
+    sub.layers = @[]
+    for ly in sc.layers:
+      var l2 = ly
+      l2.visible = true
+      sub.layers.add l2
+    let px = renderToRgba(sub, w, h)
+    try: writeFile(path, encodePngPure(imagedecode.RgbaImage(w: w, h: h, px: px)))
+    except IOError, OSError: return @[boolV(false)]
+    @[boolV(true)]
   mfn "toile", "dimensions", proc (L: Interp, a: seq[Value]): seq[Value] =
     # dimensions([largeur, hauteur]) : renvoie {largeur, hauteur}.
     let setIt = arg(a, 2).kind != vkNil

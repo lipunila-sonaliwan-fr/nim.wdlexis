@@ -1,10 +1,10 @@
 # CC BY-NC-SA 4.0 - jean-marc "jihem" quere 2026
-version       = "2.0.1"
+version       = "2.2.4"
 author        = "Jean-Marc QUÉRÉ, sonaliwan.fr"
 description   = "wdlexis+ : atelier et runtime du langage Lexis+"
 license       = "Propriétaire - tous droits réservés"
 bin           = @[]
-requires      "nim >= 2.2.0"
+requires      "nim >= 2.2.4"
 
 # Icônes : sous Windows, l'icône et les informations de version sont liées à
 # l'exécutable (src/config.nims) ; sous macOS, l'icône est posée sur le fichier

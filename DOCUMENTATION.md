@@ -867,7 +867,7 @@ Llama 3.x, Mistral, Qwen 2/3...), calculés sur le processeur :
 | --- | --- |
 | `llm` | charger un modèle, conversations, pièces jointes, réponses texte / JSON / image / audio / fichier, tokens, logits, embeddings |
 | `gguf` | inspecter un fichier GGUF, quantifier un modèle, fusionner un adaptateur LoRA |
-| `dessin` | images BMP / PPM / PNG, rendu SVG, dessin sur une toile |
+| `dessin` | images BMP / PNG / JPEG / GIF, rendu SVG, dessin sur une toile, tramage pour la gravure laser |
 | `audio` | synthèse vocale (français, anglais), mélodies, fichiers WAV |
 | `tenseur` | tenseurs à différentiation automatique, optimiseurs (bases de l'apprentissage) |
 | `entraînement` | tokeniseur BPE, création d'un modèle, pré-entraînement, dialogue, LoRA, export GGUF |
@@ -1083,6 +1083,29 @@ Le paquet `trame` traite les images de 8 ou 16 bits :
 `t:capter` simule le capteur d'un scanner qui lirait une image : il permet de
 mettre un pilote au point sans le matériel.
 
+
+### 7.7 Ports série : le paquet `série`
+
+Le paquet `série` ouvre les ports série du système : adaptateurs USB-série (CH340,
+CP210x, FTDI), cartes USB « ACM » (Arduino), ports COM de Windows. Il sert à piloter
+un graveur laser ou une CNC sous GRBL, une imprimante 3D, un modem, un instrument…
+Le port est ouvert en mode brut, sans contrôle de flux ; la lecture ne bloque pas par
+défaut, ce qui permet de l'appeler depuis une minuterie de l'interface. Avec un délai,
+l'attente libère l'interpréteur.
+
+```lexis
+pour chaque p dans série.ports()
+  ? p.chemin, p.description          && /dev/ttyUSB0  USB-série CH340
+suivant
+s = série.ouvrir("/dev/ttyUSB0", 115200)   && "COM3" sous Windows
+s:écrire("$I" + car(10))
+? s:lire(4096, 500)                        && au plus 500 ms d'attente
+s:fermer()
+```
+
+Sous Linux, l'utilisateur doit appartenir au groupe `dialout` ; un port déjà ouvert
+par un autre programme est signalé par une erreur explicite. L'application
+`laser/` (Laser Lexis+, pilotage d'un graveur GRBL) en est un exemple complet.
 
 ## 8. L'atelier
 
@@ -2667,6 +2690,25 @@ Accès direct aux périphériques USB (libusb-1.0) : pilotes en espace utilisate
 | `p:statistiques()` | {transferts, octetslus, octetsecrits, ouvert}. |
 | `p:fermer()` | Libère les interfaces et ferme le périphérique (fait aussi à la fin du programme). |
 
+### Paquet `série`
+
+Ports série (USB-série CH340, CP210x, FTDI, ACM, COM) : GRBL, Arduino, modems - disponible par son nom (`série.…`) ou par `paquet("série")`.
+
+| Appel | Rôle |
+| --- | --- |
+| `série.ports()` | Ports présents : {chemin ("/dev/ttyUSB0", "COM3"), description ("USB-série CH340"...), id ("1a86:7523" sous Linux), fabricant}. |
+| `série.ouvrir(chemin, [débit=115200], [{bits=8, parité="n" (n, p, i), arrêt=1, dtr=vrai, rts=vrai}])` | Ouvre le port en mode brut, sans contrôle de flux. Erreur explicite si le port est occupé ou l'accès refusé (groupe dialout sous Linux). Débits : 300 à 230400. |
+| `s:écrire(texte)` | Envoie des octets ; renvoie le nombre envoyé. |
+| `s:lire([max=4096], [délai_ms=0])` | Octets reçus ("" si rien). Délai 0 : ne bloque pas (à appeler depuis une minuterie) ; sinon attend au plus délai_ms en libérant l'interpréteur. |
+| `s:disponible()` | Nombre d'octets en attente de lecture. |
+| `s:dtr([actif=vrai])` | Positionne la ligne DTR (une impulsion réinitialise une carte Arduino). |
+| `s:rts([actif=vrai])` | Positionne la ligne RTS. |
+| `s:vider()` | Abandonne les octets en attente (entrée et sortie). |
+| `s:ouvert()` | Vrai tant que le port est ouvert. |
+| `s:chemin()` | Chemin du port. |
+| `s:statistiques()` | {chemin, débit, octetslus, octetsécrits, ouvert}. |
+| `s:fermer()` | Ferme le port (fait aussi à la fin du programme). |
+
 ### Paquet `trame`
 
 Images matricielles 8 / 16 bits (scanner, capteur) : assemblage, retouches, PNG, JPEG, TIFF, PDF - disponible par son nom (`trame.…`) ou par `paquet("trame")`.
@@ -2825,14 +2867,15 @@ Fichiers GGUF : métadonnées, tenseurs, quantification, fusion LoRA - disponibl
 
 ### Paquet `dessin`
 
-Images BMP/PPM/PNG, rendu SVG et dessin vectoriel - disponible par son nom (`dessin.…`) ou par `paquet("dessin")`.
+Images BMP/PPM/PNG/JPEG/GIF, rendu SVG, dessin vectoriel et préparation pour la gravure laser - disponible par son nom (`dessin.…`) ou par `paquet("dessin")`.
 
 | Appel | Rôle |
 | --- | --- |
 | `dessin.svg(code[, largeur, hauteur, fond])` | Rastérise un dessin SVG ; renvoie une image. |
 | `dessin.image(largeur, hauteur[, fond])` | Image unie. |
 | `dessin.toile(largeur, hauteur[, fond, lissage=3])` | Surface de dessin anticrénelée. |
-| `dessin.lire(chemin)` | Lit une image BMP, PPM ou PNG. |
+| `dessin.lire(chemin)` | Lit une image BMP, PPM, PNG, JPEG ou GIF. |
+| `dessin.préparer(img, {largeur, hauteur, luminosité=0, contraste=0, gamma=1, inverser=faux, netteté=0, méthode="niveaux", seuil=128, serpentin=vrai})` | Prépare une image pour la gravure laser : redimensionne (moyenne de zone), règle luminosité et contraste (-100..100), gamma et netteté, puis trame. Méthodes : niveaux (gris), seuil, floyd, atkinson, jarvis, stucki, sierra, ordonné (Bayer 8×8), demiton. Renvoie {largeur, hauteur, valeurs (liste ligne par ligne : 0 rien, 255 puissance maximale), image (aperçu)} ; le calcul libère l'interpréteur. |
 | `dessin.extrairesvg(texte)` | Code SVG contenu dans un texte (réponse d'un modèle) ou nul. |
 | `dessin.taillesvg(code)` | Dimensions déclarées d'un SVG : {largeur=, hauteur=}. |
 | `dessin.couleur(texte \| r, g, b[, a])` | Couleur sous forme de table {r=, g=, b=, a=}. |
@@ -3117,6 +3160,7 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `toile:calques()` · `toile:calque(nom, {visible=, verrouillé=, renommer=, supprimer=, monter=, descendre=})` | Calques (créé s'il n'existe pas). |
 | `toile:grille{taille=, visible=, magnétisme=, objets=}` · `toile:guide("v" \| "h", position)` · `toile:zoom([%])` · `toile:ajuster([largeur])` · `toile:dimensions([l, h])` · `toile:fond(couleur)` | Vue et planche. |
 | `toile:annuler()` · `toile:rétablir()` · `toile:historique()` · `toile:mémoriser()` · `toile:action()` · `toile:png(chemin[, largeur])` · `toile:versécran(x, y)` · `toile:versscène(x, y)` | Historique, dernière action, rendu PNG, conversions de repères. |
+| `toile:contours([ids], [précision=0.05])` · `toile:rendu(chemin, largeur_px, hauteur_px, {x=, y=, largeur=, hauteur=, ids=, noir=vrai, images=vrai})` | Géométrie pour la fabrication (laser, traceur, CNC) : `contours` aplatit les formes (rotation comprise) en polylignes `{id, calque, genre, ferme, points = {x1, y1, …}}` en coordonnées de la scène (un texte donne sa boîte) ; `rendu` écrit le PNG d'une zone de la scène sur fond blanc, formes pleines en noir (`noir = faux` : couleurs d'origine), restreint aux formes `ids` s'il est donné. |
 | `toile:chargerpages({svg...}, {colonnes=, écart=, légendes=, choisie=, garderposition=})` | Planche de pages ou de vignettes (aperçu de document, trieuse de diapositives, plateau de storyboard) : chaque page est le groupe `page-N`. |
 | `interface.journal()` | Journal coloré de type shell (fond sombre, une couleur par ligne, retour à la ligne, suit la fin tant qu'on ne remonte pas ; Ctrl+C ou clic droit : copie). |
 | `journal:ajouter(texte, [genre])` | Ajoute une ou plusieurs lignes ; genre : etape (jaune), ok (vert), commande (bleu-gris), avertissement (orange), erreur (rouge), texte (défaut). |

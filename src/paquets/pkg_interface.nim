@@ -1571,6 +1571,41 @@ proc defineMethods() =
     let o = if arg(a, 4).kind == vkTable: a[3].t else: nil
     @[intV(editorReplaceAll(id, findReqOf(L.checkStr(a, 2, "remplacertout"), o,
                                           L.checkStr(a, 3, "remplacertout"))))]
+  mfn "editeur", "marques", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # ed:marques(liste, [uid]) : marques de marge {ligne, genre (structure, ligne, externe, note,
+    # info), message} ; un clic sur une marque envoie « cmd:mark:LIGNE » (sursélection).
+    let id = L.edOf(a, "marques")
+    let uid = L.uidArg(a, 3, id, "marques")
+    var ms: seq[EditorMark]
+    if arg(a, 2).kind == vkTable:
+      let t = a[1].t
+      for i in 1 .. t.rawLen:
+        let v = t.rawGet(intV(i))
+        if v.kind != vkTable: continue
+        let ln = optField(v.t, "ligne", 0)
+        if ln <= 0: continue
+        let g = optField(v.t, "genre", "info").toLowerAscii
+        let k = case g
+                of "structure": 0
+                of "ligne", "performance": 1
+                of "externe", "action": 2
+                of "note": 3
+                else: 4
+        ms.add EditorMark(line: ln - 1, kind: k, msg: optField(v.t, "message", ""))
+    editorSetMarks(id, uid, ms)
+  mfn "editeur", "surlignes", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # ed:surlignes(lignes, [couleur], [uid]) : surligne des lignes (chemin d'exécution…).
+    let id = L.edOf(a, "surlignes")
+    let uid = L.uidArg(a, 4, id, "surlignes")
+    var ls: seq[int]
+    if arg(a, 2).kind == vkTable:
+      let t = a[1].t
+      for i in 1 .. t.rawLen:
+        let v = t.rawGet(intV(i))
+        if v.kind == vkInt: ls.add int(v.i) - 1
+        elif v.kind == vkNum: ls.add int(v.n) - 1
+    let col = L.optStr(a, 3, "surlignes", "")
+    editorSetHighlights(id, uid, ls, (if col.len > 0: hex(col) else: Transparent))
   mfn "editeur", "lignexecution", proc (L: Interp, a: seq[Value]): seq[Value] =
     let id = L.edOf(a, "lignexecution")
     let ln = int(L.optInt(a, 2, "lignexecution", 0))

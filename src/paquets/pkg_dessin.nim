@@ -11,9 +11,121 @@
 # Couleurs : "#rrggbb", noms SVG ("skyblue"), "rgb(r,g,b)", ou table {r, g, b[, a]}
 # (composantes 0..255, opacité a de 0 à 1).
 
-import std/[strutils, os]
+import std/[strutils, os, math]
 import ../lexis/api
 import llm_objets
+from ../ide/imagedecode import nil
+
+proc depuisRgba(r: imagedecode.RgbaImage): Image =
+  ## Image RVB (transparence composée sur blanc).
+  if r.w <= 0 or r.h <= 0: return nil
+  result = Image(width: r.w, height: r.h, pixels: newSeq[uint8](r.w * r.h * 3))
+  for i in 0 ..< r.w * r.h:
+    let al = int(r.px[4*i+3])
+    for c in 0 .. 2:
+      result.pixels[3*i+c] = uint8((int(r.px[4*i+c]) * al + 255 * (255 - al)) div 255)
+
+const Bayer8 = [
+  [0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26],
+  [12, 44, 4, 36, 14, 46, 6, 38], [60, 28, 52, 20, 62, 30, 54, 22],
+  [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25],
+  [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21]]
+
+proc preparer(src: Image, w, h: int, lum, contraste, gamma: float, inverser: bool,
+              nettete: float, methode: string, seuil: int, serpentin: bool): seq[uint8] =
+  ## Niveaux de « brûlure » 0 (rien) .. 255 (puissance maximale), w × h, après
+  ## redimensionnement (moyenne de zone), réglages et tramage éventuel.
+  var g = newSeq[float](w * h)
+  let sx = src.width.float / w.float
+  let sy = src.height.float / h.float
+  for y in 0 ..< h:
+    let y0 = y.float * sy
+    let y1 = max(y0 + 1e-6, (y + 1).float * sy)
+    for x in 0 ..< w:
+      let x0 = x.float * sx
+      let x1 = max(x0 + 1e-6, (x + 1).float * sx)
+      var acc, wt = 0.0
+      var yy = int(floor(y0))
+      while yy.float < y1 and yy < src.height:
+        let fy = min(y1, (yy + 1).float) - max(y0, yy.float)
+        var xx = int(floor(x0))
+        while xx.float < x1 and xx < src.width:
+          let fx = min(x1, (xx + 1).float) - max(x0, xx.float)
+          let k = 3 * (yy * src.width + xx)
+          let lumi = 0.299 * src.pixels[k].float + 0.587 * src.pixels[k+1].float + 0.114 * src.pixels[k+2].float
+          acc += lumi * fx * fy
+          wt += fx * fy
+          inc xx
+        inc yy
+      g[y * w + x] = if wt > 0: acc / wt else: 255.0
+  if nettete > 0:
+    let o = g
+    for y in 1 ..< h - 1:
+      for x in 1 ..< w - 1:
+        let i = y * w + x
+        let lap = 4 * o[i] - o[i-1] - o[i+1] - o[i-w] - o[i+w]
+        g[i] = o[i] + nettete * lap / 4
+  # luminosité (-100..100), contraste (-100..100), gamma : sur la clarté 0..255
+  let cf = (100 + contraste) / 100
+  for i in 0 ..< g.len:
+    var v = g[i] / 255
+    v = (v - 0.5) * cf * cf + 0.5 + lum / 100
+    v = clamp(v, 0, 1)
+    if gamma > 0 and abs(gamma - 1) > 1e-6: v = pow(v, 1 / gamma)
+    if inverser: v = 1 - v
+    g[i] = (1 - v) * 255          # brûlure : sombre = fort
+  result = newSeq[uint8](w * h)
+  case methode
+  of "niveaux", "gris", "":
+    for i in 0 ..< g.len: result[i] = uint8(clamp(round(g[i]), 0, 255))
+  of "seuil":
+    for i in 0 ..< g.len: result[i] = (if g[i] >= (255 - seuil).float: 255'u8 else: 0'u8)
+  of "ordonne", "bayer":
+    for y in 0 ..< h:
+      for x in 0 ..< w:
+        let t = (Bayer8[y and 7][x and 7].float + 0.5) * 4
+        result[y * w + x] = (if g[y * w + x] > t: 255'u8 else: 0'u8)
+  of "demiton", "halftone":
+    # trame de points en 45° (6 px)
+    for y in 0 ..< h:
+      for x in 0 ..< w:
+        let u = (x + y).float * 0.5236
+        let v = (x - y).float * 0.5236
+        let t = (cos(u) * cos(v) + 1) * 127.5
+        result[y * w + x] = (if g[y * w + x] > t: 255'u8 else: 0'u8)
+  else:
+    # diffusion d'erreur
+    var noyau: seq[(int, int, float)]
+    var div0 = 1.0
+    case methode
+    of "atkinson":
+      noyau = @[(1, 0, 1.0), (2, 0, 1.0), (-1, 1, 1.0), (0, 1, 1.0), (1, 1, 1.0), (0, 2, 1.0)]; div0 = 8
+    of "jarvis":
+      noyau = @[(1, 0, 7.0), (2, 0, 5.0), (-2, 1, 3.0), (-1, 1, 5.0), (0, 1, 7.0), (1, 1, 5.0), (2, 1, 3.0),
+                (-2, 2, 1.0), (-1, 2, 3.0), (0, 2, 5.0), (1, 2, 3.0), (2, 2, 1.0)]; div0 = 48
+    of "stucki":
+      noyau = @[(1, 0, 8.0), (2, 0, 4.0), (-2, 1, 2.0), (-1, 1, 4.0), (0, 1, 8.0), (1, 1, 4.0), (2, 1, 2.0),
+                (-2, 2, 1.0), (-1, 2, 2.0), (0, 2, 4.0), (1, 2, 2.0), (2, 2, 1.0)]; div0 = 42
+    of "sierra":
+      noyau = @[(1, 0, 5.0), (2, 0, 3.0), (-2, 1, 2.0), (-1, 1, 4.0), (0, 1, 5.0), (1, 1, 4.0), (2, 1, 2.0),
+                (-1, 2, 2.0), (0, 2, 3.0), (1, 2, 2.0)]; div0 = 32
+    else:   # floyd
+      noyau = @[(1, 0, 7.0), (-1, 1, 3.0), (0, 1, 5.0), (1, 1, 1.0)]; div0 = 16
+    for y in 0 ..< h:
+      let rev = serpentin and (y and 1) == 1
+      for k in 0 ..< w:
+        let x = if rev: w - 1 - k else: k
+        let i = y * w + x
+        let old = g[i]
+        let nv = if old >= 128: 255.0 else: 0.0
+        result[i] = uint8(nv)
+        let err = old - nv
+        for (dx0, dy, f) in noyau:
+          let dx = if rev: -dx0 else: dx0
+          let xx = x + dx
+          let yy = y + dy
+          if xx >= 0 and xx < w and yy < h:
+            g[yy * w + xx] += err * f / div0
 
 type
   LToile = ref object of LUser
@@ -121,9 +233,34 @@ proc openDessin(L: Interp): Value =
       of ".bmp": img = readBmp(p)
       of ".ppm", ".pnm": img = readPpm(p)
       of ".png": img = decodePng(readFile(p))
-      else: raise newException(IOError, "format non pris en charge (bmp, ppm, png) : " & p)
+      of ".jpg", ".jpeg", ".gif", ".jfif":
+        img = depuisRgba(imagedecode.decodeImageFile(p))
+      else: raise newException(IOError, "format non pris en charge (bmp, ppm, png, jpeg, gif) : " & p)
     if img.isNil: rtError("lire : image illisible : " & p)
     @[imageV(img)]
+  m.fn "preparer", proc (L: Interp, a: seq[Value]): seq[Value] =
+    ## preparer(img, {largeur, hauteur, luminosite, contraste, gamma, inverser, nettete,
+    ##   methode, seuil, serpentin}) : {largeur, hauteur, valeurs (0..255 par pixel), image}
+    let li = checkUser[LImage](L, a, 1, "preparer", "image")
+    let o = if arg(a, 2).kind == vkTable: a[1].t else: nil
+    let src = li.img
+    let w = max(1, optField(o, "largeur", src.width))
+    let h = max(1, optField(o, "hauteur", src.height))
+    if w.int64 * h.int64 > 40_000_000: rtError("preparer : image trop grande")
+    let methode = optField(o, "methode", "niveaux").toLowerAscii
+    var px: seq[uint8]
+    L.blocking:
+      px = preparer(src, w, h, optField(o, "luminosite", 0.0), optField(o, "contraste", 0.0),
+                    optField(o, "gamma", 1.0), optField(o, "inverser", false), optField(o, "nettete", 0.0),
+                    methode, optField(o, "seuil", 128), optField(o, "serpentin", true))
+    let vals = newLTable()
+    vals.arr.setLen(px.len)
+    let img = Image(width: w, height: h, pixels: newSeq[uint8](w * h * 3))
+    for i, v in px:
+      vals.arr[i] = intV(int(v))
+      let c = 255'u8 - v
+      img.pixels[3*i] = c; img.pixels[3*i+1] = c; img.pixels[3*i+2] = c
+    @[record({"largeur": intV(w), "hauteur": intV(h), "valeurs": tableV(vals), "image": imageV(img)})]
   m.fn "extrairesvg", proc (L: Interp, a: seq[Value]): seq[Value] =
     let s = extractSvg(L.checkStr(a, 1, "extrairesvg"))
     @[(if s.len == 0: nilV else: strV(s))]
@@ -148,7 +285,8 @@ registerPackage PackageDef(name: "dessin", open: openDessin,
     "dessin.svg(code[, largeur, hauteur, fond])", "Rastérise un dessin SVG ; renvoie une image.",
     "dessin.image(largeur, hauteur[, fond])", "Image unie.",
     "dessin.toile(largeur, hauteur[, fond, lissage=3])", "Surface de dessin anticrénelée.",
-    "dessin.lire(chemin)", "Lit une image BMP, PPM ou PNG.",
+    "dessin.lire(chemin)", "Lit une image BMP, PPM, PNG, JPEG ou GIF.",
+    "dessin.préparer(img, {largeur, hauteur, luminosité=0, contraste=0, gamma=1, inverser=faux, netteté=0, méthode=\"niveaux\", seuil=128, serpentin=vrai})", "Prépare une image pour la gravure laser : redimensionne (moyenne de zone), règle luminosité et contraste (-100..100), gamma, netteté, puis trame. Méthodes : niveaux (gris), seuil, floyd, atkinson, jarvis, stucki, sierra, ordonné (Bayer 8×8), demiton. Renvoie {largeur, hauteur, valeurs (liste ligne par ligne : 0 rien, 255 puissance maximale), image (aperçu)}.",
     "dessin.extrairesvg(texte)", "Code SVG contenu dans un texte (réponse d'un modèle) ou nul.",
     "dessin.taillesvg(code)", "Dimensions déclarées d'un SVG : {largeur=, hauteur=}.",
     "dessin.couleur(texte | r, g, b[, a])", "Couleur sous forme de table {r=, g=, b=, a=}.",

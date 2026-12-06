@@ -46,8 +46,16 @@ type
     level*: int
     branches*: seq[int]          # elif / else / of / except / finally lines.
 
+  EditorMark* = object
+    line*: int                   # ligne (0-based).
+    kind*: int                   # 0 structure, 1 ligne (performance), 2 action externe, 3 note, 4 info.
+    msg*: string                 # infobulle au survol de la marque.
+
   Document* = ref object
     uid*: int                    # identifiant stable (API).
+    marks*: seq[EditorMark]      # marques de marge (améliorations, notes) posées par le programme.
+    hl*: seq[int]                # lignes surlignées par le programme (chemin, scénario…).
+    hlColor*: Color
     bps*: HashSet[int]           # points d'arrêt (lignes 0-based).
     execLine*: int               # ligne d'exécution du débogueur, -1 sinon.
     version*: int                # incrémenté à chaque modification.
@@ -248,6 +256,205 @@ proc computeCsd(lines: seq[string], toks: seq[seq[Token]], maxLevel: var int): s
   while stack.len > 0:
     let top = stack.pop()
     result[top].last = max(result[top].first, lines.high)
+
+const SqlStmtStarts = ["SELECT", "INSERT", "UPDATE", "DELETE", "MERGE", "EXEC", "EXECUTE", "DECLARE", "SET", "IF",
+  "ELSE", "WHILE", "BEGIN", "END", "RETURN", "RAISERROR", "THROW", "PRINT", "OPEN", "FETCH", "CLOSE",
+  "DEALLOCATE", "CREATE", "ALTER", "DROP", "TRUNCATE", "WITH", "BREAK", "CONTINUE", "COMMIT", "ROLLBACK",
+  "GOTO", "WAITFOR", "USE", "GO", "SAVE", "BULK", "GRANT", "REVOKE", "DENY", "ENABLE", "DISABLE", "RECEIVE", "SEND"]
+
+proc sqlCsd(lines: seq[string], toks: seq[seq[Token]], maxLevel: var int): seq[CsdBlock] =
+  ## Diagramme de structure T-SQL : procédures / fonctions / déclencheurs, BEGIN … END,
+  ## IF / ELSE (corps d'une instruction ou d'un bloc), WHILE, BEGIN TRY / BEGIN CATCH,
+  ## CASE … WHEN … END sur plusieurs lignes. Analyse à la volée des jetons de l'éditeur :
+  ## découpage en instructions (mots de début au niveau 0 des parenthèses, règles de
+  ## continuation usuelles), puis descente récursive.
+  type W = object
+    u: string
+    line: int
+    depth: int        # parenthèses
+    punct: bool       # « ; », « ( », « ) »
+  var ws: seq[W]
+  var depth = 0
+  for i, line in lines:
+    for t in toks[i]:
+      case t.kind
+      of tkComment, tkDocComment, tkString: discard
+      of tkPunct:
+        let c = line[t.start]
+        if c == '(':
+          ws.add W(u: "(", line: i, depth: depth, punct: true)
+          inc depth
+        elif c == ')':
+          depth = max(0, depth - 1)
+          ws.add W(u: ")", line: i, depth: depth, punct: true)
+        elif c == ';':
+          ws.add W(u: ";", line: i, depth: depth, punct: true)
+      of tkNumber, tkOperator, tkPragma: discard
+      else:
+        let w = line[t.start ..< t.start + t.len]
+        if w.len > 0 and w[0] == '[': continue
+        ws.add W(u: w.toUpperAscii, line: i, depth: depth)
+  # débuts d'instruction (indices dans ws)
+  var starts: seq[int]
+  var caseDepth = 0
+  var curKw = ""
+  var hasSelect, hasSet = false
+  var prev = ""
+  for k, w in ws:
+    if w.punct:
+      if w.u == ";" and w.depth == 0:
+        curKw = ""
+      prev = w.u
+      continue
+    let u = w.u
+    if u == "CASE": inc caseDepth
+    var start = false
+    if u == "END" and caseDepth > 0:
+      dec caseDepth
+    elif w.depth == 0 and caseDepth == 0 and u in SqlStmtStarts:
+      start = true
+      if curKw == "MERGE": start = false
+      elif prev in ["UNION", "ALL", "EXCEPT", "INTERSECT", "(", "THEN", "ON"]: start = false
+      elif u == "SELECT" and ((curKw == "INSERT" and not hasSelect) or (curKw == "WITH" and not hasSelect) or
+                              prev in ["FOR", "=", "AS"]): start = false
+      elif u in ["EXEC", "EXECUTE"] and (curKw == "INSERT" and not hasSelect or prev in ["WITH", "AS"]): start = false
+      elif u == "SET" and (curKw == "UPDATE" and not hasSet or prev in ["DELETE", "UPDATE"]): start = false
+      elif u == "WITH" and not (prev == ";" or prev == "" or prev in ["BEGIN", "AS", "ELSE", "TRY", "CATCH", "END"]): start = false
+      elif u in ["INSERT", "UPDATE", "DELETE", "MERGE"] and curKw == "WITH" and not hasSelect: start = false
+      elif u in ["OPEN", "CLOSE", "FETCH"] and prev in ["ROWS", "ROW", "OFFSET", "NEXT"]: start = false
+      elif u in ["BEGIN", "END"] and prev in ["TRAN", "TRANSACTION"]: start = false
+      elif curKw in ["CREATE", "ALTER"] and u != "BEGIN" and u != "AS" and prev != "AS" and
+           not (u in ["SET", "IF", "DECLARE", "RETURN", "SELECT", "INSERT", "UPDATE", "DELETE", "EXEC", "EXECUTE", "WITH", "WHILE", "PRINT", "RAISERROR", "THROW", "MERGE", "TRUNCATE"] and prev == "AS"):
+        start = false
+    if start:
+      starts.add k
+      curKw = u
+      hasSelect = false
+      hasSet = false
+    else:
+      if u == "SELECT" or u == "VALUES": hasSelect = true
+      if u == "SET": hasSet = true
+    prev = u
+  # « AS » qui termine un en-tête CREATE PROCEDURE : le corps commence après
+  var stmts: seq[int] = starts
+  var pos = 0
+  var ml = 0
+  var res: seq[CsdBlock]
+  proc lineOf(si: int): int = ws[stmts[si]].line
+  proc kw(si: int, off = 0): string =
+    let k = stmts[si] + off
+    if si < stmts.len and k < ws.len: ws[k].u else: ""
+  proc lastLineOf(si: int): int =
+    # dernière ligne de l'instruction si (avant le début de la suivante)
+    if si + 1 < stmts.len: max(ws[stmts[si]].line, ws[stmts[si + 1] - 1].line)
+    else: ws[^1].line
+  proc addBlk(k: CsdKind, first, level: int): int =
+    res.add CsdBlock(kind: k, first: first, last: first, level: level)
+    ml = max(ml, level)
+    res.high
+  proc parseStmt(level: int): int     # renvoie la dernière ligne
+  proc parseUntilEnd(level: int, endWord: string): int =
+    # instructions jusqu'à END [TRY|CATCH] ; consomme le END ; renvoie sa ligne
+    var last = if pos < stmts.len: lineOf(pos) else: 0
+    while pos < stmts.len:
+      if kw(pos) == "END":
+        let second = kw(pos, 1)
+        if endWord == "" and second notin ["TRY", "CATCH"] or endWord != "" and second == endWord:
+          last = lineOf(pos)
+          inc pos
+          return last
+        elif endWord == "" and second in ["TRY", "CATCH"]:
+          return last
+      last = parseStmt(level)
+    last
+  proc parseStmt(level: int): int =
+    if pos >= stmts.len: return (if ws.len > 0: ws[^1].line else: 0)
+    let si = pos
+    let u = kw(si)
+    let first = lineOf(si)
+    case u
+    of "IF", "WHILE":
+      let b = addBlk(if u == "IF": cbIf else: cbLoop, first, level)
+      inc pos
+      var last = parseStmt(level + 1)
+      if u == "IF" and pos < stmts.len and kw(pos) == "ELSE":
+        res[b].branches.add lineOf(pos)
+        inc pos
+        last = parseStmt(level + 1)
+      res[b].last = max(first, last)
+      return res[b].last
+    of "BEGIN":
+      let u2 = kw(si, 1)
+      if u2 in ["TRAN", "TRANSACTION", "DISTRIBUTED", "DIALOG", "CONVERSATION"]:
+        inc pos
+        return lastLineOf(si)
+      if u2 == "TRY":
+        let b = addBlk(cbTry, first, level)
+        inc pos
+        var last = parseUntilEnd(level + 1, "TRY")
+        if pos < stmts.len and kw(pos) == "BEGIN" and kw(pos, 1) == "CATCH":
+          res[b].branches.add lineOf(pos)
+          inc pos
+          last = parseUntilEnd(level + 1, "CATCH")
+        res[b].last = max(first, last)
+        return res[b].last
+      let b = addBlk(cbBlock, first, level)
+      inc pos
+      let last = parseUntilEnd(level + 1, "")
+      res[b].last = max(first, last)
+      return res[b].last
+    of "END":
+      inc pos           # END orphelin : ignoré
+      return first
+    else:
+      inc pos
+      return lastLineOf(si)
+  # routines : CREATE / ALTER PROC|FUNCTION|TRIGGER jusqu'au GO ou au CREATE suivant
+  while pos < stmts.len:
+    let u = kw(pos)
+    if u in ["CREATE", "ALTER"]:
+      var j = 1
+      if kw(pos, j) == "OR": j += 2
+      let g = kw(pos, j)
+      if g in ["PROC", "PROCEDURE", "FUNCTION", "TRIGGER"]:
+        let b = addBlk(cbRoutine, lineOf(pos), 0)
+        inc pos
+        var last = res[b].first
+        while pos < stmts.len and kw(pos) notin ["GO"] and
+              not (kw(pos) in ["CREATE", "ALTER"] and kw(pos, 1) in ["PROC", "PROCEDURE", "FUNCTION", "TRIGGER", "OR"]):
+          last = parseStmt(1)
+        res[b].last = max(res[b].first, last)
+        continue
+    if u == "GO":
+      inc pos
+      continue
+    discard parseStmt(0)
+  # CASE … END sur plusieurs lignes : choix, branches WHEN / ELSE
+  var cstack: seq[int]
+  for w in ws:
+    if w.punct: continue
+    if w.u == "CASE":
+      cstack.add res.len
+      res.add CsdBlock(kind: cbCase, first: w.line, last: w.line, level: 0)
+    elif w.u in ["WHEN", "ELSE"] and cstack.len > 0:
+      let b = cstack[^1]
+      if w.line > res[b].first and (res[b].branches.len == 0 or res[b].branches[^1] != w.line):
+        res[b].branches.add w.line
+    elif w.u == "END" and cstack.len > 0:
+      let b = cstack.pop()
+      res[b].last = w.line
+  # niveau des CASE : celui du bloc qui les contient, +1
+  for b in res.mitems:
+    if b.kind == cbCase:
+      var lv = 0
+      for o in res:
+        if o.kind != cbCase and o.first <= b.first and o.last >= b.last and o.first != b.first:
+          lv = max(lv, o.level + 1)
+      b.level = lv
+      ml = max(ml, lv)
+  for b in res:
+    if b.last > b.first: result.add b
+  maxLevel = ml
 
 proc isSql*(doc: Document): bool =
   # Document SQL : imposé par ed:langage("sql"), sinon d'après l'extension .sql.
@@ -461,7 +668,7 @@ proc analyze(doc: Document) =
   doc.tokens.setLen(doc.lines.len)
   if doc.isSql:
     for i, l in doc.lines: doc.tokens[i] = lexSqlLine(l, state, depth)
-    doc.csd = @[]
+    doc.csd = sqlCsd(doc.lines, doc.tokens, doc.maxLevel)
   elif doc.isMarkdown:
     for i, l in doc.lines: doc.tokens[i] = lexMdLine(l, state, depth)
     doc.csd = @[]
@@ -866,7 +1073,7 @@ proc bodyRect(ed: CodeEditor): Rect =
 proc numbersW(ed: CodeEditor): float =
   let d = ed.doc
   let digits = if d == nil: 5 else: max(5, len($(d.lineBase + d.lines.len)))
-  float(digits) * ed.charW + 30
+  float(digits) * ed.charW + 30 + (if d != nil and d.marks.len > 0: 14.0 else: 0.0)
 
 proc csdW(ed: CodeEditor): float =
   let d = ed.doc
@@ -1294,6 +1501,19 @@ method draw*(ed: CodeEditor, d: Drawing, t: Theme) =
       d.fillCircle(gx + 9, y + lh / 2, 5, hex"#E5484D")
     if l == doc.execLine:
       d.fillPolygon([(gx + 3, y + lh / 2 - 5), (gx + 13, y + lh / 2), (gx + 3, y + lh / 2 + 5)], hex"#FFC200")
+    # marques de marge (améliorations, notes) : à droite des numéros
+    var nm = 0
+    for mk in doc.marks:
+      if mk.line != l or nm >= 2: continue
+      let mx = gx + ed.numbersW - 7 - float(nm) * 7
+      let my = y + lh / 2
+      case mk.kind
+      of 0: d.fillPolygon([(mx, my - 4), (mx + 4, my), (mx, my + 4), (mx - 4, my)], hex"#A78BFA")      # structure
+      of 1: d.fillPolygon([(mx - 4, my + 3.5), (mx + 4, my + 3.5), (mx, my - 4)], hex"#F59E0B")       # ligne
+      of 2: d.fillRect(rect(mx - 3.5, my - 3.5, 7, 7), hex"#22D3EE")                                  # externe
+      of 3: d.fillRoundRect(rect(mx - 4, my - 3.5, 8, 7), 2, hex"#34D399")                           # note
+      else: d.fillCircle(mx, my, 3, hex"#94A3B8")
+      inc nm
     let numTxt = if not ed.plainNumbers and doc.lineBase == 0 and doc.lines.len < 100_000: lineNumberText(n)
                  else: strutils.align($n, int((ed.numbersW - 30) / ed.charW + 0.5))
     ed.monoText(d, gx + 20, y, numTxt, col)
@@ -1308,6 +1528,8 @@ method draw*(ed: CodeEditor, d: Drawing, t: Theme) =
   for l in first .. last:
     let y = ed.lineY(l)
     let s = doc.lines[l]
+    if l in doc.hl and l != doc.execLine:
+      d.fillRect(rect(c.x, y, c.w, lh), (if doc.hlColor.a == 0: hex"#1E3A5F" else: doc.hlColor))
     if l == doc.execLine:
       d.fillRect(rect(c.x, y, c.w, lh), hex"#4A3B10")
     elif l == doc.line and not doc.hasSelection and (ed.focus or not ed.hideTabs):
@@ -1535,6 +1757,13 @@ method onMouse*(ed: CodeEditor, e: MouseEvent) =
     elif e.button == mbLeft:
       let p = ed.posFromPoint(e.x, e.y)
       doc.lastWasTyping = false
+      if e.x >= ed.bodyRect.x + ed.numbersW - 15 and e.x < ed.bodyRect.x + ed.numbersW:
+        var marked = false
+        for mk in doc.marks:
+          if mk.line == p.line: marked = true
+        if marked:                                                  # marque de marge : signalée
+          ed.signal("cmd:mark:" & $(p.line + 1))
+          return
       if e.x < ed.bodyRect.x + ed.numbersW:                         # numéros : point d'arrêt.
         if p.line in doc.bps: doc.bps.excl p.line else: doc.bps.incl p.line
         ed.signal("bp:" & $doc.uid)
@@ -1582,6 +1811,13 @@ method onMouse*(ed: CodeEditor, e: MouseEvent) =
       doc.col = p.col
       ed.ensureCursorVisible()
       ed.notifyCursor()
+    elif doc.marks.len > 0 and e.x >= ed.bodyRect.x and e.x < ed.codeRect.x and e.y >= ed.bodyRect.y:
+      let p = ed.posFromPoint(ed.codeRect.x + 1, e.y)
+      var tip = ""
+      for mk in doc.marks:
+        if mk.line == p.line:
+          tip = (if tip.len > 0: tip & "\n" else: "") & mk.msg
+      ed.tooltip = tip
     elif ed.codeRect.containsPoint(e.x, e.y) and (doc.diags.len > 0 or ed.hoverProvider != nil):
       # diagnostic, sinon infobulle du symbole (procédure, variable, fonction de paquet…)
       let p = ed.posFromPoint(e.x, e.y)
@@ -2561,3 +2797,18 @@ proc editorBlocks*(id: ControlId, uid: int): seq[tuple[kind: string, first, last
                 of cbSection: "section"
                 of cbBlock: "bloc"
         result.add (k, b.first, b.last, b.level)
+
+
+proc editorSetMarks*(id: ControlId, uid: int, marks: seq[EditorMark]) =
+  ## Marques de marge d'un document (améliorations, notes…) ; liste vide : les efface.
+  withControl(id, CodeEditor, ed):
+    let i = ed.docIndex(uid)
+    if i >= 0: ed.docs[i].marks = marks
+
+proc editorSetHighlights*(id: ControlId, uid: int, lines: seq[int], color: Color) =
+  ## Lignes surlignées (0-based) d'un document ; liste vide : aucune.
+  withControl(id, CodeEditor, ed):
+    let i = ed.docIndex(uid)
+    if i >= 0:
+      ed.docs[i].hl = lines
+      ed.docs[i].hlColor = color

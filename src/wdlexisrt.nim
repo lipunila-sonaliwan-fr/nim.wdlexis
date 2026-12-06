@@ -23,7 +23,7 @@ from lexis/lexer import SyntaxError
 from lexis/parser import parseChunk
 
 proc usage() =
-  echo "wdlexis+ [RT] 2.2.0 - runtime du langage Lexis+"
+  echo "wdlexis+ [RT] 2.2.4 - runtime du langage Lexis+"
   echo "Tous droits réservés 2026 - Jean-Marc QUÉRÉ, sonaliwan.fr"
   echo "  wdlexisrt programme.prg [arguments...]"
   echo "  wdlexisrt --verifier fichier.prg...        syntaxe, collisions de noms, types déclarés"

@@ -26,7 +26,15 @@ const
     "deallocate", "collate", "generated", "always", "stored", "virtual", "returns", "declare", "go", "top",
     "nolock", "identity", "clustered", "nonclustered", "procedure", "proc", "exec", "connect", "disconnect",
     "struct", "map", "list", "array", "union_by_name", "by_name", "sample", "tablesample", "reservoir",
-    "bernoulli", "system", "percent", "any", "some", "interval", "at", "time", "zone", "collation"]
+    "bernoulli", "system", "percent", "any", "some", "interval", "at", "time", "zone", "collation",
+    "while", "break", "continue", "return", "try", "catch", "throw", "raiserror", "print", "goto", "waitfor",
+    "delay", "cursor", "open", "close", "output", "truncate", "grant", "revoke", "deny", "apply", "tran",
+    "nowait", "readonly", "local", "global", "fast_forward", "forward_only", "static", "dynamic", "keyset",
+    "scroll", "read_only", "deleted", "inserted", "trigger", "after", "instead", "of", "option", "recompile",
+    "nocount", "xact_abort", "isolation", "level", "snapshot", "serializable", "holdlock", "updlock", "rowlock",
+    "readpast", "tablock", "save", "distributed", "authorization", "noexpand", "openquery", "openrowset",
+    "openjson", "opendatasource", "contains", "freetext", "convert", "iif", "choose", "bulk", "dbcc", "use",
+    "statistics", "kill", "reconfigure", "backup", "restore", "checkpoint", "shutdown", "setuser", "revert"]
   SqlTypes* = [
     "integer", "int", "bigint", "smallint", "tinyint", "hugeint", "uhugeint", "ubigint", "uinteger",
     "usmallint", "utinyint", "decimal", "numeric", "real", "float", "double", "boolean", "bool",
