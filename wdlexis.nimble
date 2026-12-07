@@ -53,18 +53,8 @@ task generateur, "Outil de génération d'applications en ligne de commande (wdl
   exec "nim c -d:release -o:wdlexisgen src/wdlexisgen.nim"
   iconeFinder("wdlexisgen")
 
-task gen, "Outil wdlexisgen pour tous les hôtes, dans gen/<cible>/ (compilation croisée par Zig ; option : chemin de zig)":
-  # nimble gen                       zig du PATH, toutes les cibles
-  # nimble gen zig/linux-x64/zig     zig de la chaîne
-  # nimble gen <zig> linux-x64 windows-x64
-  # Sous Windows : sh de Git Bash ou de WSL. Binaires macOS à signer sur un Mac (outils/signer_macos.sh).
-  var args = ""
-  var seen = false
-  for i in 0 ..< paramCount() + 1:
-    let p = paramStr(i)
-    if seen and p.len > 0 and p[0] != '-': args.add " \"" & p & "\""
-    if p == "gen": seen = true
-  exec "sh outils/wdlexisgen_hotes.sh" & args
+task generateurs, "wdlexisgen pour tous les hôtes (dossier gen/, via Zig)":
+  exec "sh outils/wdlexisgen_hotes.sh " & (if existsEnv("WDLEXIS_ZIG"): getEnv("WDLEXIS_ZIG") else: "zig")
 
 task testgeneration, "Génération d'une application pour l'hôte (Zig embarqué et rtc/ requis)":
   exec "nim c -r -d:release --hints:off -o:tests/t_generation tests/t_generation.nim"

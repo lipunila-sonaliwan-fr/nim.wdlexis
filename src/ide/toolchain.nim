@@ -16,7 +16,7 @@
 #      liste des modèles (paquets d'IA), fichiers de service, en-tête C.
 #
 # Organisation de wdlexis+ (à côté de l'exécutable de l'atelier) :
-#   linZG/ macZG/ winZG/   Zig pour l'hôte : <arch>/zig[.exe] et lib/
+#   zig/                   Zig : <système>-<arch>/zig[.exe] par hôte, lib/ commune
 #   rtc/                   runtime C (voir outils/rtc.nim)
 #   linOS/ macOS/ winOS/   bibliothèques (SDL3, DuckDB, webview...), ttf/, models/
 
@@ -276,30 +276,19 @@ proc hostTarget*(): Target =
   elif defined(macosx): (when defined(arm64): tgMacArm64 else: tgMacX64)
   else: (when defined(arm64): tgLinuxArm64 else: tgLinuxX64)
 
-proc hostZigDir*(appDir: string): string =
-  when defined(windows): appDir / "winZG"
-  elif defined(macosx): appDir / "macZG"
-  else: appDir / "linZG"
-
 proc findZig*(appDir: string): tuple[exe, libDir, err: string] =
-  ## Zig embarqué pour l'hôte : <OS>ZG/<arch>/zig (+ <OS>ZG/lib), ou <OS>ZG/zig.
+  ## Zig de la chaîne pour l'hôte : zig/<système>-<arch>/zig[.exe], bibliothèque zig/lib commune
+  ## à tous les hôtes ; ou la variable WDLEXIS_ZIG. Sur un hôte arm64, à défaut, le Zig x64
+  ## (émulation : Rosetta, Windows on Arm).
   let exeName = when defined(windows): "zig.exe" else: "zig"
-  let base = hostZigDir(appDir)
-  var archs: seq[string]
-  when defined(arm64): archs = @["aarch64", "x86_64"]   # x86_64 : émulation (Rosetta, Windows on Arm)
-  else: archs = @["x86_64"]
-  var cands: seq[string]
-  # organisation actuelle : zig/<système>-<arch>/zig[.exe] et zig/lib partagé par tous les hôtes
   let h = hostTarget()
+  var cands: seq[string]
+  let env = getEnv("WDLEXIS_ZIG")
+  if env.len > 0: cands.add env
   cands.add appDir / "zig" / $h / exeName
   when defined(arm64):
     let hx = (when defined(windows): tgWinX64 elif defined(macosx): tgMacX64 else: tgLinuxX64)
     cands.add appDir / "zig" / $hx / exeName
-  # organisation précédente : <OS>ZG/<arch>/zig[.exe] et <OS>ZG/lib
-  for a in archs: cands.add base / a / exeName
-  cands.add base / exeName
-  let env = getEnv("WDLEXIS_ZIG")
-  if env.len > 0: cands.insert(env, 0)
   for c in cands:
     if fileExists(c):
       when not defined(windows):
@@ -314,10 +303,10 @@ proc findZig*(appDir: string): tuple[exe, libDir, err: string] =
           lib = l
           break
       if lib.len == 0:
-        return (c, "", "bibliothèque de Zig introuvable (dossier lib/ à côté de " & c & ")")
+        return (c, "", "bibliothèque de Zig introuvable (dossier zig/lib à côté de zig/" & $h & ")")
       return (c, lib, "")
-  ("", "", "Zig introuvable : " & appDir / "zig" / $h / exeName & " (ou " & base & DirSep & archs[0] &
-           DirSep & exeName & ")")
+  ("", "", "Zig introuvable : " & appDir / "zig" / $h / exeName &
+           " (outils/preparer_zig.sh, ou variable WDLEXIS_ZIG)")
 
 proc findRtc*(appDir: string): string =
   for d in [appDir / "rtc", appDir.parentDir / "rtc", getEnv("WDLEXIS_RTC")]:
@@ -992,7 +981,7 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
         hooks.log(lgWarning, "macOS : attribut de quarantaine retiré du dossier " & zdir)
         (zv, zc) = execCmdEx(quoteShellCommand([zig, "version"]), options = {poStdErrToStdOut, poUsePath} + SansFenetre)
     if zc != 0: fail("Zig ne démarre pas : " & zig & "\n" & zv.strip &
-                     (when defined(macosx): "\n(macOS : xattr -dr com.apple.quarantine sur le dossier macZG)" else: ""))
+                     (when defined(macosx): "\n(macOS : xattr -dr com.apple.quarantine sur le dossier zig)" else: ""))
     let zigVersion = zv.strip
     hooks.log(lgOutput, "Zig " & zigVersion & " : " & zig)
     let rtc = findRtc(croot)
@@ -1223,7 +1212,7 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
       # wdlexisgen de la cible à côté de son exécutable.
       if s.embedChain:
         var nf = 0
-        for d in ["zig", "rtc", "gen", "linOS", "macOS", "winOS", "ttf", "LICENCES", "linZG", "macZG", "winZG"]:
+        for d in ["zig", "rtc", "gen", "linOS", "macOS", "winOS", "ttf", "LICENCES"]:
           if dirExists(croot / d): nf += copyTree(croot / d, base / d)
         for f in walkDir(croot):
           let n = extractFilename(f.path)
@@ -1244,7 +1233,9 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
         else:
           hooks.log(lgWarning, "chaîne embarquée (" & $nf & " fichiers) mais pas de " & genName & " pour " & t.label &
                                " (gen/" & $t & "/) : l'application ne pourra pas générer")
-        if not dirExists(croot / "zig" / $t) and not dirExists(croot / (if t.isWindows: "winZG" elif t.isMac: "macZG" else: "linZG")):
+        # Windows et macOS arm64 savent exécuter le Zig x64 (émulation) ; Linux arm64, non
+        let zx = (if t == tgWinArm64: tgWinX64 elif t == tgMacArm64: tgMacX64 else: t)
+        if not dirExists(croot / "zig" / $t) and not dirExists(croot / "zig" / $zx):
           hooks.log(lgWarning, "pas de Zig pour " & t.label & " dans la chaîne (zig/" & $t & "/)")
       # signature du paquet macOS : ad hoc, ou Developer ID si une identité est donnée
       # (paramètre signature=, ou variable WDLEXIS_SIGN_ID). Seulement sur un Mac.

@@ -5,7 +5,7 @@
 #   outils/distribution.sh [--sans-rtc]
 #
 # 1. régénère rtc/ (runtime C des applications) avec Nim, sauf --sans-rtc ;
-# 2. vérifie la présence de Zig pour les hôtes (linZG, macZG, winZG) :
+# 2. vérifie la présence de Zig pour les hôtes (zig/<système>-<arch>/ et zig/lib) :
 #    outils/preparer_zig.sh <hôte> pour en ajouter ;
 # 3. crée ../wdlexis-<version>.zip (sans les fichiers de compilation).
 set -e
@@ -15,9 +15,16 @@ VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' wdlexis.nimble)
 if [ "$1" != "--sans-rtc" ]; then
   nim r --hints:off outils/rtc.nim
 fi
+[ -f zig/lib/std/std.zig ] || echo "attention : bibliothèque zig/lib absente (outils/preparer_zig.sh)" >&2
+present=""; absent=""
+for c in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-arm64; do
+  if ls "zig/$c"/zig* >/dev/null 2>&1; then present="$present $c"; else absent="$absent $c"; fi
+done
+echo "Zig :${present:- aucun}"
+[ -n "$absent" ] && echo "attention : pas de Zig pour$absent (outils/preparer_zig.sh <hôte> ;" \
+                        "windows-arm64 et macos-arm64 peuvent utiliser le Zig x64 émulé)" >&2
 for d in linZG macZG winZG; do
-  if ls "$d"/*/zig* >/dev/null 2>&1; then echo "Zig : $(ls -d "$d"/*/ | tr '\n' ' ')"
-  else echo "attention : aucun Zig dans $d (outils/preparer_zig.sh)" >&2; fi
+  [ -d "$d" ] && echo "attention : ancien dossier $d/ inutilisé, ajouté à l'archive : à supprimer" >&2
 done
 NAME=wdlexis-$VERSION
 OUT="$HERE/../$NAME.zip"

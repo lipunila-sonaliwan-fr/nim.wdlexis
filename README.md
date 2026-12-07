@@ -19,9 +19,7 @@ par enregistrement à la manière de dBase. On y trouve :
   **concepteur de formulaires** (menu *Conception*) qui dessine les fenêtres à la
   souris et génère le code Lexis+, et un **éditeur d'états** : des zones (en-tête,
   pied, zones nommées) dessinées au millimètre, remplies par le programme avec le
-  paquet `rapport` pour produire des PDF de plusieurs pages, et un **concepteur de
-  bases DuckDB** (structure des tables, index, clés, données, requêtes SQL, schéma
-  entité-relation, import et export) ;
+  paquet `rapport` pour produire des PDF de plusieurs pages ;
 - des **paquets** écrits en Nim, aux noms français : entrées / sorties, système,
   fichiers, binaire, CSV, JSON, réseau (TCP/UDP, HTTP/HTTPS, FTP, SSH/SFTP),
   SQLite, **Firebird**, tâches, fils d'exécution, **l'interface graphique wdgui** et
@@ -31,11 +29,11 @@ par enregistrement à la manière de dBase. On y trouve :
   Qwen) avec dialogue, pièces jointes, réponses JSON / image / audio (`llm`),
   fichiers GGUF et quantification (`gguf`), images et SVG (`dessin`), synthèse
   vocale (`audio`), tenseurs à gradients (`tenseur`) et création ou
-  spécialisation de modèles (`entraînement`).
+  spécialisation de modèles (`entrainement`).
 
 Les programmes du serveur wdGestion V s'exécutent tels quels (sauf les
-instructions propres aux pages web : `envoyer`, `rediriger`, `statut`, `entête`,
-`déconnecter`). La documentation complète est dans `DOCUMENTATION.md`.
+instructions propres aux pages web : `envoyer`, `rediriger`, `statut`, `entete`,
+`deconnecter`). La documentation complète est dans `DOCUMENTATION.md`.
 
 **IMPORTANT**\
 Pour pouvoir exécuter les applications :
@@ -112,11 +110,6 @@ wdlexis/
                          palette, repères, hiérarchie, inspecteur ; modèle et
                          génération de form_<nom>.prg
   ide/reportdesigner.nim éditeur d'états (menu Conception)
-  ide/concepteurbase.nim, ide/outils/concepteurbase.prg, ide/outils/concepteurrad.prg
-                         outils écrits en Lexis+ et embarqués (mêmes fichiers que l'atelier
-                         Lexis+) : concepteur de bases DuckDB (menu Conception, fichiers
-                         .duckdb) et concepteur RAD (formulaires, états et code d'accès
-                         aux données générés à partir d'une base DuckDB)
   ide/etats.nim          états : modèle, mise en page, pagination (sans interface)
   ide/pdfwriter.nim, ide/pdfmetrics.nim, ide/zflate.nim
                          écriture PDF en Nim pur : polices standard, images PNG / JPEG,
@@ -127,11 +120,12 @@ wdlexis/
   ide/projarchive.nim    Fichier > Exporter / Importer un projet (archive)
   rtc/                   runtime Lexis+ pré-transpilé en C, pour chaque cible
                          (généré par « nimble rtc »)
-  linZG/, macZG/, winZG/ Zig embarqué pour l'hôte Linux, macOS, Windows :
-                         <arch>/zig[.exe] et lib/
+  zig/                   Zig embarqué : <système>-<arch>/zig[.exe] pour chaque hôte,
+                         lib/ commune à tous les hôtes
+  gen/                   wdlexisgen de chaque hôte (outils/wdlexisgen_hotes.sh)
   outils/                rtc.nim (génère rtc/), compat/ (macOS), elaguer_zig.sh,
                          preparer_zig.sh / .ps1 (installe Zig pour un hôte),
-                         distribution.sh (archive wdlexis+ + Zig)
+                         wdlexisgen_hotes.sh (gen/), distribution.sh (archive wdlexis+ + Zig)
 ```
 
 ## Générer une application (Linux, macOS, Windows)
@@ -146,22 +140,26 @@ wdlexis+ ; aucune autre installation n'est nécessaire. Détails : section 8.1 d
 
 | Dossier | Contenu |
 | --- | --- |
-| `linZG/x86_64`, `linZG/aarch64` + `linZG/lib` | Zig pour un hôte Linux x64 / arm64 |
-| `macZG/aarch64` + `macZG/lib` | Zig pour un hôte macOS Apple Silicon |
-| `winZG/x86_64` + `winZG/lib` | Zig pour un hôte Windows x64 (aussi utilisé, émulé, sous Windows arm64) |
+| `zig/linux-x64`, `zig/linux-arm64` | Zig pour un hôte Linux x64 / arm64 |
+| `zig/macos-arm64` (`zig/macos-x64`) | Zig pour un hôte macOS Apple Silicon (Intel) ; le Zig x64 sert aussi, émulé par Rosetta |
+| `zig/windows-x64` (`zig/windows-arm64`) | Zig pour un hôte Windows x64 (arm64) ; le Zig x64 sert aussi, émulé, sous Windows arm64 |
+| `zig/lib` | bibliothèque de Zig, une seule pour tous les hôtes |
+| `gen/<système>-<arch>/` | `wdlexisgen` de chaque hôte, embarqué dans les applications générées avec la chaîne |
 | `rtc/` | runtime Lexis+ en C (6 cibles x 2 variantes : sans / avec interface) |
 
 `outils/preparer_zig.sh` installe Zig pour un hôte absent de la distribution
-(macOS Intel, Windows arm64) depuis ziglang.org, avec contrôle de l'empreinte
-SHA-256.
+(macOS Intel, Windows arm64) depuis ziglang.org, dans `zig/<système>-<arch>/`,
+avec contrôle de l'empreinte SHA-256 (`outils/preparer_zig.ps1` sous Windows).
+Les anciens dossiers `linZG/`, `macZG/`, `winZG/` ne sont plus utilisés : ils
+peuvent être supprimés.
 
 ## Compilation
 
 **IMPORTANT**\
-Pour pouvoir compiler :
-- vers Linux, décompressez l'archive 7-Zip nommée **linZG.7z** (→ crée un dossier `linZG` au même niveau que le dossier `linOS`),
-- vers macOS, décompressez l'archive 7-Zip nommée **macZG.7z** (→ crée un dossier `macZG` au même niveau que le dossier `macOS`),
-- vers Windows, décompressez l'archive 7-Zip nommée **winZG.7z** (→ crée un dossier `winZG` au même niveau que le dossier `winOS`).
+Pour pouvoir générer des applications, le dossier `zig/` doit être au même niveau
+que les dossiers `linOS`, `macOS` et `winOS` : décompressez l'archive **zig.zip**
+(`zig/lib` et un `zig/<système>-<arch>/` par hôte), ou installez Zig pour votre
+poste avec `outils/preparer_zig.sh` (`outils/preparer_zig.ps1` sous Windows).
 
 Toutes les versions de wdLexis+ (Linux, macOS et Windows) peuvent générer des exécutables pour toutes ces plates-formes (et pas seulement celle où wdLexis+ est utilisée).
 
@@ -199,13 +197,13 @@ Les ressources Windows sont des objets COFF écrits par `outils/icones.nim` (san
 `windres`) : elles sont prises en compte aussi avec un simple `nim c`, avec MinGW,
 Zig, clang ou MSVC, et en compilation croisée. L'icône des fenêtres est incorporée à
 `wdlexis+` et `wdlexisrt` ; un programme Lexis+ peut choisir la sienne avec
-`interface.icône(chemin)`.
+`interface.icone(chemin)`.
 
 Bibliothèques chargées à l'exécution, seulement si le programme s'en sert :
 
 | Bibliothèque | Pour | Où la placer |
 | --- | --- | --- |
-| DuckDB (`libduckdb.dylib`, `.so`, `duckdb.dll`) | `sql`, `utiliser`, `requête`... | dossier `macOS/` (`linOS/`, `winOS/`) à côté de l'exécutable ou du programme, ou chemin dans `WDLEXIS_DUCKDB` |
+| DuckDB (`libduckdb.dylib`, `.so`, `duckdb.dll`) | `sql`, `utiliser`, `requete`... | dossier `macOS/` (`linOS/`, `winOS/`) à côté de l'exécutable ou du programme, ou chemin dans `WDLEXIS_DUCKDB` |
 | SDL3, SDL3_ttf | wdgui | comme pour wdgui |
 | OpenSSL | HTTPS, TLS | bibliothèque du système |
 | SQLite 3 | paquet `sqlite` | bibliothèque du système |
@@ -215,7 +213,7 @@ Bibliothèques chargées à l'exécution, seulement si le programme s'en sert :
 Les paquets `archive`, `mqtt`, `document`, `wdreka` et `trame` sont écrits en Nim pur, sans
 bibliothèque externe (TLS de `mqtt` : OpenSSL, comme HTTPS).
 
-Les paquets d'IA (`llm`, `gguf`, `dessin`, `audio`, `tenseur`, `entraînement`)
+Les paquets d'IA (`llm`, `gguf`, `dessin`, `audio`, `tenseur`, `entrainement`)
 n'utilisent aucune bibliothèque externe ; il suffit d'un modèle au format GGUF
 (par exemple Llama-3.2-1B-Instruct-Q4_K_M.gguf, ou celui que crée
 `exemples/llm/17_creer_modele`). Pour une compilation destinée à la seule

@@ -5,7 +5,8 @@
 #   - Contents/MacOS ne garde que des exécutables Mach-O (atelier, wdlexisgen, wdlexisrt) ;
 #   - les données passent dans Contents/Resources (règle d'Apple pour la signature) ;
 #   - Zig : une seule bibliothèque zig/lib pour tous les hôtes, un exécutable par hôte
-#     (zig/<système>-<arch>/), au lieu de trois copies identiques (linZG, macZG, winZG) ;
+#     (zig/<système>-<arch>/) ; les paquets faits avec l'ancienne organisation (trois copies
+#     identiques linZG, macZG, winZG) sont convertis ;
 #   - gen/<système>-<arch>/wdlexisgen : l'outil de génération de chaque hôte, copié dans
 #     les applications générées avec la chaîne (l'atelier généré pour Windows génère à son tour) ;
 #   - suppression de ce qui ne sert pas à l'exécution (.DS_Store, outils/ de construction,
@@ -35,7 +36,12 @@ nb() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
 echo "Avant : $(nb "$APP") fichiers, $(du -sh "$APP" | cut -f1)"
 
 # 1. Zig : bibliothèque unique + un exécutable par hôte
+if [ -d "$M/zig" ]; then                         # organisation actuelle, rangée dans MacOS
+  if [ -d "$R/zig" ]; then cp -Rn "$M/zig/." "$R/zig/" 2>/dev/null || true; rm -rf "$M/zig"
+  else mv "$M/zig" "$R/zig"; fi
+fi
 mkdir -p "$R/zig"
+# ancienne organisation (<OS>ZG/<arch>/zig + <OS>ZG/lib)
 for Z in macZG linZG winZG; do
   if [ -d "$M/$Z/lib" ] && [ ! -d "$R/zig/lib" ]; then mv "$M/$Z/lib" "$R/zig/lib"; fi
 done
