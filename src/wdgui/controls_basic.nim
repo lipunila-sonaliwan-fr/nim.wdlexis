@@ -1255,6 +1255,8 @@ method draw*(c: Cell, d: Drawing, t: Theme) =
 type
   Tab* = ref object of Container
     hoverIndex: int
+    hideHeader*: bool   # en-têtes masqués : la page active occupe tout le contrôle
+                        # (le programme choisit la page, par exemple depuis une liste)
 
 proc newTab*(): Tab =
   result = Tab(layout: lkStack, margin: -1, spacing: -1)
@@ -1268,11 +1270,14 @@ proc addPage*(o: Tab, title: string, layout = lkVertical, columns = 2): Containe
   discard o.addChild(result)
 
 proc tabHeaderHeight(t: Theme): float = t.controlHeight + 8
+proc headerHeight(o: Tab, t: Theme): float =
+  if o.hideHeader: 0.0 else: tabHeaderHeight(t)
 
 proc tabRects*(o: Tab, d: Drawing, t: Theme): seq[Rect] =
   # Rectangles des en-têtes (aussi utilisé par le concepteur de formulaires de wdlexis+).
   # Débordement : quand les en-têtes ne tiennent pas, on réduit d'abord la marge interne,
   # puis on plafonne la largeur des onglets les plus longs (libellés abrégés par « … »).
+  if o.hideHeader: return
   var tws: seq[float]
   var textTotal = 0.0
   for e in o.children:
@@ -1315,13 +1320,13 @@ method typeName*(o: Tab): string = "Tab"
 
 method contentArea*(o: Tab, t: Theme): Rect =
   let r = o.rect
-  let h = tabHeaderHeight(t)
+  let h = o.headerHeight(t)
   rect(r.x, r.y + h, r.w, max(0.0, r.h - h)).shrink(o.marginOf(t))
 method childShown*(o: Tab, i: int): bool = i == o.activePage
 
 method preferredSize*(o: Tab, d: Drawing, t: Theme): tuple[w, h: float] =
   result = procCall preferredSize(Container(o), d, t)
-  result.h += tabHeaderHeight(t)
+  result.h += o.headerHeight(t)
 method valueText*(o: Tab): string = $(o.activePage + 1)
 
 method setValueText*(o: Tab, v: string) =
@@ -1330,10 +1335,10 @@ method setValueText*(o: Tab, v: string) =
 
 method draw*(o: Tab, d: Drawing, t: Theme) =
   let r = o.rect
-  let he = tabHeaderHeight(t)
+  let he = o.headerHeight(t)
   let panel = rect(r.x, r.y + he, r.w, max(0.0, r.h - he))
   let acc = o.style.accent.get(t.accent)
-  if t.look == lfMacOS:
+  if t.look == lfMacOS and not o.hideHeader:
     let p2 = rect(panel.x, panel.y - he / 2 + 2, panel.w, panel.h + he / 2 - 2)
     d.fillRoundRect(p2, t.radius, t.border)
     d.fillRoundRect(p2.shrink(1), t.radius - 1, o.style.background.get(mix(t.windowBg, t.surfacePressed, 0.35)))
@@ -1384,6 +1389,7 @@ method onMouse*(o: Tab, e: MouseEvent) =
   o.hoverIndex = -1
 
 method onKey*(o: Tab, e: KeyEvent): bool =
+  if o.hideHeader: return false
   var n = o.activePage
   case e.key
   of SDLK_LEFT: n = max(0, n - 1)

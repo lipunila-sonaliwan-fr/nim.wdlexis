@@ -370,6 +370,11 @@ proc setProp(L: Interp, c: UiCtl, key: string, v: Value) =
   of "libelle", "titre":
     let txt = L.tostr(v)
     setVia(c, id.caption, caption, txt, key)
+  of "entetes":
+    # onglets : en-têtes affichés (vrai, défaut) ou masqués (faux)
+    if c.family != "onglets" or c.ctl.isNil: unsupported(key)
+    typeof(newTab())(c.ctl).hideHeader = not truthy(v)
+    requestRedraw(c.id)
   of "visible":
     let b = truthy(v)
     setVia(c, id.visible, visible, b, key)
@@ -469,6 +474,9 @@ proc getProp(L: Interp, c: UiCtl, key: string): Value =
     strV($windowState(id))
   of "num": gNum(id)
   of "libelle", "titre": gCaption(id)
+  of "entetes":
+    if c.family != "onglets" or c.ctl.isNil: unsupported(key)
+    boolV(not typeof(newTab())(c.ctl).hideHeader)
   of "visible": gVisible(id)
   of "etat": strV(stateName(id))
   of "actif": boolV(stateName(id) == "actif")
