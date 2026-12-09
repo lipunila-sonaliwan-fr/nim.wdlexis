@@ -5,8 +5,9 @@
 # l'outil en ligne de commande wdlexisgen. Sans interface graphique.
 #
 # Pour chaque cible cochée :
-#   1. transpilation du projet en C : projet.c contient les sources .prg
-#      (embrouillées), le type d'application et la fonction main() ;
+#   1. transpilation du projet en C : projet.c contient l'arbre syntaxique des
+#      sources .prg (embrouillé, graine tirée à chaque génération : voir
+#      lexis/embarque.nim et lexis/astbin.nim), le type d'application et main() ;
 #   2. compilation C par Zig (zig cc) du runtime pré-transpilé (dossier rtc/)
 #      et de projet.c, en parallèle, avec un cache d'objets ;
 #   3. édition des liens (exécutable, bibliothèque partagée, icône Windows) ;
@@ -14,6 +15,10 @@
 #   5. distribution : dossier ou archive (.zip pour Windows, .tar.gz sinon),
 #      fichiers du projet, bibliothèques (linOS / macOS / winOS, ttf),
 #      liste des modèles (paquets d'IA), fichiers de service, en-tête C.
+#
+# Type « Bibliothèque Lexis+ » : ni Zig ni cible ; un seul fichier
+# distribution/lib/<nom>.lxb (arbres embrouillés), chargé par paquet("nom") depuis le
+# dossier lib/ du programme qui l'utilise (lexis/bibliotheques.nim).
 #
 # Organisation de wdlexis+ (à côté de l'exécutable de l'atelier) :
 #   zig/                   Zig : <système>-<arch>/zig[.exe] par hôte, lib/ commune
@@ -24,13 +29,15 @@ import std/[os, osproc, strutils, sets, tables, times, algorithm, monotimes, ato
             locks, typedthreads, streams]
 import ../lexis/lexer
 import ../lexis/sansfenetre
-from ../lexis/parser import parseChunk
+from ../lexis/parser import parseChunk, Program
+import ../lexis/[astbin, embarque]
 import imagetools, archives
 
 type
   AppType* = enum
     atConsole = "console", atGraphique = "graphique", atService = "service",
-    atBibliotheque = "bibliotheque"
+    atBibliotheque = "bibliotheque",                 # bibliothèque OS (.so / .dylib / .dll)
+    atBibliothequeLexis = "bibliotheque-lexis"       # bibliothèque Lexis+ (.lxb, paquet("nom"))
 
   Target* = enum
     tgLinuxX64 = "linux-x64", tgLinuxArm64 = "linux-arm64",
@@ -49,6 +56,9 @@ type
     embedChain*: bool            # embarque la chaîne de génération (Zig, rtc, bibliothèques,
                                  # wdlexisgen) : l'application générée peut générer à son tour.
     signId*: string              # macOS : identité « Developer ID Application: … » ("" : ad hoc).
+    displayName*: string         # nom affiché (« Action! ») ; "" : nom du dossier du projet.
+    documents*: seq[string]      # extensions des documents ouverts par l'application (« act ») :
+                                 # macOS, déposés sur l'icône ou ouverts depuis le Finder.
 
   ProjectInfo* = object
     root*: string                # dossier du projet (absolu).
@@ -57,6 +67,8 @@ type
     prgFiles*: seq[string]       # sources .prg (relatifs, séparateur « / »).
     dataFiles*: seq[string]      # autres fichiers copiés dans la distribution.
     packages*: seq[string]       # paquets utilisés (par nom ou par paquet("...")).
+    libs*: seq[string]           # paquet("nom") sans paquet intégré de ce nom : bibliothèques
+                                 # Lexis+ attendues dans lib/<nom>.lxb.
     usesUi*: bool                # paquet « interface » (wdgui).
     usesIa*: bool                # paquets d'IA à modèles (llm, gguf, entrainement).
 
@@ -96,7 +108,10 @@ proc label*(a: AppType): string =
   of atConsole: "Console"
   of atGraphique: "Graphique"
   of atService: "Service"
-  of atBibliotheque: "Bibliothèque"
+  of atBibliotheque: "Bibliothèque OS (.so/.dylib/.dll)"
+  of atBibliothequeLexis: "Bibliothèque Lexis+"
+
+proc isLexisLib*(s: BuildSettings): bool = s.appType == atBibliothequeLexis
 
 proc isWindows*(t: Target): bool = t in {tgWinX64, tgWinArm64}
 proc isMac*(t: Target): bool = t in {tgMacX64, tgMacArm64}
@@ -146,7 +161,7 @@ proc safeName*(s: string): string =
   result = result.strip(chars = {'.', '-', '_'})
   if result.len == 0: result = "application"
 
-proc detectPackages(src: string, known: HashSet[string], found: var HashSet[string]) =
+proc detectPackages(src: string, known: HashSet[string], found, libs: var HashSet[string]) =
   var toks: seq[Tok]
   try: toks = tokenize(src, "")
   except SyntaxError: return
@@ -156,6 +171,7 @@ proc detectPackages(src: string, known: HashSet[string], found: var HashSet[stri
     if low == "paquet" and i + 2 < toks.len and toks[i + 1].kind == tkOp and toks[i + 1].text == "(" and
        toks[i + 2].kind == tkStr:
       found.incl toks[i + 2].text.toLowerAscii
+      if toks[i + 2].text.toLowerAscii notin known: libs.incl toks[i + 2].text
     elif low in known and i + 1 < toks.len and toks[i + 1].kind == tkOp and toks[i + 1].text in [".", ":"]:
       # « ui.fenetre » où ui est un nom de paquet : utilisation par son nom.
       if i == 0 or not (toks[i - 1].kind == tkOp and toks[i - 1].text in [".", ":"]):
@@ -175,6 +191,7 @@ proc analyzeProject*(root0: string, mainRel = "", knownPackages: openArray[strin
               "firebird", "lucene", "archive", "mqtt", "document", "wdreka", "usb", "trame", "tache", "fil", "webview"]: known.incl p
   if not dirExists(root): return
   var found = initHashSet[string]()
+  var libs = initHashSet[string]()
   var files: seq[string]
   for f in walkDirRec(root, relative = true):
     let rel = f.replace('\\', '/')
@@ -185,7 +202,7 @@ proc analyzeProject*(root0: string, mainRel = "", knownPackages: openArray[strin
   for rel in files:
     if rel.toLowerAscii.endsWith(".prg"):
       result.prgFiles.add rel
-      try: detectPackages(readFile(root / rel), known, found)
+      try: detectPackages(readFile(root / rel), known, found, libs)
       except IOError, OSError: discard
     else:
       result.dataFiles.add rel
@@ -194,6 +211,8 @@ proc analyzeProject*(root0: string, mainRel = "", knownPackages: openArray[strin
     result.mainRel = "principal.prg"
   for p in found: result.packages.add p
   result.packages.sort()
+  for p in libs: result.libs.add p
+  result.libs.sort()
   result.usesUi = UiPackage in found
   for p in IaPackages:
     if p in found: result.usesIa = true
@@ -226,6 +245,11 @@ proc loadSettings*(info: ProjectInfo): BuildSettings =
     of "bibliotheques": result.bundleLibs = v in ["1", "oui", "vrai"]
     of "chaine": result.embedChain = v in ["1", "oui", "vrai"]
     of "signature": result.signId = v
+    of "nom": result.displayName = v
+    of "documents":
+      for x in v.split(','):
+        let e = x.strip.strip(chars = {'.'}).toLowerAscii
+        if e.len > 0 and e notin result.documents: result.documents.add e
     of "icone":
       result.iconPath = if v.len == 0 or isAbsolute(v): v else: info.root / v
     of "cadrage":
@@ -235,7 +259,7 @@ proc loadSettings*(info: ProjectInfo): BuildSettings =
         except ValueError: discard
     else: discard
   if targetsSeen: result.targets = targets
-  if info.usesUi: result.appType = atGraphique
+  if info.usesUi and result.appType != atBibliothequeLexis: result.appType = atGraphique
 
 proc saveSettings*(info: ProjectInfo, s: BuildSettings) =
   var icon = s.iconPath
@@ -252,7 +276,9 @@ proc saveSettings*(info: ProjectInfo, s: BuildSettings) =
     "signature=" & s.signId & "\n" &
     "icone=" & icon & "\n" &
     "cadrage=" & formatFloat(s.crop.left, ffDecimal, 5) & "," & formatFloat(s.crop.top, ffDecimal, 5) &
-      "," & formatFloat(s.crop.side, ffDecimal, 5) & "\n"
+      "," & formatFloat(s.crop.side, ffDecimal, 5) & "\n" &
+    (if s.displayName.len > 0: "nom=" & s.displayName & "\n" else: "") &
+    (if s.documents.len > 0: "documents=" & s.documents.join(",") & "\n" else: "")
   createDir(info.root / ".wdlexis")
   writeFile(info.root / SettingsRel, txt)
 
@@ -480,29 +506,23 @@ proc runJobs(jobs: seq[Job], hooks: BuildHooks, prog: Progress, weight = 1.0,
 # Projet embarqué (projet.c)
 #
 
-proc scramble(data: var string) =
-  # Même suite que unscramble() de wdlexisapp.nim.
-  var k = 0x5EED1234'u32
-  for i in 0 ..< data.len:
-    k = k xor (k shl 13)
-    k = k xor (k shr 17)
-    k = k xor (k shl 5)
-    data[i] = char(uint8(ord(data[i])) xor uint8(k and 0xFF))
+proc treeOf*(info: ProjectInfo, rel: string): string =
+  ## Arbre syntaxique sérialisé d'un fichier .prg du projet (lève SyntaxError).
+  serializeProgram(parseChunk(readFile(info.root / rel), rel))
+
+proc bundleEntries(info: ProjectInfo, kind: string, target: string): seq[(string, string)] =
+  result = @[("@type", kind), ("@nom", info.name), ("@principal", info.mainRel), ("@cible", target),
+             ("@ast", astSignature())]
+  for f in info.prgFiles: result.add ("ast:" & f, treeOf(info, f))
 
 proc bundleBytes*(info: ProjectInfo, s: BuildSettings, t: Target): string =
-  proc u32(r: var string, v: int) =
-    for i in 0 .. 3: r.add char((v shr (8 * i)) and 0xFF)
-  var entries: seq[(string, string)] = @[("@type", $s.appType), ("@nom", info.name),
-    ("@principal", info.mainRel), ("@cible", $t)]
-  for f in info.prgFiles: entries.add ("prg:" & f, readFile(info.root / f))
-  result = "WDLXB1"
-  result.u32 entries.len
-  for (k, v) in entries:
-    result.u32 k.len
-    result.add k
-    result.u32 v.len
-    result.add v
-  scramble(result)
+  ## Projet embarqué dans projet.c : arbres syntaxiques, embrouillés avec une graine
+  ## tirée au hasard (une par génération et par cible).
+  encoderProjet(bundleEntries(info, $s.appType, $t))
+
+proc lexisLibBytes*(info: ProjectInfo): string =
+  ## Contenu du fichier <nom>.lxb (bibliothèque Lexis+, indépendante du système).
+  encoderProjet(bundleEntries(info, $atBibliothequeLexis, "toutes"))
 
 const ProjetCTemplate = """/* projet.c - généré par wdlexis+ ($DATE) : ne pas modifier.
    Application « $NAME » ($TYPE, $TARGET).
@@ -865,13 +885,36 @@ proc headerText(name: string): string =
   "WDLEXIS_IMPORT const char *wdlexis_version(void);\n\n" &
   "#ifdef __cplusplus\n}\n#endif\n\n#endif\n"
 
-proc infoPlist(name, exe: string, hasIcon: bool): string =
+proc xmlTexte(s: string): string =
+  s.multiReplace(("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"))
+
+proc bundleName*(info: ProjectInfo, s: BuildSettings): string =
+  ## Nom du paquet macOS (sans « .app ») : le nom affiché s'il est donné, sinon le nom du projet.
+  result = s.displayName.multiReplace(("/", "-"), (":", "-")).strip
+  if result.len == 0: result = info.name
+
+proc documentTypes(name: string, exts: seq[string]): string =
+  # Documents ouverts par l'application : le Finder accepte le dépôt sur l'icône et propose
+  # l'application pour les ouvrir ; ils arrivent en événement « depot » (fen.surdepot).
+  if exts.len == 0: return ""
+  result = "  <key>CFBundleDocumentTypes</key>\n  <array>\n"
+  for e in exts:
+    result.add "    <dict>\n" &
+      "      <key>CFBundleTypeName</key><string>" & xmlTexte(name) & " (." & e & ")</string>\n" &
+      "      <key>CFBundleTypeRole</key><string>Editor</string>\n" &
+      "      <key>LSHandlerRank</key><string>Owner</string>\n" &
+      "      <key>CFBundleTypeExtensions</key><array><string>" & e & "</string></array>\n" &
+      "    </dict>\n"
+  result.add "  </array>\n"
+
+proc infoPlist(name, exe: string, hasIcon: bool, display = "", documents: seq[string] = @[]): string =
   let id = "wdlexis.app." & name.toLowerAscii.multiReplace(("_", "-"))
+  let shown = xmlTexte(if display.len > 0: display else: name)
   "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" &
   "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" &
   "<plist version=\"1.0\">\n<dict>\n" &
-  "  <key>CFBundleName</key><string>" & name & "</string>\n" &
-  "  <key>CFBundleDisplayName</key><string>" & name & "</string>\n" &
+  "  <key>CFBundleName</key><string>" & shown & "</string>\n" &
+  "  <key>CFBundleDisplayName</key><string>" & shown & "</string>\n" &
   "  <key>CFBundleExecutable</key><string>" & exe & "</string>\n" &
   "  <key>CFBundleIdentifier</key><string>" & id & "</string>\n" &
   "  <key>CFBundlePackageType</key><string>APPL</string>\n" &
@@ -881,6 +924,7 @@ proc infoPlist(name, exe: string, hasIcon: bool): string =
   (if hasIcon: "  <key>CFBundleIconFile</key><string>" & name & ".icns</string>\n" else: "") &
   "  <key>LSMinimumSystemVersion</key><string>11.0</string>\n" &
   "  <key>NSHighResolutionCapable</key><true/>\n" &
+  documentTypes(if display.len > 0: display else: name, documents) &
   # macOS 15+ : sans cette clé, l'accès au réseau local (serveur de base de données,
   # NAS, MQTT...) est refusé à l'application lancée depuis le Finder (« No route to host »).
   "  <key>NSLocalNetworkUsageDescription</key><string>" & name &
@@ -906,6 +950,8 @@ proc readmeText(info: ProjectInfo, s: BuildSettings, t: Target, exe: string): st
     result.add "Le programme peut aussi être lancé directement depuis un terminal.\n"
   of atBibliotheque:
     result.add "Bibliothèque partagée : " & exe & " ; en-tête C : " & info.name & ".h\n"
+  of atBibliothequeLexis:
+    result.add "Bibliothèque Lexis+ : " & exe & "\n"
   if t.isMac:
     result.add "\nmacOS : si le système refuse d'ouvrir l'application téléchargée,\n" &
       "  xattr -dr com.apple.quarantine " & exe & "\n"
@@ -957,7 +1003,7 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
   try:
     # 1. Analyse
     step("Analyse du projet")
-    if targets.len == 0: fail("aucune cible cochée (« Générer un exécutable pour : »)")
+    if targets.len == 0 and not s.isLexisLib: fail("aucune cible cochée (« Générer un exécutable pour : »)")
     if info.prgFiles.len == 0: fail("le projet ne contient aucun fichier .prg")
     if info.mainRel notin info.prgFiles: fail("fichier principal introuvable : " & info.mainRel)
     hooks.log(lgOutput, "Projet : " & info.root)
@@ -965,6 +1011,40 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
     hooks.log(lgOutput, "Sources : " & $info.prgFiles.len & " fichier(s) .prg, " &
                         $info.dataFiles.len & " autre(s) fichier(s)")
     hooks.log(lgOutput, "Paquets utilisés : " & (if info.packages.len > 0: info.packages.join(", ") else: "aucun"))
+    # bibliothèques Lexis+ utilisées : lib/<nom>.lxb du projet (copié avec les autres fichiers,
+    # à côté de l'exécutable ou dans Contents/Resources d'une application graphique macOS).
+    for l in info.libs:
+      if fileExists(info.root / "lib" / (l & ".lxb")) or fileExists(info.root / "lib" / (l.toLowerAscii & ".lxb")):
+        hooks.log(lgOutput, "Bibliothèque Lexis+ : paquet(\"" & l & "\") → lib/" & l & ".lxb")
+      else:
+        hooks.log(lgWarning, "paquet(\"" & l & "\") : ni paquet intégré, ni bibliothèque lib/" & l &
+                             ".lxb dans le projet")
+    if s.isLexisLib:
+      # bibliothèque Lexis+ : indépendante du système, ni Zig ni runtime C.
+      hooks.log(lgOutput, "Cible : tous les systèmes (arbre syntaxique, sans code machine)")
+      if info.usesUi:
+        hooks.log(lgOutput, "La bibliothèque utilise le paquet « interface » : le programme qui la charge " &
+                            "doit être une application graphique")
+      stepDone("Analyse terminée")
+      step("Vérification de la syntaxe et arbres syntaxiques")
+      var data = ""
+      try: data = lexisLibBytes(info)
+      except SyntaxError as e: fail(e.msg)
+      stepDone("Syntaxe correcte (" & $info.prgFiles.len & " fichier(s))")
+      checkCancel()
+      step("Distribution")
+      let dst = outRoot / "lib" / (info.name & ".lxb")
+      createDir(dst.parentDir)
+      writeFile(dst, data)
+      hooks.log(lgOutput, "lib/" & info.name & ".lxb : " & formatSize(data.len, includeSpace = true) &
+                          " (arbres syntaxiques embrouillés, graine propre à cette génération)")
+      hooks.log(lgOutput, "Utilisation : copier ce fichier dans le dossier lib/ du projet qui s'en sert, puis")
+      hooks.log(lgOutput, "  " & info.name.toLowerAscii & " = paquet(\"" & info.name & "\")   et   " &
+                          info.name.toLowerAscii & ".PROCEDURE(...)")
+      stepDone("Bibliothèque prête : " & dst)
+      hooks.progress(1.0, "Génération terminée")
+      hooks.log(lgFinal, "Génération terminée [" & fmtDuration(getMonoTime() - t0) & "]")
+      return true
     var names: seq[string]
     for t in targets: names.add t.label
     hooks.log(lgOutput, "Cibles : " & names.join(", "))
@@ -1045,7 +1125,7 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
       let projetPath = work / "projet.c"
       writeFile(projetPath, projetC(info, s, t))
       hooks.log(lgOutput, "projet.c : " & formatSize(getFileSize(projetPath), includeSpace = true) &
-                          " (" & $info.prgFiles.len & " source(s) embarquée(s)), runtime " & variant &
+                          " (arbre syntaxique de " & $info.prgFiles.len & " fichier(s), embrouillé), runtime " & variant &
                           " : " & $m.files.len & " fichiers C")
       advance(1)
       stepDone("Transpilation terminée")
@@ -1148,16 +1228,16 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
       var base = stage           # dossier des ressources (fichiers du projet, bibliothèques).
       var exeRel = outName
       if s.appType == atGraphique and t.isMac:
-        let app = stage / (info.name & ".app")
+        let app = stage / (bundleName(info, s) & ".app")
         createDir(app / "Contents" / "MacOS")
         createDir(app / "Contents" / "Resources")
         copyFile(linked, app / "Contents" / "MacOS" / outName)
-        writeFile(app / "Contents" / "Info.plist", infoPlist(info.name, outName, hasIcon))
+        writeFile(app / "Contents" / "Info.plist", infoPlist(info.name, outName, hasIcon, s.displayName, s.documents))
         writeFile(app / "Contents" / "PkgInfo", "APPL????")
         if hasIcon: writeFile(app / "Contents" / "Resources" / (info.name & ".icns"), makeIcns(iconSquare))
         base = app / "Contents" / "Resources"
-        exeRel = info.name & ".app/Contents/MacOS/" & outName
-        hooks.log(lgOutput, info.name & ".app (paquet macOS" & (if hasIcon: ", icône .icns" else: "") & ")")
+        exeRel = bundleName(info, s) & ".app/Contents/MacOS/" & outName
+        hooks.log(lgOutput, bundleName(info, s) & ".app (paquet macOS" & (if hasIcon: ", icône .icns" else: "") & ")")
       else:
         copyFile(linked, stage / outName)
       if s.appType != atBibliotheque or not t.isWindows: execs.incl exeRel
@@ -1171,6 +1251,12 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
         createDir(dst.parentDir)
         copyFile(info.root / f, dst)
       if info.dataFiles.len > 0: hooks.log(lgOutput, $info.dataFiles.len & " fichier(s) du projet copié(s)")
+      var nlxb = 0
+      for f in info.dataFiles:
+        if f.startsWith("lib/") and f.toLowerAscii.endsWith(".lxb"): inc nlxb
+      if nlxb > 0:
+        hooks.log(lgOutput, $nlxb & " bibliothèque(s) Lexis+ : " &
+                            (if base == stage: "lib/" else: info.name & ".app/Contents/Resources/lib/"))
       # bibliothèques.
       if s.bundleLibs:
         let osDir = osLibDir(t)
@@ -1224,7 +1310,7 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
         var genSrc = croot / "gen" / $t / genName
         if not fileExists(genSrc) and t == hostTarget():
           genSrc = getAppDir() / genName          # l'outil qui génère, s'il est de la même cible
-        let genDst = (if s.appType == atGraphique and t.isMac: stage / (info.name & ".app") / "Contents" / "MacOS" / genName
+        let genDst = (if s.appType == atGraphique and t.isMac: stage / (bundleName(info, s) & ".app") / "Contents" / "MacOS" / genName
                       else: stage / genName)
         if fileExists(genSrc) and extractFilename(genSrc) == genName and binaryArch(genSrc) != "":
           copyFileWithPermissions(genSrc, genDst)
@@ -1242,7 +1328,7 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
       when defined(macosx):
         if t.isMac:
           let ident = (if s.signId.len > 0: s.signId else: getEnv("WDLEXIS_SIGN_ID"))
-          let cible = (if s.appType == atGraphique: stage / (info.name & ".app") else: stage / exeRel)
+          let cible = (if s.appType == atGraphique: stage / (bundleName(info, s) & ".app") else: stage / exeRel)
           if signMac(cible, ident, work / "signature", hooks.log) and ident.len == 0:
             hooks.log(lgOutput, extractFilename(cible) & " signé (signature locale ad hoc)")
       # licences (à embarquer).
@@ -1256,7 +1342,8 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
         if t.isLinux:
           if hasIcon: writeFile(stage / (info.name & ".png"), encodePng(iconSquare.resized(256)))
           writeFile(stage / (info.name & ".desktop"),
-            "[Desktop Entry]\nType=Application\nName=" & info.name & "\nExec=@DOSSIER@/" & outName &
+            "[Desktop Entry]\nType=Application\nName=" & (if s.displayName.len > 0: s.displayName else: info.name) &
+            "\nExec=\"@DOSSIER@/" & outName & "\"" & (if s.documents.len > 0: " %f" else: "") &
             "\nPath=@DOSSIER@\n" & (if hasIcon: "Icon=@DOSSIER@/" & info.name & ".png\n" else: "") &
             "Terminal=false\nCategories=Utility;\n")
           writeFile(stage / "installer-bureau.sh",
@@ -1326,7 +1413,7 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
       of atBibliotheque:
         writeFile(stage / (info.name & ".h"), headerText(info.name))
         hooks.log(lgOutput, info.name & ".h (en-tête C)")
-      of atConsole: discard
+      of atConsole, atBibliothequeLexis: discard
       writeFile(stage / "LISEZMOI.txt", readmeText(info, s, t, exeRel))
       advance(2)
       if s.dist == dmArchive:

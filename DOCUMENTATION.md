@@ -634,8 +634,10 @@ retourner
   `sursélection`, `surtouchebas`, `surtouchehaut`, `sursaisie`, `surfocus`,
   `surfinfocus`, `surentrée`, `sursortie`, `surdéplacement`, `surmolette`,
   `surdéploiement`, `surrepli`, `survalidation`, `surouverture`, `surfermeture`,
-  `surredimension`, `suractivation`, `surdésactivation`, et `surévénement` pour
-  tous. `surdéplacement` n'est émis que si la fenêtre a `suivisouris = vrai` (coûteux : à
+  `surredimension`, `suractivation`, `surdésactivation`, `surdépôt` (fenêtre : fichier
+  déposé, `ev.texte` = chemin ; `ev.index` = 1 s'il est déposé sur la fenêtre, 0 s'il est
+  ouvert par le système : déposé sur l'icône de l'application ou ouvert depuis le Finder sous
+  macOS, voir `documents=` en 8.1), et `surévénement` pour tous. `surdéplacement` n'est émis que si la fenêtre a `suivisouris = vrai` (coûteux : à
   activer le temps d'un glisser) ; le contrôle saisi par un clic reçoit alors les mouvements
   jusqu'au relâchement (`surboutonbas` / `surboutonhaut`). L'événement `ev` a les champs `genre`, `id`, `courant`, `x`, `y`, `dx`,
   `dy`, `touche`, `modificateurs`, `index`, `colonne`, `bouton`, `texte`,
@@ -1327,7 +1329,7 @@ en C** pour chaque cible (dossier `rtc/`).
 
 | Option | Valeurs |
 | --- | --- |
-| Type d'application | **Console**, **Graphique**, **Service**, **Bibliothèque**. Si le projet utilise le paquet `interface`, *Graphique* est imposé et les autres types sont grisés. |
+| Type d'application | **Console**, **Graphique**, **Service**, **Bibliothèque Lexis+** (fichier `.lxb` chargé par `paquet("nom")`), **Bibliothèque OS (.so/.dylib/.dll)** (pour C, Python, C#…). Si le projet utilise le paquet `interface`, seuls *Graphique* et *Bibliothèque Lexis+* sont possibles. Pour une bibliothèque Lexis+, les cibles, la distribution et les bibliothèques sont sans objet (grisées). |
 | Icône de l'application | (type *Graphique*) une image PNG, JPEG, BMP, GIF ou TGA ; le cadre carré choisit la partie retenue (glisser le cadre, molette ou poignée du coin pour la taille, flèches du clavier). |
 | Générer un exécutable pour | Linux x64, Linux arm64, macOS x64, macOS Mx (Apple Silicon), Windows x64, Windows arm64. |
 | Distribution | *Fichiers dans un dossier* ou *Archive* : `.zip` pour Windows, `.tar.gz` pour Linux et macOS, rangée dans le dossier `distribution/` du projet. |
@@ -1351,8 +1353,7 @@ totale] ». Une erreur arrête la génération sans fermer la boîte.
 **Étapes, pour chaque cible**
 
 1. *Transpilation du projet en C* : `projet.c` contient les sources `.prg`
-   (embrouillées : elles n'apparaissent pas en clair dans l'exécutable), le
-   type d'application et le point d'entrée.
+
 2. *Compilation C par Zig* : le runtime (`rtc/`) et `projet.c`, en parallèle.
    Les objets du runtime sont gardés en cache (dossier de cache de
    l'utilisateur, `wdlexis/obj`) : les générations suivantes ne recompilent que
@@ -1378,7 +1379,29 @@ totale] ». Une erreur arrête la génération sans fermer la boîte.
   (`installer-service.sh`), LaunchDaemon (`installer-service.sh`), ou
   `installer-service.cmd` (`sc create`) ; sous Windows, les sorties du programme
   vont dans `<nom>.log`.
-- *Bibliothèque* : `lib<nom>.so`, `lib<nom>.dylib` ou `<nom>.dll` et l'en-tête
+- *Bibliothèque Lexis+* : un seul fichier `distribution/lib/<nom>.lxb`, valable
+  pour tous les systèmes (arbre syntaxique). Copiez-le dans le dossier `lib/` du projet
+  qui s'en sert :
+
+  ```lexis
+  malib = paquet("malib")          && lib/malib.lxb
+  ? malib.CARRE(12)                 && 144
+  ```
+
+  `paquet("nom")`, quand aucun paquet intégré ne porte ce nom, cherche `<nom>.lxb`
+  dans le dossier `lib/` du programme (en développement : celui du projet ; dans
+  une application générée : à côté de l'exécutable, ou dans
+  `Contents/Resources/lib` d'une application graphique macOS, là où la génération
+  copie le dossier `lib/` du projet), puis dans `lib/` à côté de l'exécutable.
+  La table renvoyée a pour champs les procédures et fonctions de la bibliothèque.
+  Celles-ci s'appellent entre elles par leur nom, avant celles du programme :
+  deux bibliothèques, ou une bibliothèque et le programme, peuvent avoir des
+  procédures de même nom. Les variables globales sont partagées. Les
+  instructions en tête du fichier principal de la bibliothèque s'exécutent au
+  premier `paquet("nom")` (initialisation) ; les appels suivants renvoient la même
+  table. La génération d'une application signale chaque `paquet("nom")` sans
+  paquet intégré ni `lib/<nom>.lxb` dans le projet.
+- *Bibliothèque OS (.so/.dylib/.dll)* : `lib<nom>.so`, `lib<nom>.dylib` ou `<nom>.dll` et l'en-tête
   `<nom>.h`. Les procédures du projet s'appellent par leur nom, arguments et
   résultat en JSON :
 
@@ -1401,6 +1424,15 @@ usage dans le cadre de la licence de chaque modèle après avoir déclaré la na
 de l'usage, accepté la licence et obtenu l'accord des propriétaires). Les
 modèles eux-mêmes ne sont pas copiés.
 
+**Nom affiché et documents** (`.wdlexis/application.ini`, à écrire à la main) :
+`nom=Action!` donne le nom affiché (paquet macOS `Action!.app`, entrée `.desktop` sous
+Linux), l'exécutable gardant un nom de fichier portable tiré du dossier ;
+`documents=act,xyz` associe ces extensions à l'application : macOS (Info.plist,
+CFBundleDocumentTypes) accepte alors le dépôt d'un tel fichier sur l'icône et l'ouverture
+depuis le Finder, qui arrivent en événement `surdépôt` de la première fenêtre (même s'ils
+précèdent son ouverture) ; sous Linux, l'entrée `.desktop` reçoit le fichier (`%f`) ; sous
+Windows, un fichier déposé sur l'exécutable arrive en paramètre (`système.args`).
+
 **macOS** : les exécutables pour macOS sont signés « ad hoc » par Zig. Une
 application téléchargée (navigateur, messagerie) est mise en quarantaine par le
 système ; `xattr -dr com.apple.quarantine MonAppli.app` la débloque. Si le
@@ -1410,7 +1442,9 @@ raison, wdlexis+ lui retire cet attribut et le signale en orange.
 **En ligne de commande** : `wdlexisgen <dossier_du_projet> [--type=...]
 [--cibles=linux-x64,windows-x64,...|toutes] [--archive] [--icone=image]` fait la
 même chose sans interface (utile pour l'intégration continue) ; sans option, il
-reprend les paramètres enregistrés par [Sauver]. Avec `--journal`, la sortie est
+reprend les paramètres enregistrés par [Sauver]. Types : `--type=console`,
+`graphique`, `service`, `bibliotheque-lexis` (bibliothèque Lexis+) ou
+`bibliotheque` (bibliothèque OS). Avec `--journal`, la sortie est
 faite pour un programme qui la suit : une ligne `J<tab>genre<tab>texte` par
 message (genre : `etape`, `ok`, `final`, `commande`, `avertissement`, `erreur`,
 `texte` ; `suite` pour les lignes suivantes d'un message) et
@@ -2266,7 +2300,8 @@ Fonctions intégrées de Lexis+
 | `alias()` | Alias de la zone courante. |
 | `champ(nom, [alias])` | Valeur d'un champ par son nom (FIELD). |
 | `enregistrement([alias])` | L'enregistrement courant sous forme de table. |
-| `paquet(nom)` | Charge un paquet : interface, fichier, json, csv, http, reseau, tache... |
+| `paquet(nom)` | Charge un paquet : interface, fichier, json, csv, http, reseau, tache... ; à défaut, la bibliothèque Lexis+ `lib/<nom>.lxb` (chapitre 8.1). |
+| `bibliothèques()` | Bibliothèques Lexis+ disponibles pour `paquet(nom)`, dans l'ordre de recherche : liste de `{nom, chemin, icone}` (`icone` : `<nom>.png` à côté du `.lxb`, ou `""`). |
 | `saisir([invite])` | Lit une ligne saisie (console de l'atelier ou terminal) ; nul en fin d'entrée. |
 | `pileerreur()` | Message et pile d'appels (lignes « source.prg:ligne dans … ») de la dernière erreur capturée par `essayer … capturer`. |
 

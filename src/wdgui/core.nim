@@ -25,7 +25,8 @@ type
     evExpand = "Expand", evCollapse = "Collapse", evValidate = "Validate",
     evWindowOpen = "WindowOpen", evWindowClose = "WindowClose",
     evWindowResize = "WindowResize", evWindowActivate = "WindowActivate",
-    evWindowDeactivate = "WindowDeactivate"
+    evWindowDeactivate = "WindowDeactivate",
+    evDrop = "Drop"                       # fichier déposé sur la fenêtre ou sur l'icône (text : chemin)
 
   MouseButton* = enum
     mbNone = "None", mbLeft = "Left", mbMiddle = "Middle", mbRight = "Right"

@@ -181,6 +181,8 @@ type
     slotNames*: seq[string]
     usesArgs*: bool               # « parametres » : le cadre garde tous les arguments.
     body*: seq[Stmt]
+    ns*: TableRef[string, Value]  # procédures d'une bibliothèque Lexis+ (paquet("nom")) :
+                                  # cherchées avant celles du programme (nil hors bibliothèque).
     paramTypes*: seq[TypeSpec]    # types déclarés des paramètres (vide : aucun)
     retType*: TypeSpec            # type déclaré du résultat (si hasRet)
     hasRet*: bool

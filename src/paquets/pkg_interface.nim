@@ -533,6 +533,7 @@ proc frenchEvent(k: string): string =
   of "validate": "validation"
   of "windowopen": "ouverture"
   of "windowclose": "fermeture"
+  of "drop": "depot"
   of "windowresize": "redimension"
   of "windowactivate": "activation"
   of "windowdeactivate": "desactivation"

@@ -41,7 +41,7 @@ var
 initLock(gGenLock)
 
 const
-  TypeOrder = [atConsole, atGraphique, atService, atBibliotheque]
+  TypeOrder = [atConsole, atGraphique, atService, atBibliothequeLexis, atBibliotheque]
   TargetGrid = [tgLinuxX64, tgMacX64, tgWinX64, tgLinuxArm64, tgMacArm64, tgWinArm64]
   ImageFilter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tga\nTous les fichiers|*"
   LabelOk = Color(r: 0x2E, g: 0xAA, b: 0x4F, a: 255)    # lisibles en thème clair comme sombre
@@ -60,13 +60,20 @@ proc resetColor(id: ControlId) =
 proc readOptions(g: GenState) =
   let ti = (try: parseInt(g.rbType.value) - 1 except ValueError: 0)
   if ti >= 0 and ti < TypeOrder.len: g.s.appType = TypeOrder[ti]
-  if g.info.usesUi: g.s.appType = atGraphique
+  if g.info.usesUi and g.s.appType != atBibliothequeLexis: g.s.appType = atGraphique
   g.s.targets = {}
   for t in Target:
     if g.cbTargets[t].value == "1": g.s.targets.incl t
   g.s.dist = (if g.rbDist.value == "2": dmArchive else: dmFolder)
   g.s.bundleLibs = g.cbLibs.value == "1"
   if g.hasImage: g.s.crop = cropValue(g.crop)
+
+proc refreshTargetsState(g: GenState) =
+  ## Bibliothèque Lexis+ : un seul fichier .lxb, sans cible, distribution ni bibliothèques.
+  let on = g.s.appType != atBibliothequeLexis and not g.started.load()
+  for t in Target: g.cbTargets[t].state = (if on: csActive else: csGrayed)
+  g.rbDist.state = (if on: csActive else: csGrayed)
+  g.cbLibs.state = (if on: csActive else: csGrayed)
 
 proc refreshIconState(g: GenState) =
   ## L'icône n'a de sens que pour une application graphique.
@@ -258,6 +265,7 @@ proc genDispatch(ev: var Event) {.nimcall, gcsafe.} =
       if ev.id == g.rbType and not g.started.load():
         g.readOptions()
         g.refreshIconState()
+        g.refreshTargetsState()
       elif ev.id == g.crop and not g.started.load():
         g.s.crop = cropValue(g.crop)
     else: discard
@@ -335,12 +343,16 @@ proc generationDialog*(root, mainRel: string, theme: Theme, appDir = getAppDir()
     g.body = body.id
 
     body.sectionTitle("Type d'application :")
-    let rt = body.addChild(newRadioButton(["Console", "Graphique", "Service", "Bibliothèque"],
+    let rt = body.addChild(newRadioButton(["Console", "Graphique", "Service", "Bibliothèque Lexis+",
+                                           "Bibliothèque OS (.so/.dylib/.dll)"],
                                           TypeOrder.find(g.s.appType), horizontal = true))
+    rt.tooltip = "Bibliothèque Lexis+ : fichier lib/<nom>.lxb, chargé par malib = paquet(\"<nom>\") " &
+                 "depuis le dossier lib/ du programme. Bibliothèque OS : .so / .dylib / .dll appelée depuis " &
+                 "C, Python, C#… (wdlexis_appeler)."
     if info.usesUi:
-      rt.selection = 1
-      rt.disabled = @[true, false, true, true]
-      rt.tooltip = "Le projet utilise le paquet « interface » : application graphique"
+      if g.s.appType != atBibliothequeLexis: rt.selection = 1
+      rt.disabled = @[true, false, true, false, true]
+      rt.tooltip = "Le projet utilise le paquet « interface » : application graphique ou bibliothèque Lexis+"
     g.rbType = rt.id
 
     body.sectionTitle("Icône de l'application :")
@@ -387,6 +399,7 @@ proc generationDialog*(root, mainRel: string, theme: Theme, appDir = getAppDir()
   if g.s.iconPath.len > 0 and fileExists(g.s.iconPath):
     discard g.loadIcon(g.s.iconPath, g.s.crop, keepCrop = true)
   g.refreshIconState()
+  g.refreshTargetsState()
   if not dirExists(root):
     g.lblStatus.caption = "Ouvrez d'abord un projet."
     g.btnCompile.state = csGrayed

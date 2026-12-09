@@ -1,5 +1,5 @@
 # CC BY-NC-SA 4.0 - jean-marc "jihem" quere 2026
-version       = "2.2.5"
+version       = "2.2.6"
 author        = "Jean-Marc QUÉRÉ, sonaliwan.fr"
 description   = "wdlexis+ : atelier et runtime du langage Lexis+"
 license       = "Propriétaire - tous droits réservés"
@@ -53,6 +53,8 @@ task generateur, "Outil de génération d'applications en ligne de commande (wdl
   exec "nim c -d:release -o:wdlexisgen src/wdlexisgen.nim"
   iconeFinder("wdlexisgen")
 
+task testast, "Arbre syntaxique embarqué : aller-retour sur les .prg des dossiers donnés, projet embarqué":
+  exec "nim c -r -d:release --hints:off -o:tests/t_ast tests/t_ast.nim tests"
 task generateurs, "wdlexisgen pour tous les hôtes (dossier gen/, via Zig)":
   exec "sh outils/wdlexisgen_hotes.sh " & (if existsEnv("WDLEXIS_ZIG"): getEnv("WDLEXIS_ZIG") else: "zig")
 

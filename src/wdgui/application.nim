@@ -145,6 +145,21 @@ proc windowFromSdl(id: uint32): Window =
   for f in allWindows:
     if f.sdlWin != nil and f.sdlId == id: return f
 
+# Fichiers ouverts par le système avant l'ouverture de la première fenêtre (macOS : fichier
+# déposé sur l'icône de l'application, ou ouvert depuis le Finder, au lancement).
+var pendingDrops: seq[string]
+
+proc mainWindow(): Window =
+  # Fenêtre qui reçoit les fichiers ouverts par le système : la première ouverte.
+  for f in allWindows:
+    if f.sdlWin != nil and f.opened and not f.closeRequested: return f
+
+proc flushDrops(f: Window) =
+  if pendingDrops.len == 0: return
+  let l = pendingDrops
+  pendingDrops.setLen 0
+  for p in l: emit(f, evDrop, index = 0, text = p)
+
 proc buttonFrom(b: uint8): MouseButton =
   case b
   of 1: mbLeft
@@ -217,6 +232,7 @@ proc realize(f: Window) =
   f.opened = true
   f.dirty = true
   emit(f, evWindowOpen)
+  if f.modalFor == nil: flushDrops(f)
 
 proc applyStateRequest(f: Window) =
   # Agrandir, réduire, restaurer, plein écran (sur le fil de l'interface).
@@ -342,6 +358,16 @@ proc handleEvent(e: var SDL_Event) =
   let typ = cast[ptr SDL_CommonEvent](addr e).typ
   let mods = SDL_GetModState()
   case typ
+  of SDL_EVENT_DROP_FILE:
+    # index : 1 déposé sur une fenêtre, 0 ouvert par le système (icône, Finder, Dock)
+    let de = cast[ptr SDL_DropEvent](addr e)
+    if de.data == nil: return
+    let path = $de.data
+    var f = if de.windowID != 0: windowFromSdl(de.windowID) else: nil
+    let surFenetre = f != nil
+    if f == nil: f = mainWindow()
+    if f == nil: pendingDrops.add path
+    else: emit(f, evDrop, index = (if surFenetre: 1 else: 0), text = path)
   of SDL_EVENT_QUIT:
     # Cmd+Q, fin de session : comme la case de fermeture, le gestionnaire de fermeture de
     # chaque fenêtre est appelé (enregistrement) avant sa destruction.

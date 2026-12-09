@@ -2,7 +2,9 @@
 #   wdlexis+ - génération d'applications en ligne de commande (sans interface)
 #
 #   wdlexisgen <dossier_du_projet> [options]
-#     --type=console|graphique|service|bibliotheque
+#     --type=console|graphique|service|bibliotheque-lexis|bibliotheque
+#                               bibliotheque-lexis : bibliothèque Lexis+ (distribution/lib/<nom>.lxb,
+#                               chargée par paquet("nom")) ; bibliotheque : bibliothèque OS (.so/.dylib/.dll)
 #     --cibles=linux-x64,linux-arm64,macos-x64,macos-arm64,windows-x64,windows-arm64|toutes
 #     --archive                 distribution en archive (zip / tar.gz) au lieu d'un dossier
 #     --sans-bibliotheques      ne pas intégrer linOS / macOS / winOS et ttf
@@ -106,7 +108,7 @@ proc main(): int =
     else:
       stderr.writeLine "option inconnue : --", k
       return 1
-  if info.usesUi: s.appType = atGraphique
+  if info.usesUi and s.appType != atBibliothequeLexis: s.appType = atGraphique
   if save: saveSettings(info, s)
   let journal = opts.anyIt(it[0] == "journal")
   let color = isatty(stdout) and not journal

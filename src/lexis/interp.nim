@@ -520,11 +520,17 @@ proc callExpr(L: Interp, fr: Frame, e: Expr): seq[Value] =
   let f = e.fn
   case f.kind
   of ekName:
+    if not fr.proto.ns.isNil:
+      let p = fr.proto.ns.getOrDefault(f.gname, nilV)
+      if p.kind != vkNil: return L.call(p, L.evalArgs(fr, e.args))
     return L.callName(f.gname, L.evalArgs(fr, e.args))
   of ekLocal:
     let c = fr.slots[f.slot]
     let v = if c.isNil: nilV else: c.v
     if L.callable(v): return L.call(v, L.evalArgs(fr, e.args))
+    if not fr.proto.ns.isNil:
+      let p = fr.proto.ns.getOrDefault(cle(f.vname), nilV)
+      if p.kind != vkNil: return L.call(p, L.evalArgs(fr, e.args))
     return L.callName(cle(f.vname), L.evalArgs(fr, e.args))
   else:
     let fv = L.eval(fr, f)
@@ -541,8 +547,12 @@ proc eval(L: Interp, fr: Frame, e: Expr): Value =
   of ekLocal:
     let c = fr.slots[e.slot]
     if c.isNil: nilV else: c.v
-  of ekName: L.lookupName(e.gname)
-  of ekProcRef: L.procRef(e.gname)
+  of ekName:
+    if not fr.proto.ns.isNil and fr.proto.ns.hasKey(e.gname): fr.proto.ns[e.gname]
+    else: L.lookupName(e.gname)
+  of ekProcRef:
+    if not fr.proto.ns.isNil and fr.proto.ns.hasKey(e.gname): fr.proto.ns[e.gname]
+    else: L.procRef(e.gname)
   of ekField: L.aliasField(e.alias, e.field)
   of ekIndex: L.index(L.eval(fr, e.obj), L.eval(fr, e.key))
   of ekCall, ekMethod: first(L.callExpr(fr, e))
@@ -914,7 +924,8 @@ proc execStmt(L: Interp, fr: Frame, s: Stmt): ExecResult =
   of skAssoc:
     let t = L.eval(fr, s.e[0])
     if t.kind != vkTable: rtError("association de procédure : table attendue, " & typeName(t) & " reçu")
-    let p = L.procs.getOrDefault(s.name, nilV)
+    var p = (if fr.proto.ns.isNil: nilV else: fr.proto.ns.getOrDefault(s.name, nilV))
+    if p.kind == vkNil: p = L.procs.getOrDefault(s.name, nilV)
     if p.kind == vkNil: rtError("procédure inconnue : " & s.name)
     t.t.rawSet(s.name2, p)
   of skSetMeta:
@@ -949,6 +960,19 @@ var embeddedSources*: seq[tuple[path, src: string]]
   # Applications générées (wdlexisapp) : sources .prg embarquées dans
   # l'exécutable, chemins absolus « virtuels » (dossier de l'application).
   # Renseigné une seule fois au démarrage, avant tout fil d'exécution.
+  # (Format 1 des générations précédentes ; voir embeddedPrograms.)
+
+var embeddedPrograms*: seq[tuple[path: string, prog: Program]]
+  # Applications générées (format 2) : arbre syntaxique de chaque fichier .prg (voir
+  # astbin.nim), déjà analysé par wdlexis+ ; mêmes chemins virtuels.
+
+proc embeddedProgram*(path: string): (bool, Program) =
+  {.cast(gcsafe).}:
+    if embeddedPrograms.len == 0: return
+    let p = normalizedPath(absolutePath(path))
+    for e in embeddedPrograms:
+      if e.path == p: return (true, e.prog)
+
 
 proc embeddedSource*(path: string): (bool, string) =
   {.cast(gcsafe).}:
@@ -957,6 +981,10 @@ proc embeddedSource*(path: string): (bool, string) =
     for e in embeddedSources:
       if e.path == p: return (true, e.src)
     (false, "")
+
+proc isEmbedded(path: string): bool =
+  {.cast(gcsafe).}:
+    embeddedProgram(path)[0] or (embeddedSources.len > 0 and embeddedSource(path)[0])
 
 proc readSource*(L: Interp, path: string): string =
   if not L.sourceProvider.isNil:
@@ -998,10 +1026,12 @@ proc projectFiles*(mainPath: string): seq[string] =
   # lexis.executer depuis l'atelier généré) charge les fichiers de son dossier.
   let dir = mainPath.parentDir
   {.cast(gcsafe).}:
-    if embeddedSources.len > 0 and embeddedSource(mainPath)[0]:
+    if isEmbedded(mainPath):
       let m = normalizedPath(absolutePath(mainPath))
       let d = normalizedPath(absolutePath(dir))
       for e in embeddedSources:
+        if e.path != m and e.path.startsWith(d & DirSep): result.add e.path
+      for e in embeddedPrograms:
         if e.path != m and e.path.startsWith(d & DirSep): result.add e.path
       result.sort()
       return
@@ -1015,10 +1045,14 @@ proc projectFiles*(mainPath: string): seq[string] =
   result.sort()
 
 proc loadProgram*(L: Interp, mainPath: string): Value =
-  # Charge le fichier principal et les autres fichiers .prg de son dossier.
-  let main = L.load(L.readSource(mainPath), mainPath)
+  # Charge le fichier principal et les autres fichiers .prg de son dossier
+  # (application générée : arbres embarqués, sans nouvelle analyse).
+  let (em, pm) = embeddedProgram(mainPath)
+  let main = (if em: L.registerProgram(pm, true) else: L.load(L.readSource(mainPath), mainPath))
   for f in projectFiles(mainPath):
-    discard L.registerProgram(parseChunk(L.readSource(f), f), false)
+    let (ef, pf) = embeddedProgram(f)
+    if ef: discard L.registerProgram(pf, false)
+    else: discard L.registerProgram(parseChunk(L.readSource(f), f), false)
   main
 
 proc runMain*(L: Interp, main: Value, args: seq[Value]): seq[Value] =

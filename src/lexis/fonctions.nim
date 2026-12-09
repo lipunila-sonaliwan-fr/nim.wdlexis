@@ -8,7 +8,8 @@
 
 import std/[strutils, math, json, times, uri, algorithm, random, sysrand, tables]
 from std/unicode import Rune, toUpper, toLower, runeLen, toRunes, `$`
-import api, zones, crypto, sqlsession
+import api, zones, crypto, sqlsession, bibliotheques
+from std/os import walkDir, dirExists, fileExists, changeFileExt, extractFilename, PathComponent, pcFile, pcLinkToFile
 
 #
 # Outils
@@ -447,9 +448,32 @@ proc openBase(L: Interp): Value =
   # ----------------------------------------------------------- poste de travail
   def "paquet":
     let name = L.tostrArg(a, 1)
-    let v = L.openPackage(name)
-    if v.kind == vkNil: rtError("paquet inconnu : " & name)
+    var v = L.openPackage(name)
+    if v.kind == vkNil:
+      # bibliothèque Lexis+ : lib/<nom>.lxb (voir lexis/bibliotheques.nim)
+      v = L.ouvrirBibliotheque(name)
+    if v.kind == vkNil:
+      rtError("paquet inconnu : " & name & " (ni paquet intégré, ni bibliothèque " & name & ".lxb dans " &
+              L.dossiersBibliotheques().join(", ") & ")")
     v
+  def "bibliotheques":
+    # bibliothèques Lexis+ disponibles : liste de {nom, chemin, icone} (icone : <nom>.png à
+    # côté du .lxb, ou ""), dans l'ordre de recherche de paquet() ; un nom n'apparaît qu'une fois.
+    let t = newLTable()
+    var vus: seq[string]
+    for d in L.dossiersBibliotheques():
+      if not dirExists(d): continue
+      var noms: seq[string]
+      for k, f in walkDir(d):
+        if k in {pcFile, pcLinkToFile} and f.toLowerAscii.endsWith(ExtensionBibliotheque): noms.add f
+      noms.sort()
+      for f in noms:
+        let nom = f.extractFilename.changeFileExt("")
+        if nom.toLowerAscii in vus: continue
+        vus.add nom.toLowerAscii
+        let ic = f.changeFileExt(".png")
+        t.arr.add record({"nom": strV(nom), "chemin": strV(f), "icone": strV(if fileExists(ic): ic else: "")})
+    tableV(t)
   def "pileerreur":
     # message et pile d'appels (« source.prg:ligne dans … ») de la dernière erreur capturée
     strV(L.lastErrorTrace)
@@ -467,6 +491,7 @@ registerPackage PackageDef(name: "base", global: true, open: openBase,
     "majuscule(s)", "Texte en majuscules (accents compris).",
     "minuscule(s)", "Texte en minuscules.",
     "rogner(s)", "Retire les espaces aux deux bouts (ALLTRIM).",
+    "bibliothèques()", "Bibliothèques Lexis+ (.lxb) disponibles pour paquet(nom) : liste de {nom, chemin, icone} (icone : <nom>.png à côté du .lxb, ou \"\").",
     "pileerreur()", "Message et pile d'appels (lignes « source.prg:ligne dans … ») de la dernière erreur capturée par essayer … capturer.",
     "rognerg(s)", "Retire les espaces à gauche (LTRIM).",
     "rognerd(s)", "Retire les espaces à droite (RTRIM).",

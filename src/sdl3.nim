@@ -45,6 +45,13 @@ type
     windowID*: uint32
     data1*, data2*: int32
 
+  SDL_DropEvent* = object             # SDL_EVENT_DROP_FILE : fichier déposé (fenêtre, icône)
+    typ*, reserved*: uint32
+    timestamp*: uint64
+    windowID*: uint32                  # 0 : ouverture par le système (icône, Finder, Dock)
+    x*, y*: float32
+    source*, data*: cstring
+
   SDL_KeyboardEvent* = object
     typ*, reserved*: uint32
     timestamp*: uint64
@@ -120,6 +127,7 @@ const
   SDL_EVENT_MOUSE_BUTTON_DOWN* = 0x401'u32
   SDL_EVENT_MOUSE_BUTTON_UP* = 0x402'u32
   SDL_EVENT_MOUSE_WHEEL* = 0x403'u32
+  SDL_EVENT_DROP_FILE* = 0x1000'u32
 
   SDLK_BACKSPACE* = 0x08'u32
   SDLK_TAB* = 0x09'u32

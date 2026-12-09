@@ -15,7 +15,9 @@ retourner {{id = "linux-x64", libelle = "Linux x64"}, {id = "linux-arm64", libel
            {id = "windows-x64", libelle = "Windows x64"}, {id = "windows-arm64", libelle = "Windows arm64"}}
 
 fonction TYPES_GEN()
-retourner {"console", "graphique", "service", "bibliotheque"}
+  && bibliotheque-lexis : fichier lib/<nom>.lxb, chargé par paquet("nom") ;
+  && bibliotheque : bibliothèque OS (.so / .dylib / .dll, appelée depuis C, Python…)
+retourner {"console", "graphique", "service", "bibliotheque-lexis", "bibliotheque"}
 
 fonction FICHIER_INI()
 retourner fichier.joindre(dossier, ".wdlexis", "application.ini")
@@ -45,7 +47,7 @@ fonction LIRE_INI()
       finsi
     suivant
   finsi
-  si PROJET_INTERFACE()
+  si PROJET_INTERFACE() et s.type <> "bibliotheque-lexis"
     s.type = "graphique"
   finsi
 retourner s
@@ -94,18 +96,20 @@ procedure GENERER_DIALOGUE
   genctl.details = pd
   && page Projet : même ordre que l'atelier natif (type, icône, cibles, distribution)
   pp:ajouter(ui.etiquette("Type d'application :"))
-  locale rt = ui.radio("Console", "Graphique", "Service", "Bibliothèque")
+  locale rt = ui.radio("Console", "Graphique", "Service", "Bibliothèque Lexis+", "Bibliothèque OS (.so/.dylib/.dll)")
   rt.horizontal = vrai
   genctl.type = pp:ajouter(rt)
-  pour i = 1 a 4
+  genctl.type.infobulle = "Bibliothèque Lexis+ : fichier lib/<nom>.lxb, chargé par malib = paquet(" + car(34) + "nom" + ;
+                          car(34) + ")" + car(10) + "Bibliothèque OS : .so / .dylib / .dll pour C, Python, C#…"
+  genctl.ui_force = ui_force
+  pour i = 1 a 5
     si TYPES_GEN()[i] = s.type
       genctl.type.valeur = i
     finsi
   suivant
-  genctl.type.surchangement = @GEN_ETAT_ICONE
+  genctl.type.surchangement = @GEN_TYPE_CHANGE
   si ui_force
-    genctl.type.actif = faux
-    genctl.type.infobulle = "Le projet utilise le paquet « interface » : application graphique"
+    genctl.type.infobulle = "Le projet utilise le paquet « interface » : application graphique ou bibliothèque Lexis+"
   finsi
   && icône : aperçu de l'image avec son cadrage
   pp:ajouter(ui.etiquette("Icône de l'application :"))
@@ -202,8 +206,25 @@ procedure GEN_RETIRER_ICONE
   GEN_ETAT_ICONE()
 retourner
 
+procedure GEN_TYPE_CHANGE
+  && paquet interface : seuls Graphique et Bibliothèque Lexis+ sont possibles
+  locale t = TYPES_GEN()[max(1, nombre(genctl.type.valeur) ou 1)]
+  si genctl.ui_force et t <> "graphique" et t <> "bibliotheque-lexis"
+    genctl.type.valeur = 2
+    genctl.etat.libelle = "Le projet utilise le paquet « interface » : application graphique ou bibliothèque Lexis+."
+  finsi
+  GEN_ETAT_ICONE()
+retourner
+
 procedure GEN_ETAT_ICONE
-  && l'icône n'a de sens que pour une application graphique
+  && l'icône n'a de sens que pour une application graphique ; une bibliothèque Lexis+
+  && (un fichier .lxb pour tous les systèmes) n'a ni cible, ni distribution, ni bibliothèques
+  locale lexis = TYPES_GEN()[max(1, nombre(genctl.type.valeur) ou 1)] = "bibliotheque-lexis"
+  pour i = 1 a 6
+    genctl.cibles[i].actif = non lexis
+  suivant
+  genctl.distribution.actif = non lexis
+  genctl.bibliotheques.actif = non lexis
   locale graphique = TYPES_GEN()[max(1, nombre(genctl.type.valeur) ou 1)] = "graphique"
   locale image = genctl.cheminicone <> ""
   genctl.cadrage.actif = graphique
@@ -240,7 +261,7 @@ retourner
 
 procedure GEN_COMPILER
   locale c = GEN_CHOIX()
-  si c.cibles = ""
+  si c.cibles = "" et c.type <> "bibliotheque-lexis"
     genctl.etat.libelle = "Choisissez au moins une cible."
     retourner
   finsi

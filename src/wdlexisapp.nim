@@ -13,7 +13,8 @@
 #   (défaut)     sans interface graphique : console, service, bibliothèque
 #
 # Fonctions fournies par projet.c (C) :
-#   wdlx_bundle_data() / wdlx_bundle_size()   le projet embarqué
+#   wdlx_bundle_data() / wdlx_bundle_size()   le projet embarqué (arbres syntaxiques
+#                                             embrouillés, voir lexis/embarque.nim)
 #   wdlx_base_dir()                           dossier des ressources de l'application
 # Fonctions exportées vers projet.c :
 #   wdlx_main()                               point d'entrée des exécutables
@@ -32,8 +33,9 @@ else:
 import lexis/api
 from lexis/lexer import SyntaxError
 from lexis/fonctions import toJsonNode, fromJsonNode
+import lexis/[astbin, embarque]
 
-const WdlxVersion* = "2.2.5"
+const WdlxVersion* = "2.2.6"
 
 proc wdlx_bundle_data(): ptr UncheckedArray[uint8] {.importc, cdecl.}
 proc wdlx_bundle_size(): csize_t {.importc, cdecl.}
@@ -43,52 +45,23 @@ type
   AppKind = enum akConsole, akGraphique, akService, akBibliotheque
   Bundle = object
     kind: AppKind
-    name, main, target: string
-    files: seq[tuple[rel, src: string]]
+    name, main, target, ast: string
+    files: seq[tuple[rel, src: string]]       # format 1 : texte des sources
+    trees: seq[tuple[rel, data: string]]      # format 2 : arbre syntaxique de chaque .prg
 
 #
-# Projet embarqué
+# Projet embarqué : voir lexis/embarque.nim (format, graine tirée à chaque génération)
+# et ide/toolchain.nim (bundleBytes). Entrées « @type », « @nom », « @principal »,
+# « @cible », « @ast », puis « ast:<chemin relatif> » (ou « prg:<chemin> », format 1).
 #
-# Format (après désembrouillage, voir ide/toolchain.nim : bundleBytes) :
-#   "WDLXB1" u32 n  puis n fois : u32 lgNom, nom, u32 lgDonnées, données
-#   Entrées « @type », « @nom », « @principal », « @cible », puis « prg:<chemin relatif> ».
-#
-
-proc unscramble(data: var seq[uint8]) =
-  # Embrouillage léger (les sources n'apparaissent pas en clair dans le binaire) ;
-  # ce n'est pas un chiffrement.
-  var k = 0x5EED1234'u32
-  for i in 0 ..< data.len:
-    k = k xor (k shl 13)
-    k = k xor (k shr 17)
-    k = k xor (k shl 5)
-    data[i] = data[i] xor uint8(k and 0xFF)
 
 proc readBundle(): Bundle =
   let n = int(wdlx_bundle_size())
   let p = wdlx_bundle_data()
-  var data = newSeq[uint8](n)
-  for i in 0 ..< n: data[i] = p[i]
-  unscramble(data)
-  var pos = 0
-  proc u32(): int =
-    if pos + 4 > data.len: raise newException(ValueError, "projet embarqué tronqué")
-    result = int(data[pos]) or (int(data[pos+1]) shl 8) or (int(data[pos+2]) shl 16) or (int(data[pos+3]) shl 24)
-    pos += 4
-  proc str(): string =
-    let l = u32()
-    if pos + l > data.len: raise newException(ValueError, "projet embarqué tronqué")
-    result = newString(l)
-    for i in 0 ..< l: result[i] = char(data[pos + i])
-    pos += l
-  if n < 10 or cast[string](data[0 ..< 6]) != "WDLXB1":
-    raise newException(ValueError, "projet embarqué invalide")
-  pos = 6
-  let count = u32()
+  var data = newString(n)
+  for i in 0 ..< n: data[i] = char(p[i])
   result.main = "principal.prg"
-  for _ in 0 ..< count:
-    let key = str()
-    let val = str()
+  for (key, val) in decoderProjet(data):
     case key
     of "@type":
       result.kind = case val
@@ -99,8 +72,13 @@ proc readBundle(): Bundle =
     of "@nom": result.name = val
     of "@principal": result.main = val
     of "@cible": result.target = val
+    of "@ast": result.ast = val
     else:
       if key.startsWith("prg:"): result.files.add (key[4 .. ^1], val)
+      elif key.startsWith("ast:"): result.trees.add (key[4 .. ^1], val)
+  if result.trees.len > 0 and result.ast != astSignature():
+    raise newException(ValueError, "application générée pour une autre version du runtime Lexis+ (" &
+                       result.ast & ", runtime " & astSignature() & ")")
 
 var
   gBundle: Bundle
@@ -117,6 +95,9 @@ proc installBundle() =
   {.cast(gcsafe).}:
     for f in gBundle.files:
       embeddedSources.add (normalizedPath(gBase / f.rel.replace('/', DirSep)), f.src)
+    for t in gBundle.trees:
+      let path = normalizedPath(gBase / t.rel.replace('/', DirSep))
+      embeddedPrograms.add (path, deserializeProgram(t.data, path))
 
 proc mainPath(): string = normalizedPath(gBase / gBundle.main.replace('/', DirSep))
 
