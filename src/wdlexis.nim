@@ -1142,12 +1142,12 @@ proc fillApiTree() =
   var count = 0
   for e in rows:
     if words.len > 0:
-      let hay = sortKey(e.section & " " & e.name & " " & e.signature & " " & e.doc)
+      let hay = sortKey(e.section & " " & e.name & " " & e.typed & " " & e.doc)
       var ok = true
       for w in words:
         if w notin hay: ok = false
       if not ok: continue
-    treeAdd(trApi, e.section & TreeSep & e.signature)
+    treeAdd(trApi, e.section & TreeSep & e.typed)
     inc count
     if e.section notin shown: shown.add e.section
   if words.len > 0:
@@ -1404,10 +1404,10 @@ proc apiDocMarkdown(e: ApiDoc): string =
     md.add "**Fonction intégrée**"
   md.add ""
   md.add "```"
-  md.add e.signature
+  md.add e.typed
   md.add "```"
   md.add ""
-  let params = mdParams(e.signature)
+  let params = mdParams(e.typed)
   if params.len > 0:
     md.add "## Paramètres"
     md.add params
@@ -1419,8 +1419,9 @@ proc apiDocMarkdown(e: ApiDoc): string =
   md.add "## Description"
   md.add body
   md.add ""
-  if returns.len > 0:
-    md.add "**Renvoie** : " & mdInline(returns) & "."
+  if returns.len > 0 or e.retType.len > 0:
+    md.add "**Renvoie** : " & (if e.retType.len > 0: mdCode(e.retType) & (if returns.len > 0: " - " else: "") else: "") &
+           mdInline(returns) & (if returns.len > 0: "." else: "")
     md.add ""
   md.add "---"
   md.add "> **Disponibilité** : " & availabilityMd(e.section)
@@ -1449,7 +1450,7 @@ proc packageMarkdown(section: string, rows: seq[ApiDoc]): string =
   var fns, meths, vals: seq[string]
   for e in rows:
     if e.section != section: continue
-    let line = "- " & mdCode(e.signature) & " - " & mdInline(firstSentence(e.doc))
+    let line = "- " & mdCode(e.typed) & " - " & mdInline(firstSentence(e.doc))
     if e.isMethod: meths.add line
     elif e.signature.find({'(', '{'}) < 0: vals.add line
     else: fns.add line
@@ -1473,7 +1474,7 @@ proc apiEntryForPath(path: string): (bool, ApiDoc) =
   if parts.len < 2: return
   withState:
     for e in st.apiRows:
-      if e.section == parts[0] and e.signature == parts[^1]:
+      if e.section == parts[0] and e.typed == parts[^1]:
         return (true, e)
 
 proc callTemplate(e: ApiDoc): string =

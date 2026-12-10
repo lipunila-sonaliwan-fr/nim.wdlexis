@@ -2217,19 +2217,19 @@ proc openCompletion(ed: CodeEditor) =
       let k = n.find('\t')
       if k > 0: addItem(n[0 ..< k], n[k + 1 .. ^1], 6) else: addItem(n, "", 6)
   elif sep == ':':
-    for e in methodEntries(): addItem(e.name, e.signature, 2)
+    for e in methodEntries(): addItem(e.name, e.typed, 2)
   elif sep == '.' and a >= 2:
     var b = a - 1
     while b > 0 and line[b - 1].isWordChar: dec b
     let owner = line[b ..< a - 1]
-    for e in membersOf(owner): addItem(e.name, e.signature, 3)
+    for e in membersOf(owner): addItem(e.name, e.typed, 3)
     if owner notin packageNames():
       for h in UiHandlers: addItem(h, "gestionnaire : objet." & h & " = @PROCEDURE", 23)
       for p in UiProps: addItem(p, "propriété de l'interface", 10)
   else:
     for k in Keywords: addItem((if k == "a": "à" else: formeAccentuee(k)), "mot-clé", 14)
     for e in apiEntries():
-      if e.owner.len == 0 and not e.isMethod: addItem(e.name, e.signature, 3)
+      if e.owner.len == 0 and not e.isMethod: addItem(e.name, e.typed, 3)
     for p in packageNames(): addItem(p, "paquet : " & p & ".fonction(...) ou paquet(\"" & p & "\")", 9)
     for n in ed.projectNames: addItem(n, "projet", 6)
     for n in d.identsOf(): addItem(n, "fichier", 6)

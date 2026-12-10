@@ -36,6 +36,7 @@ type
     unknownCalls*: bool         # signaler les appels inconnus.
     skipCollisions*: bool       # ne pas signaler les collisions de noms.
     skipTypes*: bool            # ne pas contrôler les types déclarés.
+    skipTypeHints*: bool        # ne pas suggérer de déclarer le type des locales numériques.
 
   Location* = object
     file*: string
@@ -384,6 +385,49 @@ proc namesAndTypes(fa: FileAnalysis, project: ProjectIndex, source: string, opts
                                  sg.display & " (nul reçu : erreur à l'exécution)")
             break
 
+proc typeHints(fa: var FileAnalysis, project: ProjectIndex, source: string, diags: var seq[Diagnostic]) =
+  ## Locales numériques sans type déclaré dont le type se déduit de la valeur initiale
+  ## et de toutes les affectations : invitation à le déclarer (calculs compilés sur
+  ## int64 / float64, contrôle des affectations).
+  var rets = fa.procReturns()
+  for n, lst in project.sigs:
+    if n notin rets and lst.len > 0 and lst[0].ret.len > 0: rets[n] = lst[0].ret
+  fa.inferTypes(rets)
+  var rowOfLine = initTable[int, int]()
+  for ri, row in fa.rows:
+    if row.len > 0: rowOfLine[row[0].line] = ri
+  for di, d in fa.occs:
+    if d.kind != okLocalDecl or d.typ.len > 0 or d.inferred notin ["entier", "decimal"]: continue
+    # la déclaration retenue pour ce nom dans la portée (une redéclaration : pas de suggestion)
+    if fa.scopes[d.scope].locals.getOrDefault(d.name, -1) != di: continue
+    var ok = true
+    var uses = 0
+    for o in fa.occs:
+      if o.scope != d.scope or o.name != d.name: continue
+      if o.kind in {okLocalDecl, okForVar, okCatchVar, okParam} and o.line != d.line:
+        ok = false                     # redéclarée, variable de boucle ou d'erreur
+        break
+      if o.kind == okUse: inc uses
+      if o.kind != okAssign: continue
+      let ri = rowOfLine.getOrDefault(o.line, -1)
+      if ri < 0:
+        ok = false
+        break
+      let row = fa.rows[ri]
+      if row.len < 3 or row[0].line != o.line or row[0].col != o.col or row[1].text notin ["=", "+=", "-="]:
+        ok = false                     # stocker … dans, compter … dans, retirer … dans…
+        break
+      let t = fa.exprType(d.scope, row, 2, row.len, rets)
+      let compatible = t == d.inferred or (d.inferred == "decimal" and t in ["entier", "decimal"])
+      if not compatible:
+        ok = false
+        break
+    if not ok or uses == 0: continue
+    diags.add Diagnostic(line: d.line, col: d.col, len: max(1, d.text.len), sev: sevInfo,
+      msg: "« " & d.text & " » reste " & (if d.inferred == "entier": "un entier" else: "un décimal") &
+           " : « locale " & d.text & " : " & d.inferred & " = … » rend ses calculs plus rapides " &
+           "(compilés sur " & (if d.inferred == "entier": "int64" else: "float64") & ") et contrôle ses affectations")
+
 proc lint*(lines: openArray[string], toks: openArray[seq[Token]],
            knownNames: HashSet[string], opts: LintOptions, source = "fichier",
            project: ProjectIndex = initProjectIndex()): seq[Diagnostic] =
@@ -442,8 +486,12 @@ proc lint*(lines: openArray[string], toks: openArray[seq[Token]],
             "« " & s.text & " » n'est défini ni dans le projet, ni parmi les fonctions intégrées et les paquets")
 
   # 4-5. collisions de noms et types déclarés (sur la structure analysée).
-  if ok and not (opts.skipCollisions and opts.skipTypes):
-    namesAndTypes(analyse(lines, toks), project, source, opts, diags)
+  if ok and not (opts.skipCollisions and opts.skipTypes and opts.skipTypeHints):
+    var fa = analyse(lines, toks)
+    if not (opts.skipCollisions and opts.skipTypes):
+      namesAndTypes(fa, project, source, opts, diags)
+    # 6. invitation à déclarer le type des locales numériques.
+    if not opts.skipTypeHints: typeHints(fa, project, source, diags)
 
   diags.sort(proc (a, b: Diagnostic): int =
     result = cmp(a.line, b.line)

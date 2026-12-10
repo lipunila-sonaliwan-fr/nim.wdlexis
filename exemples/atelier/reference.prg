@@ -254,8 +254,23 @@ fonction DISPONIBILITE(nompaquet)
 retourner "paquet " + MDCODE(nompaquet) + " : " + MDCODE(nompaquet + ".fonction(...)") + " ou " + ;
           MDCODE("x = paquet(" + car(34) + nompaquet + car(34) + ")") + "."
 
+fonction SIGNATURE_TYPEE(d)
+  && signature avec types (lexis.documentation : typee, depuis wdlexis+ 2.1) ; sinon telle quelle
+  si d.typee = nul ou d.typee = ""
+    retourner d.signature
+  finsi
+retourner d.typee
+
+fonction SANS_RESULTAT(d, sig)
+  && « f(a : chaine) : entier » -> « f(a : chaine) » (paramètres seuls)
+  si d.resultat = nul ou d.resultat = "" ou non finitpar(sig, " : " + d.resultat)
+    retourner sig
+  finsi
+retourner gauche(sig, longueur(sig) - longueur(" : " + d.resultat))
+
 fonction FICHE(d)
   locale md = {}
+  locale sigt = SIGNATURE_TYPEE(d)
   locale appelable = position("(", d.signature) > 0 ou position("{", d.signature) > 0
   locale titre = rogner(decouper(decouper(d.signature, "(")[1], "{")[1])
   inserer(md, "# " + MDECHAPPER(titre))
@@ -270,10 +285,10 @@ fonction FICHE(d)
   fincas
   inserer(md, "")
   inserer(md, "```")
-  inserer(md, d.signature)
+  inserer(md, sigt)
   inserer(md, "```")
   inserer(md, "")
-  locale params = PARAMETRES(d.signature)
+  locale params = PARAMETRES(SANS_RESULTAT(d, sigt))
   si #params > 0
     inserer(md, "## Paramètres")
     pour chaque l dans params
@@ -284,6 +299,10 @@ fonction FICHE(d)
   inserer(md, "## Description")
   inserer(md, MDTEXTE(d.description))
   inserer(md, "")
+  si d.resultat <> nul et d.resultat <> ""
+    inserer(md, "**Renvoie** : " + MDCODE(d.resultat) + sisinon(finitpar(d.resultat, "?"), " (ou nul)", ""))
+    inserer(md, "")
+  finsi
   inserer(md, "---")
   inserer(md, "> **Disponibilité** : " + DISPONIBILITE(d.paquet))
   inserer(md, "")
@@ -304,7 +323,7 @@ fonction FICHE_PAQUET(nom)
   inserer(md, "")
   locale fonctions = {}, methodes = {}
   pour chaque d dans lexis.documentation(nom)
-    locale l = "- " + MDCODE(d.signature) + " - " + MDTEXTE(decouper(d.description, ". ")[1])
+    locale l = "- " + MDCODE(SIGNATURE_TYPEE(d)) + " - " + MDTEXTE(decouper(d.description, ". ")[1])
     si d.methode
       inserer(methodes, l)
     sinon

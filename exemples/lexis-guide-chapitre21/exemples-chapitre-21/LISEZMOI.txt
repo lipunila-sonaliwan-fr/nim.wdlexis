@@ -1,0 +1,12 @@
+Exemples du chapitre 21 du guide (Types, vitesse et bibliothèques).
+
+bibliotheque-geometrie/   projet de la bibliothèque (sections 21.6 et 21.9)
+  wdlexisgen bibliotheque-geometrie --type=bibliotheque-lexis   -> distribution/lib/geometrie.lxb
+  wdlexisgen bibliotheque-geometrie --type=bibliotheque         -> libgeometrie.so / .dylib / geometrie.dll + geometrie.h
+application-geometrie/    programme qui charge lib/geometrie.lxb (21.7)
+hotes/                    appels depuis C, Zig, Nim, Python, Go, Java 22+ et C# (21.10 à 21.12) ;
+                          copier à côté la bibliothèque OS générée ; commandes en tête de chaque fichier
+types/, reprises/         calculs typés et reprises par le calcul général (21.3)
+invitations/              lexis.verifier et l'option suggestions = faux (21.4)
+signatures/               lexis.documentation : champs typée et résultat (21.5)
+depot/                    événement surdépôt (21.13, à compléter par vos procédures)

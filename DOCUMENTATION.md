@@ -346,8 +346,28 @@ globale CONFIG : table = {}
   serveur LSP signalent les littéraux incompatibles (`locale n : entier = 2.5`,
   `F("x")` pour un paramètre `nombre`, `retourner "deux"` dans une fonction
   `: nombre`), les arguments typés manquants et les noms de types inconnus.
-- Coût : aucun pour le code sans type ; un test par affectation pour une
-  variable typée.
+- **Types déduits** : sans type déclaré, l'atelier et le LSP déduisent le type
+  d'une variable locale de sa valeur initiale (`locale n = 0` : entier ;
+  `locale l = longueur(s)` : entier, d'après le type du résultat de `longueur`),
+  celui d'un compteur de `pour` de ses bornes, et l'affichent dans l'infobulle
+  et la complétion (« entier (déduit) »). Quand une locale reste entière (ou
+  décimale) dans toutes ses affectations, une **info** invite à déclarer son
+  type : « « n » reste un entier : « locale n : entier = … » rend ses calculs
+  plus rapides ». Pas d'invitation si une affectation change de type
+  (`n = n + 0.5`), passe par `stocker … dans`, ou si la variable n'est pas lue.
+- **Performance** : au premier appel, le corps d'une procédure est compilé en
+  fermetures (une par instruction et par expression, dédiées à leur cas) ; les
+  calculs entre constantes et variables déclarées `entier` (ou `décimal`), et
+  les compteurs de `pour` à début et pas entiers, se font directement sur des
+  entiers 64 bits (ou des flottants), sans valeur intermédiaire. Ordre de
+  grandeur mesuré : boucles numériques 2 fois plus rapides sans type, 4 à 6
+  fois avec des variables typées ; appels de procédures 1,5 fois. Le résultat
+  est toujours celui de l'interprétation : une variable typée encore `nul`, ou
+  un `entier` qui contient 3.0, font reprendre le calcul par le cas général.
+  `LEXIS_ARBRE=1` (variable d'environnement) revient à l'interprétation par
+  l'arbre (comparaison, diagnostic).
+- Coût du contrôle : aucun pour le code sans type ; un test par affectation
+  pour une variable typée.
 
 ### 3.8 Tables
 
@@ -1163,8 +1183,11 @@ L'atelier ouvre **deux fenêtres** :
   ci-dessous). Onglet **Problèmes** ; double-clic pour aller à la ligne.
   *Affichage > Signaler les collisions de noms* et *Contrôler les types
   déclarés* activent ou coupent ces deux contrôles.
+  Une **info** invite aussi à déclarer le type des locales qui restent entières
+  ou décimales (chapitre 3.2, types déduits).
 - **Infobulles** : le survol d'un nom affiche sa définition — signature et
-  commentaires d'une procédure (et son fichier), type et portée d'une variable,
+  commentaires d'une procédure (et son fichier), type (déclaré, ou déduit de sa
+  valeur initiale) et portée d'une variable,
   documentation d'une fonction intégrée ou d'une fonction de paquet
   (`binaire.oux`) ; sur un problème signalé, son message.
 - **Aller à la définition** (F12, Ctrl+clic) et **usages** (Maj+F12) : résolution
@@ -1352,8 +1375,15 @@ totale] ». Une erreur arrête la génération sans fermer la boîte.
 
 **Étapes, pour chaque cible**
 
-1. *Transpilation du projet en C* : `projet.c` contient les sources `.prg`
-
+1. *Transpilation du projet en C* : `projet.c` contient l'**arbre syntaxique**
+   de chaque fichier `.prg` (déjà analysé par wdlexis+ : ni le texte des sources,
+   ni les commentaires, ni la mise en forme ne sont dans l'exécutable, et le
+   programme démarre sans analyse syntaxique), le type d'application et le point
+   d'entrée. L'ensemble est **embrouillé avec une graine tirée au hasard à chaque
+   génération** (et pour chaque cible) : deux générations du même projet ne
+   donnent pas les mêmes octets. C'est un masquage, pas un chiffrement. Le
+   runtime vérifie que l'arbre vient de sa version de Lexis+ ; il lit toujours les
+   applications générées avant ce format (sources embrouillées).
 2. *Compilation C par Zig* : le runtime (`rtc/`) et `projet.c`, en parallèle.
    Les objets du runtime sont gardés en cache (dossier de cache de
    l'utilisateur, `wdlexis/obj`) : les générations suivantes ne recompilent que
@@ -1380,7 +1410,8 @@ totale] ». Une erreur arrête la génération sans fermer la boîte.
   `installer-service.cmd` (`sc create`) ; sous Windows, les sorties du programme
   vont dans `<nom>.log`.
 - *Bibliothèque Lexis+* : un seul fichier `distribution/lib/<nom>.lxb`, valable
-  pour tous les systèmes (arbre syntaxique). Copiez-le dans le dossier `lib/` du projet
+  pour tous les systèmes (arbre syntaxique embrouillé, graine propre à chaque
+  génération ; ni Zig ni runtime C). Copiez-le dans le dossier `lib/` du projet
   qui s'en sert :
 
   ```lexis
@@ -2202,108 +2233,115 @@ programme). `système.quitter(code)` termine le programme avec un code de retour
 
 ## 11. Référence des fonctions intégrées et des paquets
 
+Les signatures indiquent les types quand ils sont connus : `longueur(s : chaine) :
+entier` prend une chaîne et renvoie un entier ; `?` (`chaine?`) : le résultat peut
+être `nul` ; un paramètre ou un résultat sans type accepte ou renvoie une valeur de
+genre variable. Ces types sont indicatifs (l'atelier, la Référence et le LSP les
+affichent, et s'en servent pour déduire le type des variables) : les fonctions
+contrôlent elles-mêmes leurs arguments.
+
 ### Fonctions intégrées
 
 Fonctions intégrées de Lexis+
 
 | Appel | Rôle |
 | --- | --- |
-| `majuscule(s)` | Texte en majuscules (accents compris). |
-| `minuscule(s)` | Texte en minuscules. |
-| `rogner(s)` | Retire les espaces aux deux bouts (ALLTRIM). |
-| `rognerg(s)` | Retire les espaces à gauche (LTRIM). |
-| `rognerd(s)` | Retire les espaces à droite (RTRIM). |
-| `longueur(s)` | Nombre de caractères (ou d'éléments d'une liste). |
-| `souschaîne(s, début, [n])` | Extrait n caractères à partir de début (SUBSTR) ; positions à partir de 1. |
-| `caractères(s)` | Liste des caractères de s (un élément par caractère UTF-8), en un seul parcours. |
-| `gauche(s, n)` | Les n premiers caractères. |
-| `droite(s, n)` | Les n derniers caractères. |
-| `position(sous, s)` | Position de sous dans s, 0 si absente (AT). |
-| `chaîne(v, [largeur], [décimales])` | Texte d'une valeur ; avec largeur : nombre aligné à droite (STR). |
-| `texte(v)` | Texte d'une valeur (utilise __tostring). |
-| `valeur(s)` | Nombre d'un texte (virgule décimale admise), 0 si impossible (VAL). |
-| `nombre(s)` | Nombre d'un texte, nul si impossible. |
-| `espace(n)` | n espaces (SPACE). |
-| `répliquer(s, n)` | s répété n fois (REPLICATE). |
-| `remplacertexte(s, a, b)` | Remplace toutes les occurrences de a par b (STRTRAN). |
-| `contient(s, sous)` | Vrai si s contient sous ; avec une table : vrai si la valeur y figure. |
-| `commencepar(s, début)` | Vrai si s commence par début. |
-| `finitpar(s, fin)` | Vrai si s finit par fin. |
-| `découper(s, [séparateur])` | Liste des morceaux (séparateur « , » par défaut). |
-| `joindre(liste, [séparateur])` | Texte des éléments d'une liste. |
-| `html(s)` | Échappe < > & " ' pour le HTML. |
-| `url(s)` | Encode un texte pour une URL. |
-| `car(code, ...)` | Caractères à partir de leurs codes Unicode. |
-| `code(s, [i])` | Code Unicode du i-ème caractère. |
-| `abs(x)` | Valeur absolue. |
-| `entier(x)` | Partie entière, vers zéro (INT). |
-| `arrondi(x, [décimales])` | Arrondi (0 décimale par défaut). |
-| `plancher(x)` | Entier inférieur. |
-| `plafond(x)` | Entier supérieur. |
-| `racine(x)` | Racine carrée. |
-| `mod(a, b)` | Reste de la division, du signe du diviseur. |
+| `majuscule(s : chaine) : chaine` | Texte en majuscules (accents compris). |
+| `minuscule(s : chaine) : chaine` | Texte en minuscules. |
+| `rogner(s : chaine) : chaine` | Retire les espaces aux deux bouts (ALLTRIM). |
+| `rognerg(s : chaine) : chaine` | Retire les espaces à gauche (LTRIM). |
+| `rognerd(s : chaine) : chaine` | Retire les espaces à droite (RTRIM). |
+| `longueur(s : chaine) : entier` | Nombre de caractères (ou d'éléments d'une liste). |
+| `souschaîne(s : chaine, début : entier, [n : entier]) : chaine` | Extrait n caractères à partir de début (SUBSTR) ; positions à partir de 1. |
+| `caractères(s : chaine) : table` | Liste des caractères de s (un élément par caractère UTF-8), en un seul parcours. |
+| `gauche(s : chaine, n : entier) : chaine` | Les n premiers caractères. |
+| `droite(s : chaine, n : entier) : chaine` | Les n derniers caractères. |
+| `position(sous : chaine, s : chaine) : entier` | Position de sous dans s, 0 si absente (AT). |
+| `chaîne(v, [largeur : entier], [décimales : entier]) : chaine` | Texte d'une valeur ; avec largeur : nombre aligné à droite (STR). |
+| `texte(v) : chaine` | Texte d'une valeur (utilise __tostring). |
+| `valeur(s : chaine) : nombre` | Nombre d'un texte (virgule décimale admise), 0 si impossible (VAL). |
+| `nombre(s : chaine) : nombre?` | Nombre d'un texte, nul si impossible. |
+| `espace(n : entier) : chaine` | n espaces (SPACE). |
+| `répliquer(s : chaine, n : entier) : chaine` | s répété n fois (REPLICATE). |
+| `remplacertexte(s : chaine, a : chaine, b : chaine) : chaine` | Remplace toutes les occurrences de a par b (STRTRAN). |
+| `contient(s : chaine, sous : chaine) : logique` | Vrai si s contient sous ; avec une table : vrai si la valeur y figure. |
+| `commencepar(s : chaine, début : chaine) : logique` | Vrai si s commence par début. |
+| `finitpar(s : chaine, fin : chaine) : logique` | Vrai si s finit par fin. |
+| `découper(s : chaine, [séparateur : chaine]) : table` | Liste des morceaux (séparateur « , » par défaut). |
+| `joindre(liste : table, [séparateur : chaine]) : chaine` | Texte des éléments d'une liste. |
+| `html(s : chaine) : chaine` | Échappe < > & " ' pour le HTML. |
+| `url(s : chaine) : chaine` | Encode un texte pour une URL. |
+| `car(code : entier, ...) : chaine` | Caractères à partir de leurs codes Unicode. |
+| `code(s : chaine, [i : entier]) : entier?` | Code Unicode du i-ème caractère. |
+| `abs(x : nombre) : nombre` | Valeur absolue. |
+| `entier(x : nombre) : nombre` | Partie entière, vers zéro (INT). |
+| `arrondi(x : nombre, [décimales : entier]) : nombre` | Arrondi (0 décimale par défaut). |
+| `plancher(x : nombre) : nombre` | Entier inférieur. |
+| `plafond(x : nombre) : nombre` | Entier supérieur. |
+| `racine(x : nombre) : nombre` | Racine carrée. |
+| `mod(a : nombre, b : nombre) : nombre` | Reste de la division, du signe du diviseur. |
 | `max(a, b, ...)` | Plus grande valeur (nombres ou chaînes). |
 | `min(a, b, ...)` | Plus petite valeur. |
-| `aléatoire([n])` | Réel entre 0 et 1, ou entier entre 1 et n. |
-| `sin(x)` | Sinus (radians). |
-| `cos(x)` | Cosinus. |
-| `tan(x)` | Tangente. |
-| `asin(x)` | Arc sinus. |
-| `acos(x)` | Arc cosinus. |
-| `atan(y, [x])` | Arc tangente (atan2 avec deux arguments). |
-| `exp(x)` | Exponentielle. |
-| `log(x, [base])` | Logarithme (népérien par défaut). |
-| `pi()` | π. |
-| `type(v)` | "nul", "logique", "nombre", "chaine", "table", "procedure", "objet" ou "tache". |
-| `estnul(v)` | Vrai si v vaut nul. |
-| `vide(v)` | Vrai pour nul, faux, 0, une chaîne blanche ou une table sans élément (EMPTY). |
+| `aléatoire([n : entier]) : nombre` | Réel entre 0 et 1, ou entier entre 1 et n. |
+| `sin(x : nombre) : decimal` | Sinus (radians). |
+| `cos(x : nombre) : decimal` | Cosinus. |
+| `tan(x : nombre) : decimal` | Tangente. |
+| `asin(x : nombre) : decimal` | Arc sinus. |
+| `acos(x : nombre) : decimal` | Arc cosinus. |
+| `atan(y : nombre, [x : nombre]) : decimal` | Arc tangente (atan2 avec deux arguments). |
+| `exp(x : nombre) : decimal` | Exponentielle. |
+| `log(x : nombre, [base : nombre]) : decimal` | Logarithme (népérien par défaut). |
+| `pi() : decimal` | π. |
+| `type(v) : chaine` | "nul", "logique", "nombre", "chaine", "table", "procedure", "objet" ou "tache". |
+| `estnul(v) : logique` | Vrai si v vaut nul. |
+| `vide(v) : logique` | Vrai pour nul, faux, 0, une chaîne blanche ou une table sans élément (EMPTY). |
 | `sisinon(condition, si_vrai, si_faux)` | Valeur selon la condition ; seule la branche choisie est calculée (IIF). |
-| `date()` | Date du jour, AAAA-MM-JJ. |
-| `heure()` | Heure, HH:MM:SS. |
-| `maintenant()` | Date et heure. |
-| `horodatage()` | Secondes depuis le 1er janvier 1970 (avec décimales). |
-| `taille(t)` | Nombre d'éléments de la partie liste (#t). |
-| `nbéléments(t)` | Nombre total d'éléments. |
-| `clefs(t)` | Liste des clefs. |
-| `valeurs(t)` | Liste des valeurs. |
-| `aclef(t, k)` | Vrai si la clef existe. |
-| `copier(t)` | Copie de premier niveau. |
-| `fixermétatable(t, mt)` | Donne une métatable ; renvoie t. |
-| `obtenirmétatable(t)` | La métatable ou nul. |
-| `lirebrut(t, k)` | Lecture sans métaméthode. |
-| `écrirebrut(t, k, v)` | Écriture sans métaméthode ; renvoie t. |
-| `insérer(t, v, [position])` | Ajoute v (à la fin ou à la position) ; renvoie t. |
-| `retirer(t, [position])` | Enlève et renvoie un élément (le dernier par défaut). |
-| `trier(t, [@comparer])` | Trie la liste sur place ; renvoie t. |
+| `date() : chaine` | Date du jour, AAAA-MM-JJ. |
+| `heure() : chaine` | Heure, HH:MM:SS. |
+| `maintenant() : chaine` | Date et heure. |
+| `horodatage() : decimal` | Secondes depuis le 1er janvier 1970 (avec décimales). |
+| `taille(t : table) : entier` | Nombre d'éléments de la partie liste (#t). |
+| `nbéléments(t : table) : entier` | Nombre total d'éléments. |
+| `clefs(t : table) : table` | Liste des clefs. |
+| `valeurs(t : table) : table` | Liste des valeurs. |
+| `aclef(t : table, k) : logique` | Vrai si la clef existe. |
+| `copier(t : table) : table` | Copie de premier niveau. |
+| `fixermétatable(t : table, mt : table?)` | Donne une métatable ; renvoie t. |
+| `obtenirmétatable(t : table) : table?` | La métatable ou nul. |
+| `lirebrut(t : table, k)` | Lecture sans métaméthode. |
+| `écrirebrut(t : table, k, v)` | Écriture sans métaméthode ; renvoie t. |
+| `insérer(t : table, v, [position : entier])` | Ajoute v (à la fin ou à la position) ; renvoie t. |
+| `retirer(t : table, [position : entier])` | Enlève et renvoie un élément (le dernier par défaut). |
+| `trier(t : table, [@comparer])` | Trie la liste sur place ; renvoie t. |
 | `appeler(@proc, ...)` | Appelle une procédure référencée. |
-| `json(v)` | Texte JSON d'une valeur. |
-| `dejson(s)` | Valeur d'un texte JSON (clefs d'objets en majuscules). |
-| `requête(sql, ...)` | Liste des lignes d'une requête DuckDB (paramètres « ? », un par argument ou tous dans une liste construite par le programme : `requête(sql, {a, b})`) ; l'interpréteur est libéré pendant l'exécution. |
-| `valeursql(sql, ...)` | Première valeur de la première ligne, ou nul. |
+| `json(v) : chaine` | Texte JSON d'une valeur. |
+| `dejson(s : chaine)` | Valeur d'un texte JSON (clefs d'objets en majuscules). |
+| `requête(sql : chaine, ...) : table` | Liste des lignes d'une requête DuckDB (paramètres « ? », un par argument ou tous dans une liste construite par le programme : `requête(sql, {a, b})`) ; l'interpréteur est libéré pendant l'exécution. |
+| `valeursql(sql : chaine, ...)` | Première valeur de la première ligne, ou nul. |
 | `sessionsql()` | Nouvelle session SQL (sa propre connexion sur la base) : `s:requête(sql, ...)`, `s:lancer(sql, @FIN, [params])`, `s:annuler()`, `s:occupée()`, `s:durée()`, `s:sql()`, `s:fermer()` (voir 4.1). |
 | `interromprebase()` | Interrompt la requête en cours de la base du programme. |
-| `ouvrirbase(chemin)` | Ouvre une base DuckDB (":memoire:" pour une base en mémoire) ; par défaut donnees.duckdb du dossier du programme. |
-| `fermerbase()` | Ferme la base et les zones. |
-| `base()` | Chemin de la base ouverte ("" si aucune). |
-| `hachage(s)` | Empreinte SHA-256 en hexadécimal (pas pour les mots de passe). |
-| `hachermdp(mdp)` | Empreinte PBKDF2-SHA256 salée d'un mot de passe. |
-| `vérifiermdp(mdp, empreinte)` | Vérifie un mot de passe (temps constant). |
-| `mdpaléatoire([n])` | Mot de passe aléatoire (16 caractères par défaut). |
-| `chiffrer(texte, clé)` | Chiffre et authentifie un texte (flux SHA-256 en mode compteur, HMAC-SHA256, nonce aléatoire) ; résultat `"lx1:…"` en base64. |
-| `déchiffrer(texte, clé)` | Texte d'origine d'un `chiffrer()`, ou nul si la clé est mauvaise ou le texte altéré. |
-| `uuid()` | Identifiant unique aléatoire. |
-| `fdf([alias])` | Fin de fichier de la zone (EOF). |
-| `ddf([alias])` | Début de fichier (BOF). |
-| `numenr([alias])` | Numéro de l'enregistrement courant (RECNO). |
-| `nbenr([alias])` | Nombre d'enregistrements (RECCOUNT). |
-| `trouve([alias])` | Résultat du dernier chercher / localiser (FOUND). |
-| `alias()` | Alias de la zone courante. |
-| `champ(nom, [alias])` | Valeur d'un champ par son nom (FIELD). |
-| `enregistrement([alias])` | L'enregistrement courant sous forme de table. |
-| `paquet(nom)` | Charge un paquet : interface, fichier, json, csv, http, reseau, tache... ; à défaut, la bibliothèque Lexis+ `lib/<nom>.lxb` (chapitre 8.1). |
-| `bibliothèques()` | Bibliothèques Lexis+ disponibles pour `paquet(nom)`, dans l'ordre de recherche : liste de `{nom, chemin, icone}` (`icone` : `<nom>.png` à côté du `.lxb`, ou `""`). |
-| `saisir([invite])` | Lit une ligne saisie (console de l'atelier ou terminal) ; nul en fin d'entrée. |
-| `pileerreur()` | Message et pile d'appels (lignes « source.prg:ligne dans … ») de la dernière erreur capturée par `essayer … capturer`. |
+| `ouvrirbase(chemin : chaine) : chaine` | Ouvre une base DuckDB (":memoire:" pour une base en mémoire) ; par défaut donnees.duckdb du dossier du programme. |
+| `fermerbase() : logique` | Ferme la base et les zones. |
+| `base() : chaine` | Chemin de la base ouverte ("" si aucune). |
+| `hachage(s : chaine) : chaine` | Empreinte SHA-256 en hexadécimal (pas pour les mots de passe). |
+| `hachermdp(mdp : chaine) : chaine` | Empreinte PBKDF2-SHA256 salée d'un mot de passe. |
+| `vérifiermdp(mdp : chaine, empreinte : chaine) : logique` | Vérifie un mot de passe (temps constant). |
+| `mdpaléatoire([n : entier]) : chaine` | Mot de passe aléatoire (16 caractères par défaut). |
+| `chiffrer(texte : chaine, clé : chaine) : chaine` | Chiffre et authentifie un texte (flux SHA-256 en mode compteur, HMAC-SHA256, nonce aléatoire) ; résultat `"lx1:…"` en base64. |
+| `déchiffrer(texte : chaine, clé : chaine) : chaine?` | Texte d'origine d'un `chiffrer()`, ou nul si la clé est mauvaise ou le texte altéré. |
+| `uuid() : chaine` | Identifiant unique aléatoire. |
+| `fdf([alias : chaine]) : logique` | Fin de fichier de la zone (EOF). |
+| `ddf([alias : chaine]) : logique` | Début de fichier (BOF). |
+| `numenr([alias : chaine]) : entier` | Numéro de l'enregistrement courant (RECNO). |
+| `nbenr([alias : chaine]) : entier` | Nombre d'enregistrements (RECCOUNT). |
+| `trouve([alias : chaine]) : logique` | Résultat du dernier chercher / localiser (FOUND). |
+| `alias() : chaine` | Alias de la zone courante. |
+| `champ(nom : chaine, [alias : chaine])` | Valeur d'un champ par son nom (FIELD). |
+| `enregistrement([alias : chaine]) : table` | L'enregistrement courant sous forme de table. |
+| `paquet(nom : chaine) : objet` | Charge un paquet : interface, fichier, json, csv, http, reseau, tache... ; à défaut, la bibliothèque Lexis+ `lib/<nom>.lxb` (chapitre 8.1). |
+| `bibliothèques() : table` | Bibliothèques Lexis+ disponibles pour `paquet(nom)`, dans l'ordre de recherche : liste de `{nom, chemin, icone}` (`icone` : `<nom>.png` à côté du `.lxb`, ou `""`). |
+| `saisir([invite : chaine]) : chaine?` | Lit une ligne saisie (console de l'atelier ou terminal) ; nul en fin d'entrée. |
+| `pileerreur() : chaine` | Message et pile d'appels (lignes « source.prg:ligne dans … ») de la dernière erreur capturée par `essayer … capturer`. |
 
 ### Paquet `es`
 
@@ -2311,20 +2349,20 @@ Entrées / sorties : console et fichiers - toujours disponible.
 
 | Appel | Rôle |
 | --- | --- |
-| `es.écrire(...)` | Écrit les valeurs (sans séparateur ni fin de ligne) sur la sortie : console de l'atelier ou terminal. |
-| `es.lire([format])` | Lit l'entrée : "l" une ligne (défaut), "n" un nombre, "L" une ligne avec sa fin ; nul en fin d'entrée. |
-| `es.lignes([chemin])` | Itérateur sur les lignes d'un fichier (ou de l'entrée) : pour chaque l dans es.lignes(chemin). |
-| `es.ouvrir(chemin, [mode])` | Ouvre un fichier : "l" lecture (défaut), "e" écriture, "a" ajout, "l+", "e+". |
-| `es.type(v)` | "fichier", "fichier fermé" ou nul. |
+| `es.écrire(...) : objet` | Écrit les valeurs (sans séparateur ni fin de ligne) sur la sortie : console de l'atelier ou terminal. |
+| `es.lire([format : chaine])` | Lit l'entrée : "l" une ligne (défaut), "n" un nombre, "L" une ligne avec sa fin ; nul en fin d'entrée. |
+| `es.lignes([chemin : chaine])` | Itérateur sur les lignes d'un fichier (ou de l'entrée) : pour chaque l dans es.lignes(chemin). |
+| `es.ouvrir(chemin : chaine, [mode])` | Ouvre un fichier : "l" lecture (défaut), "e" écriture, "a" ajout, "l+", "e+". |
+| `es.type(v) : chaine?` | "fichier", "fichier fermé" ou nul. |
 | `es.sortie` | Sortie standard. |
 | `es.erreur` | Sortie d'erreur. |
 | `es.entrée` | Entrée standard. |
-| `f:lire([format])` | Lit : "l", "L", "n", "t" (tout) ou un nombre d'octets ; nul en fin de fichier. |
-| `f:écrire(...)` | Écrit des valeurs ; renvoie le fichier. |
+| `f:lire([format : chaine])` | Lit : "l", "L", "n", "t" (tout) ou un nombre d'octets ; nul en fin de fichier. |
+| `f:écrire(...) : objet` | Écrit des valeurs ; renvoie le fichier. |
 | `f:lignes()` | Itérateur sur les lignes restantes. |
-| `f:position([origine], [décalage])` | Déplace la position ("debut", "courant", "fin") et la renvoie. |
+| `f:position([origine : chaine], [décalage : entier]) : entier` | Déplace la position ("debut", "courant", "fin") et la renvoie. |
 | `f:vider()` | Vide les tampons. |
-| `f:fermer()` | Ferme le fichier. |
+| `f:fermer() : logique` | Ferme le fichier. |
 
 ### Paquet `système`
 
@@ -2332,22 +2370,22 @@ Système d'exploitation - toujours disponible.
 
 | Appel | Rôle |
 | --- | --- |
-| `système.temps([date])` | Heure actuelle (secondes Unix), ou date d'une table {annee, mois, jour, heure, minute, seconde}. |
-| `système.horloge()` | Temps écoulé depuis le lancement, en secondes (horloge monotone). |
-| `système.date([format], [t])` | Date formatée : %Y %m %d %H %M %S %A (jour) %B (mois) %F %T %x... ; "*t" renvoie une table ; "!" en tête pour l'heure UTC. |
-| `système.écart(t2, t1)` | Différence en secondes. |
-| `système.env(nom)` | Variable d'environnement (nul si absente). |
-| `système.fixerenv(nom, valeur)` | Définit une variable d'environnement. |
-| `système.exécuter(commande)` | Exécute une commande système ; renvoie son code de retour. |
-| `système.capturer(commande)` | Exécute une commande ; renvoie {sortie, code}. |
-| `système.lancer(commande, [@LIGNE], [@FIN])` | Lance une commande en arrière-plan (sans fenêtre d'invite sous Windows) ; LIGNE(ev) reçoit chaque ligne de sortie (ev.ligne), FIN(ev) le code de retour (ev.code, ev.arrete). Renvoie un processus : p:ecrire(texte) (entrée standard), p:arreter(), p:actif(), p:code(). |
-| `système.supprimer(chemin)` | Supprime un fichier ou un dossier. |
-| `système.renommer(ancien, nouveau)` | Renomme un fichier. |
-| `système.nomtemporaire()` | Nom de fichier temporaire. |
-| `système.quitter([code])` | Termine le programme. |
-| `système.attendre(secondes)` | Pause (les fenêtres restent réactives). |
-| `système.plateforme()` | "linux", "macosx", "windows"... |
-| `système.dossierprogramme()` | Dossier du programme principal. |
+| `système.temps([date]) : entier` | Heure actuelle (secondes Unix), ou date d'une table {annee, mois, jour, heure, minute, seconde}. |
+| `système.horloge() : decimal` | Temps écoulé depuis le lancement, en secondes (horloge monotone). |
+| `système.date([format : chaine], [t : table])` | Date formatée : %Y %m %d %H %M %S %A (jour) %B (mois) %F %T %x... ; "*t" renvoie une table ; "!" en tête pour l'heure UTC. |
+| `système.écart(t2, t1) : decimal` | Différence en secondes. |
+| `système.env(nom : chaine) : chaine?` | Variable d'environnement (nul si absente). |
+| `système.fixerenv(nom : chaine, valeur)` | Définit une variable d'environnement. |
+| `système.exécuter(commande : chaine) : entier` | Exécute une commande système ; renvoie son code de retour. |
+| `système.capturer(commande : chaine) : table` | Exécute une commande ; renvoie {sortie, code}. |
+| `système.lancer(commande : chaine, [@LIGNE], [@FIN])` | Lance une commande en arrière-plan (sans fenêtre d'invite sous Windows) ; LIGNE(ev) reçoit chaque ligne de sortie (ev.ligne), FIN(ev) le code de retour (ev.code, ev.arrete). Renvoie un processus : p:ecrire(texte) (entrée standard), p:arreter(), p:actif(), p:code(). |
+| `système.supprimer(chemin : chaine) : logique` | Supprime un fichier ou un dossier. |
+| `système.renommer(ancien : chaine, nouveau : chaine) : logique` | Renomme un fichier. |
+| `système.nomtemporaire() : chaine` | Nom de fichier temporaire. |
+| `système.quitter([code : chaine])` | Termine le programme. |
+| `système.attendre(secondes : entier)` | Pause (les fenêtres restent réactives). |
+| `système.plateforme() : chaine` | "linux", "macosx", "windows"... |
+| `système.dossierprogramme() : chaine` | Dossier du programme principal. |
 | `système.args` | Arguments du programme ; système.args[0] est le chemin du programme. |
 
 ### Paquet `fichier`
@@ -2356,37 +2394,37 @@ Fichiers et dossiers (texte et binaire) - disponible par son nom (`fichier.…`)
 
 | Appel | Rôle |
 | --- | --- |
-| `fichier.lire(chemin)` | Contenu complet d'un fichier (texte ou binaire). |
-| `fichier.lireoctets(chemin)` | Contenu binaire (les chaînes sont des suites d'octets). |
-| `fichier.écrire(chemin, données)` | Remplace le contenu d'un fichier. |
-| `fichier.écrireoctets(chemin, données)` | Écrit des octets. |
-| `fichier.ajouter(chemin, données)` | Ajoute à la fin d'un fichier. |
-| `fichier.lignes(chemin)` | Liste des lignes d'un fichier. |
-| `fichier.écrirelignes(chemin, lignes)` | Écrit une liste de lignes. |
-| `fichier.existe(chemin)` | Vrai si le fichier ou le dossier existe. |
-| `fichier.estfichier(chemin)` | Vrai pour un fichier. |
-| `fichier.estdossier(chemin)` | Vrai pour un dossier. |
-| `fichier.taille(chemin)` | Taille en octets. |
-| `fichier.liste([dossier], [recursif])` | Noms contenus dans un dossier (les dossiers finissent par /). |
-| `fichier.créerdossier(chemin)` | Crée un dossier (et ses parents). |
-| `fichier.supprimer(chemin)` | Supprime un fichier ou un dossier (récursif). |
-| `fichier.copier(source, destination)` | Copie (dossiers récursivement). |
-| `fichier.déplacer(source, destination)` | Déplace ou renomme. |
-| `fichier.infos(chemin)` | Table {taille, genre ("fichier" ou "dossier"), modifie, cree} ou nul. |
-| `fichier.courant()` | Dossier courant. |
-| `fichier.changer(dossier)` | Change de dossier courant. |
-| `fichier.joindre(a, b, ...)` | Assemble des chemins. |
-| `fichier.nom(chemin)` | Nom du fichier. |
-| `fichier.dossier(chemin)` | Dossier parent. |
-| `fichier.extension(chemin)` | Extension. |
-| `fichier.absolu(chemin)` | Chemin absolu. |
-| `fichier.dossiertemp()` | Dossier temporaire. |
-| `fichier.dossierperso()` | Dossier personnel. |
-| `fichier.protéger(chemin)` | Réserve le fichier à son propriétaire (droits 0600 sous Linux et macOS). |
-| `fichier.lirebloc(chemin, position, taille, [{lignes=, texte=, coupe=}])` | Lit au plus `taille` octets à partir de `position` (octets, à partir de 0) sans charger le fichier : `{texte, début, fin, lignes, taille, coupées, nuls}`. `lignes = vrai` (défaut) : le bloc commence et finit sur des débuts de ligne ; `texte = vrai` (défaut) : UTF-8 assaini (octets invalides → U+FFFD, NUL → « · ») ; `coupe = n` : lignes de plus de n octets coupées ; `nuls` : nombre d'octets nuls (fichier binaire). |
-| `fichier.compterlignes(chemin, [début], [longueur])` | Nombre de fins de ligne dans une zone du fichier (lecture par blocs de 4 Mo). |
-| `fichier.positionligne(chemin, ligne, [octet], [ligne_de_départ])` | Position (octet) du début d'une ligne, en partant d'un point connu (défaut : début du fichier, ligne 1) ; nul au-delà de la fin. |
-| `fichier.rechercher(chemin, motif, [début], [{casse=, arrière=, limite=}])` | Cherche un texte dans un fichier de toute taille : `{position, suite}` ; `position` nul si le motif est absent de la zone parcourue, `suite` : où reprendre (nul à la fin) ; `limite` : octets parcourus au plus par appel (recherche progressive). |
+| `fichier.lire(chemin : chaine)` | Contenu complet d'un fichier (texte ou binaire). |
+| `fichier.lireoctets(chemin : chaine)` | Contenu binaire (les chaînes sont des suites d'octets). |
+| `fichier.écrire(chemin : chaine, données) : logique` | Remplace le contenu d'un fichier. |
+| `fichier.écrireoctets(chemin : chaine, données)` | Écrit des octets. |
+| `fichier.ajouter(chemin : chaine, données)` | Ajoute à la fin d'un fichier. |
+| `fichier.lignes(chemin : chaine) : table` | Liste des lignes d'un fichier. |
+| `fichier.écrirelignes(chemin : chaine, lignes : table)` | Écrit une liste de lignes. |
+| `fichier.existe(chemin : chaine) : logique` | Vrai si le fichier ou le dossier existe. |
+| `fichier.estfichier(chemin : chaine) : logique` | Vrai pour un fichier. |
+| `fichier.estdossier(chemin : chaine) : logique` | Vrai pour un dossier. |
+| `fichier.taille(chemin : chaine) : entier` | Taille en octets. |
+| `fichier.liste([dossier : chaine], [recursif : logique])` | Noms contenus dans un dossier (les dossiers finissent par /). |
+| `fichier.créerdossier(chemin : chaine) : logique` | Crée un dossier (et ses parents). |
+| `fichier.supprimer(chemin : chaine) : logique` | Supprime un fichier ou un dossier (récursif). |
+| `fichier.copier(source, destination) : logique` | Copie (dossiers récursivement). |
+| `fichier.déplacer(source, destination) : logique` | Déplace ou renomme. |
+| `fichier.infos(chemin : chaine)` | Table {taille, genre ("fichier" ou "dossier"), modifie, cree} ou nul. |
+| `fichier.courant() : chaine` | Dossier courant. |
+| `fichier.changer(dossier : chaine) : logique` | Change de dossier courant. |
+| `fichier.joindre(a, b, ...) : chaine` | Assemble des chemins. |
+| `fichier.nom(chemin : chaine) : chaine` | Nom du fichier. |
+| `fichier.dossier(chemin : chaine) : chaine` | Dossier parent. |
+| `fichier.extension(chemin : chaine) : chaine` | Extension. |
+| `fichier.absolu(chemin : chaine) : chaine` | Chemin absolu. |
+| `fichier.dossiertemp() : chaine` | Dossier temporaire. |
+| `fichier.dossierperso() : chaine` | Dossier personnel. |
+| `fichier.protéger(chemin : chaine) : logique` | Réserve le fichier à son propriétaire (droits 0600 sous Linux et macOS). |
+| `fichier.lirebloc(chemin : chaine, position : entier, taille : entier, [{lignes=, texte=, coupe=}])` | Lit au plus `taille` octets à partir de `position` (octets, à partir de 0) sans charger le fichier : `{texte, début, fin, lignes, taille, coupées, nuls}`. `lignes = vrai` (défaut) : le bloc commence et finit sur des débuts de ligne ; `texte = vrai` (défaut) : UTF-8 assaini (octets invalides → U+FFFD, NUL → « · ») ; `coupe = n` : lignes de plus de n octets coupées ; `nuls` : nombre d'octets nuls (fichier binaire). |
+| `fichier.compterlignes(chemin : chaine, [début : entier], [longueur : entier])` | Nombre de fins de ligne dans une zone du fichier (lecture par blocs de 4 Mo). |
+| `fichier.positionligne(chemin : chaine, ligne, [octet], [ligne_de_départ])` | Position (octet) du début d'une ligne, en partant d'un point connu (défaut : début du fichier, ligne 1) ; nul au-delà de la fin. |
+| `fichier.rechercher(chemin : chaine, motif : chaine, [début : entier], [{casse=, arrière=, limite=}])` | Cherche un texte dans un fichier de toute taille : `{position, suite}` ; `position` nul si le motif est absent de la zone parcourue, `suite` : où reprendre (nul à la fin) ; `limite` : octets parcourus au plus par appel (recherche progressive). |
 
 ### Paquet `binaire`
 
@@ -2394,26 +2432,26 @@ Données binaires - disponible par son nom (`binaire.…`) ou par `paquet("binai
 
 | Appel | Rôle |
 | --- | --- |
-| `binaire.coder(format, ...)` | Code des valeurs en binaire. Format : < petit-boutiste, > gros-boutiste, b/B 8 bits, h/H 16, i/I 32 (iN : N octets), l/L/j/J 64, f flottant 32, d flottant 64, z chaîne terminée par zéro, s chaîne préfixée par sa longueur, cN chaîne de N octets, x octet nul. |
-| `binaire.décoder(format, données, [position])` | Décode ; renvoie la liste des valeurs, avec le champ suite (position suivante). |
-| `binaire.taille(format)` | Taille d'un format fixe. |
-| `binaire.hex(données)` | Représentation hexadécimale. |
-| `binaire.dehex(hex)` | Octets à partir de l'hexadécimal. |
-| `binaire.et(a, b, ...)` | Et bit à bit (entiers). |
-| `binaire.ou(a, b, ...)` | Ou bit à bit. |
-| `binaire.oux(a, b, ...)` | Ou exclusif bit à bit. |
-| `binaire.non(a, [bits])` | Complément bit à bit, limité à bits bits (64 par défaut) : binaire.non(0x10, 8) vaut 0xef. |
-| `binaire.décaler(a, n)` | Décalage : à gauche si n > 0, à droite (logique) si n < 0. |
-| `binaire.bit(a, n)` | Vrai si le bit n (0 = poids faible) de a vaut 1. |
-| `binaire.masquer(a, valeur, masque)` | Remplace dans a les bits du masque par ceux de valeur. |
-| `binaire.longueur(données)` | Longueur en octets (#chaine compte les caractères UTF-8). |
-| `binaire.octet(données, [i])` | Valeur (0-255) de l'octet i (à partir de 1) ; nul hors limites. |
-| `binaire.crc32(données)` | Somme de contrôle CRC-32 (celle de zip et PNG). |
-| `binaire.extraire(données, début, [n])` | Sous-chaîne d'octets : n octets (tous par défaut) à partir de l'octet début (à partir de 1). |
-| `binaire.octets(données, [début, n])` | Liste des valeurs des octets. |
-| `binaire.depuisoctets(liste)` | Chaîne d'octets à partir d'une liste de valeurs (0-255). |
-| `binaire.mots(données)` | Liste des mots de 16 bits petit-boutistes. |
-| `binaire.depuismots(liste)` | Mots de 16 bits petit-boutistes à partir d'une liste. |
+| `binaire.coder(format : chaine, ...) : chaine` | Code des valeurs en binaire. Format : < petit-boutiste, > gros-boutiste, b/B 8 bits, h/H 16, i/I 32 (iN : N octets), l/L/j/J 64, f flottant 32, d flottant 64, z chaîne terminée par zéro, s chaîne préfixée par sa longueur, cN chaîne de N octets, x octet nul. |
+| `binaire.décoder(format : chaine, données, [position : entier])` | Décode ; renvoie la liste des valeurs, avec le champ suite (position suivante). |
+| `binaire.taille(format : chaine) : entier` | Taille d'un format fixe. |
+| `binaire.hex(données) : chaine` | Représentation hexadécimale. |
+| `binaire.dehex(hex) : chaine` | Octets à partir de l'hexadécimal. |
+| `binaire.et(a, b, ...) : entier` | Et bit à bit (entiers). |
+| `binaire.ou(a, b, ...) : entier` | Ou bit à bit. |
+| `binaire.oux(a, b, ...) : entier` | Ou exclusif bit à bit. |
+| `binaire.non(a, [bits]) : entier` | Complément bit à bit, limité à bits bits (64 par défaut) : binaire.non(0x10, 8) vaut 0xef. |
+| `binaire.décaler(a, n : entier) : entier` | Décalage : à gauche si n > 0, à droite (logique) si n < 0. |
+| `binaire.bit(a, n : entier) : logique` | Vrai si le bit n (0 = poids faible) de a vaut 1. |
+| `binaire.masquer(a, valeur, masque) : entier` | Remplace dans a les bits du masque par ceux de valeur. |
+| `binaire.longueur(données) : entier` | Longueur en octets (#chaine compte les caractères UTF-8). |
+| `binaire.octet(données, [i : entier]) : entier?` | Valeur (0-255) de l'octet i (à partir de 1) ; nul hors limites. |
+| `binaire.crc32(données) : entier` | Somme de contrôle CRC-32 (celle de zip et PNG). |
+| `binaire.extraire(données, début : entier, [n : entier]) : chaine` | Sous-chaîne d'octets : n octets (tous par défaut) à partir de l'octet début (à partir de 1). |
+| `binaire.octets(données, [début : entier, n : entier]) : table` | Liste des valeurs des octets. |
+| `binaire.depuisoctets(liste : table) : chaine` | Chaîne d'octets à partir d'une liste de valeurs (0-255). |
+| `binaire.mots(données) : table` | Liste des mots de 16 bits petit-boutistes. |
+| `binaire.depuismots(liste : table) : chaine` | Mots de 16 bits petit-boutistes à partir d'une liste. |
 
 ### Paquet `json`
 
@@ -2421,10 +2459,10 @@ JSON - disponible par son nom (`json.…`) ou par `paquet("json")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `json.encoder(valeur, [joli])` | Texte JSON ; une liste 1..n devient un tableau, sinon un objet (joli = vrai : indenté). |
-| `json.décoder(texte, [exact])` | Valeur Lexis+ ; les clefs d'objets sont mises en majuscules sauf si exact = vrai. |
-| `json.lire(chemin, [exact])` | Lit et décode un fichier JSON. |
-| `json.écrire(chemin, valeur, [joli])` | Encode et écrit un fichier JSON (indenté par défaut). |
+| `json.encoder(valeur, [joli]) : chaine` | Texte JSON ; une liste 1..n devient un tableau, sinon un objet (joli = vrai : indenté). |
+| `json.décoder(texte : chaine, [exact : logique])` | Valeur Lexis+ ; les clefs d'objets sont mises en majuscules sauf si exact = vrai. |
+| `json.lire(chemin : chaine, [exact : logique])` | Lit et décode un fichier JSON. |
+| `json.écrire(chemin : chaine, valeur, [joli]) : logique` | Encode et écrit un fichier JSON (indenté par défaut). |
 | `json.nul` | Valeur représentant null dans les données à encoder. |
 
 ### Paquet `csv`
@@ -2433,10 +2471,10 @@ Fichiers CSV - disponible par son nom (`csv.…`) ou par `paquet("csv")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `csv.analyser(texte, [options])` | Liste des lignes d'un texte CSV. options : sep (","), entete (faux : lignes = listes ; vrai : lignes = tables par nom de colonne, et lignes.entête donne les noms), convertir (vrai : nombres convertis). |
-| `csv.lire(chemin, [options])` | Lit un fichier CSV (mêmes options). |
-| `csv.encoder(lignes, [options])` | Texte CSV. options : sep, entete (liste des colonnes, ou vrai pour les déduire). |
-| `csv.écrire(chemin, lignes, [options])` | Écrit un fichier CSV. |
+| `csv.analyser(texte : chaine, [options : table])` | Liste des lignes d'un texte CSV. options : sep (","), entete (faux : lignes = listes ; vrai : lignes = tables par nom de colonne, et lignes.entête donne les noms), convertir (vrai : nombres convertis). |
+| `csv.lire(chemin : chaine, [options : table])` | Lit un fichier CSV (mêmes options). |
+| `csv.encoder(lignes : table, [options : table]) : chaine` | Texte CSV. options : sep, entete (liste des colonnes, ou vrai pour les déduire). |
+| `csv.écrire(chemin : chaine, lignes : table, [options : table]) : logique` | Écrit un fichier CSV. |
 
 ### Paquet `réseau`
 
@@ -2444,19 +2482,19 @@ Sockets TCP/UDP - disponible par son nom (`réseau.…`) ou par `paquet("reseau"
 
 | Appel | Rôle |
 | --- | --- |
-| `réseau.connecter(hôte, port, [options])` | Connexion TCP. options : tls (vrai pour TLS, -d:ssl), delai (secondes). |
-| `réseau.écouter(port, [hôte])` | Socket serveur TCP. |
-| `réseau.udp([port], [hôte])` | Socket UDP, éventuellement lié à un port. |
-| `réseau.résoudre(hôte)` | Adresse IP d'un nom. |
-| `réseau.nomhôte()` | Nom de la machine. |
+| `réseau.connecter(hôte : chaine, port : entier, [options : table])` | Connexion TCP. options : tls (vrai pour TLS, -d:ssl), delai (secondes). |
+| `réseau.écouter(port : entier, [hôte : chaine])` | Socket serveur TCP. |
+| `réseau.udp([port : entier], [hôte : chaine])` | Socket UDP, éventuellement lié à un port. |
+| `réseau.résoudre(hôte : chaine) : chaine` | Adresse IP d'un nom. |
+| `réseau.nomhôte() : chaine` | Nom de la machine. |
 | `s:envoyer(données)` | Envoie des octets ; renvoie le nombre envoyé. |
-| `s:recevoir([mode])` | Reçoit : "l" une ligne (défaut), "t" tout jusqu'à la fermeture, ou un nombre d'octets ; nul si la connexion est fermée. |
-| `s:délai(secondes)` | Délai maximal des réceptions (nul = aucun). |
+| `s:recevoir([mode]) : chaine?` | Reçoit : "l" une ligne (défaut), "t" tout jusqu'à la fermeture, ou un nombre d'octets ; nul si la connexion est fermée. |
+| `s:délai(secondes : entier)` | Délai maximal des réceptions (nul = aucun). |
 | `s:accepter()` | Attend un client (socket serveur) ; renvoie son socket. |
-| `s:envoyervers(données, port, hôte)` | Envoi UDP. |
-| `s:recevoirde([taille])` | Réception UDP : {donnees, adresse, port}. |
-| `s:distant()` | {adresse, port} de l'autre extrémité. |
-| `s:fermer()` | Ferme le socket. |
+| `s:envoyervers(données, port : entier, hôte : chaine) : logique` | Envoi UDP. |
+| `s:recevoirde([taille : entier]) : table` | Réception UDP : {donnees, adresse, port}. |
+| `s:distant() : table` | {adresse, port} de l'autre extrémité. |
+| `s:fermer() : logique` | Ferme le socket. |
 
 ### Paquet `http`
 
@@ -2464,12 +2502,12 @@ Client HTTP/HTTPS - disponible par son nom (`http.…`) ou par `paquet("http")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `http.lire(url, [entêtes])` | Requête GET ; renvoie le corps de la réponse. |
-| `http.envoyer(url, corps, [entêtes])` | Requête POST ; renvoie le corps de la réponse. |
-| `http.requête{méthode=, url=, entêtes=, corps=, délai=}` | Requête quelconque ; renvoie {statut, raison, corps, entêtes} (en-têtes en minuscules : r.entêtes["content-type"]). |
-| `http.télécharger(url, chemin)` | Télécharge dans un fichier ; renvoie le statut. |
-| `http.encoder(texte \| table)` | Encodage d'URL (une table devient a=1&b=2). |
-| `http.décoder(texte)` | Décodage d'URL. |
+| `http.lire(url : chaine, [entêtes : table])` | Requête GET ; renvoie le corps de la réponse. |
+| `http.envoyer(url : chaine, corps : chaine, [entêtes : table])` | Requête POST ; renvoie le corps de la réponse. |
+| `http.requête{méthode=, url=, entêtes=, corps=, délai=} : table` | Requête quelconque ; renvoie {statut, raison, corps, entêtes} (en-têtes en minuscules : r.entêtes["content-type"]). |
+| `http.télécharger(url : chaine, chemin : chaine)` | Télécharge dans un fichier ; renvoie le statut. |
+| `http.encoder(texte \| table) : chaine` | Encodage d'URL (une table devient a=1&b=2). |
+| `http.décoder(texte : chaine) : chaine` | Décodage d'URL. |
 
 ### Paquet `ftp`
 
@@ -2478,16 +2516,16 @@ Client FTP - disponible par son nom (`ftp.…`) ou par `paquet("ftp")`.
 | Appel | Rôle |
 | --- | --- |
 | `ftp.connecter{hôte=, port=21, utilisateur="anonymous", motdepasse=""}` | Ouvre une session FTP (mode passif). |
-| `c:liste([chemin], [détail])` | Noms des fichiers (détail = vrai : format détaillé). |
+| `c:liste([chemin : chaine], [détail]) : table` | Noms des fichiers (détail = vrai : format détaillé). |
 | `c:lire(distant, [local])` | Télécharge : renvoie les données, ou les écrit dans le fichier local. |
 | `c:envoyer(local_ou_donnees, [distant], [sontdesdonnees])` | Envoie un fichier local (ou des données). |
-| `c:dossier(chemin)` | Change de dossier distant. |
-| `c:courant()` | Dossier distant courant. |
-| `c:créerdossier(chemin)` | Crée un dossier. |
-| `c:supprimerdossier(chemin)` | Supprime un dossier. |
-| `c:supprimer(chemin)` | Supprime un fichier. |
-| `c:renommer(ancien, nouveau)` | Renomme. |
-| `c:fermer()` | Ferme la session. |
+| `c:dossier(chemin : chaine) : logique` | Change de dossier distant. |
+| `c:courant() : chaine` | Dossier distant courant. |
+| `c:créerdossier(chemin : chaine) : logique` | Crée un dossier. |
+| `c:supprimerdossier(chemin : chaine) : logique` | Supprime un dossier. |
+| `c:supprimer(chemin : chaine) : logique` | Supprime un fichier. |
+| `c:renommer(ancien : chaine, nouveau : chaine) : logique` | Renomme. |
+| `c:fermer() : logique` | Ferme la session. |
 
 ### Paquet `ssh`
 
@@ -2497,14 +2535,14 @@ SSH (client OpenSSH) - disponible par son nom (`ssh.…`) ou par `paquet("ssh")`
 | --- | --- |
 | `ssh.connecter{hôte=, utilisateur=, port=22, clef=, motdepasse=, options={}}` | Ouvre une session (vérifie la connexion). Authentification par clef ; motdepasse demande sshpass. |
 | `ssh.exécuter{hôte=, utilisateur=, commande=, ...}` | Exécute une commande sans garder de session : {sortie, code}. |
-| `session:exécuter(commande)` | Exécute une commande distante : {sortie, code}. |
+| `session:exécuter(commande : chaine)` | Exécute une commande distante : {sortie, code}. |
 | `session:lire(distant, [local])` | Télécharge un fichier ou dossier (scp). |
 | `session:envoyer(local, [distant])` | Envoie un fichier ou dossier (scp). |
-| `session:liste([chemin])` | Noms d'un dossier distant (sftp). |
-| `session:créerdossier(chemin)` | Crée un dossier distant (sftp). |
-| `session:supprimerdossier(chemin)` | Supprime un dossier distant (sftp). |
-| `session:supprimer(chemin)` | Supprime un fichier distant (sftp). |
-| `session:renommer(ancien, nouveau)` | Renomme (sftp). |
+| `session:liste([chemin : chaine]) : table` | Noms d'un dossier distant (sftp). |
+| `session:créerdossier(chemin : chaine) : logique` | Crée un dossier distant (sftp). |
+| `session:supprimerdossier(chemin : chaine) : logique` | Supprime un dossier distant (sftp). |
+| `session:supprimer(chemin : chaine) : logique` | Supprime un fichier distant (sftp). |
+| `session:renommer(ancien : chaine, nouveau : chaine) : logique` | Renomme (sftp). |
 
 ### Paquet `sftp`
 
@@ -2520,16 +2558,16 @@ Bases SQLite - disponible par son nom (`sqlite.…`) ou par `paquet("sqlite")`.
 
 | Appel | Rôle |
 | --- | --- |
-| `sqlite.ouvrir(chemin)` | Ouvre (ou crée) une base ; ":memoire:" pour une base en mémoire. |
-| `sqlite.version()` | Version de la bibliothèque SQLite. |
+| `sqlite.ouvrir(chemin : chaine)` | Ouvre (ou crée) une base ; ":memoire:" pour une base en mémoire. |
+| `sqlite.version() : chaine` | Version de la bibliothèque SQLite. |
 | `db:exécuter(sql, ...)` | Exécute une instruction avec paramètres « ? » ; renvoie le nombre de lignes modifiées. Sans paramètre, accepte plusieurs instructions séparées par « ; ». |
-| `db:requête(sql, ...)` | Liste des lignes ; chaque ligne est une table colonne (majuscules) -> valeur. |
+| `db:requête(sql : chaine, ...) : table` | Liste des lignes ; chaque ligne est une table colonne (majuscules) -> valeur. |
 | `db:premier(sql, ...)` | Première ligne ou nul. |
-| `db:lignes(sql, ...)` | Itérateur sur les lignes : pour chaque r dans db:lignes(sql) ... suivant. |
-| `db:dernierid()` | Identifiant de la dernière ligne insérée. |
-| `db:modifications()` | Lignes modifiées par la dernière instruction. |
+| `db:lignes(sql : chaine, ...)` | Itérateur sur les lignes : pour chaque r dans db:lignes(sql) ... suivant. |
+| `db:dernierid() : entier` | Identifiant de la dernière ligne insérée. |
+| `db:modifications() : entier` | Lignes modifiées par la dernière instruction. |
 | `db:transaction(@proc)` | Appelle proc(db) dans une transaction (annulée en cas d'erreur). |
-| `db:fermer()` | Ferme la base. |
+| `db:fermer() : logique` | Ferme la base. |
 
 ### Paquet `firebird`
 
@@ -2537,27 +2575,27 @@ Bases Firebird 3 à 5 (pilote réseau natif, sans fbclient) - disponible par son
 
 | Appel | Rôle |
 | --- | --- |
-| `firebird.connecter(base, utilisateur, motdepasse[, options])` | Connexion : "serveur:/chemin/base.fdb", "serveur/3050:alias" ou fichier local. Accepte aussi une table {base=, hote=, port=, utilisateur=, motdepasse=, role=, jeu="UTF8", isolation=, attente=, chiffrement=vrai\|faux\|"exige"}. Sans hôte, le serveur local (localhost:3050) est utilisé. |
-| `firebird.créer(base, utilisateur, motdepasse[, {taillepage=8192, jeu="UTF8"}])` | Crée une base puis s'y connecte. |
-| `firebird.version()` | Version du pilote natif. |
-| `firebird.disponible()` | Toujours vrai : le pilote est intégré (aucune bibliothèque cliente requise). |
+| `firebird.connecter(base, utilisateur : chaine, motdepasse : chaine[, options : table])` | Connexion : "serveur:/chemin/base.fdb", "serveur/3050:alias" ou fichier local. Accepte aussi une table {base=, hote=, port=, utilisateur=, motdepasse=, role=, jeu="UTF8", isolation=, attente=, chiffrement=vrai\|faux\|"exige"}. Sans hôte, le serveur local (localhost:3050) est utilisé. |
+| `firebird.créer(base, utilisateur : chaine, motdepasse : chaine[, {taillepage=8192, jeu="UTF8"}])` | Crée une base puis s'y connecte. |
+| `firebird.version() : chaine` | Version du pilote natif. |
+| `firebird.disponible() : logique` | Toujours vrai : le pilote est intégré (aucune bibliothèque cliente requise). |
 | `db:exécuter(sql, ...)` | Exécute une instruction avec paramètres « ? » ; renvoie le nombre de lignes modifiées. Sans paramètre, accepte un script d'instructions séparées par « ; » (hors blocs PSQL). |
-| `db:requête(sql, ...)` | Liste des lignes ; chaque ligne est une table colonne (majuscules) -> valeur. Accepte INSERT ... RETURNING et EXECUTE PROCEDURE. |
+| `db:requête(sql : chaine, ...) : table` | Liste des lignes ; chaque ligne est une table colonne (majuscules) -> valeur. Accepte INSERT ... RETURNING et EXECUTE PROCEDURE. |
 | `db:premier(sql, ...)` | Première ligne ou nul. |
-| `db:valeur(sql, ...)` | Première colonne de la première ligne ou nul. |
-| `db:résultat(sql, ...)` | Résultat complet d'une instruction : {colonnes = noms dans l'ordre, lignes, modifications, genre = "selection", "procedure", "modification", "definition" ou "autre", tronque}. |
-| `db:lignes(sql, ...)` | Itérateur sur les lignes : pour chaque r dans db:lignes(sql) ... suivant. |
-| `db:modifications()` | Lignes modifiées par le dernier executer(). |
-| `db:séquence(nom[, pas=1])` | Valeur suivante d'une séquence (générateur). |
-| `db:transaction(@proc[, options])` | Appelle proc(db) dans une transaction (validée, ou annulée en cas d'erreur). |
-| `db:début([{isolation="lecturevalidee"\|"instantane"\|"serialisable", lecture=faux, attente=vrai\|faux\|secondes}])` | Commence une transaction explicite. |
-| `db:valider()` | Valide la transaction explicite. |
-| `db:annuler()` | Annule la transaction explicite. |
-| `db:entransaction()` | Vrai si une transaction explicite est en cours. |
-| `db:tables()` | Tables de l'utilisateur. |
+| `db:valeur(sql : chaine, ...)` | Première colonne de la première ligne ou nul. |
+| `db:résultat(sql : chaine, ...) : table` | Résultat complet d'une instruction : {colonnes = noms dans l'ordre, lignes, modifications, genre = "selection", "procedure", "modification", "definition" ou "autre", tronque}. |
+| `db:lignes(sql : chaine, ...)` | Itérateur sur les lignes : pour chaque r dans db:lignes(sql) ... suivant. |
+| `db:modifications() : entier` | Lignes modifiées par le dernier executer(). |
+| `db:séquence(nom : chaine[, pas=1])` | Valeur suivante d'une séquence (générateur). |
+| `db:transaction(@proc[, options : table])` | Appelle proc(db) dans une transaction (validée, ou annulée en cas d'erreur). |
+| `db:début([{isolation="lecturevalidee"\|"instantane"\|"serialisable", lecture=faux, attente=vrai\|faux\|secondes}]) : logique` | Commence une transaction explicite. |
+| `db:valider() : logique` | Valide la transaction explicite. |
+| `db:annuler() : logique` | Annule la transaction explicite. |
+| `db:entransaction() : logique` | Vrai si une transaction explicite est en cours. |
+| `db:tables() : table` | Tables de l'utilisateur. |
 | `db:colonnes(table)` | Colonnes d'une table : {nom=, type=, longueur=, echelle=, obligatoire=}. |
 | `db:serveur()` | Version du serveur. |
-| `db:fermer()` | Ferme la connexion (une transaction explicite non validée est annulée). |
+| `db:fermer() : logique` | Ferme la connexion (une transaction explicite non validée est annulée). |
 
 ### Paquet `lucene`
 
@@ -2565,24 +2603,24 @@ Index de recherche plein texte (Lucene++) - disponible par son nom (`lucene.…`
 
 | Appel | Rôle |
 | --- | --- |
-| `lucene.ouvrir([dossier], [{analyseur=, schéma=, créer=vrai}])` | Ouvre (ou crée) l'index Lucene du dossier (relatif : au dossier du programme) ; sans dossier, index en mémoire. analyseur : "standard" (défaut), "francais", "anglais", "allemand", "espagnol", "italien", "portugais", "neerlandais", "russe", "bresilien", "simple", "espaces". schéma : {champ = type} avec les types "texte" (analysé, stocké), "cle" (valeur exacte, identifiant, tri), "entier", "reel" (intervalles, tri), "stocke" (non indexé), "index" (analysé, non stocké). Un champ absent du schéma prend son type à la première valeur (texte, entier, reel). Schéma et analyseur sont enregistrés dans l'index. |
-| `lucene.configurer({bibliothèque=})` | Avant le premier usage : chemin (ou dossier) de la bibliothèque wdlexis_lucene. Faux si elle est déjà chargée. |
-| `lucene.disponible()` | Vrai si la bibliothèque Lucene++ (wdlexis_lucene) est trouvée. |
+| `lucene.ouvrir([dossier : chaine], [{analyseur=, schéma=, créer=vrai}])` | Ouvre (ou crée) l'index Lucene du dossier (relatif : au dossier du programme) ; sans dossier, index en mémoire. analyseur : "standard" (défaut), "francais", "anglais", "allemand", "espagnol", "italien", "portugais", "neerlandais", "russe", "bresilien", "simple", "espaces". schéma : {champ = type} avec les types "texte" (analysé, stocké), "cle" (valeur exacte, identifiant, tri), "entier", "reel" (intervalles, tri), "stocke" (non indexé), "index" (analysé, non stocké). Un champ absent du schéma prend son type à la première valeur (texte, entier, reel). Schéma et analyseur sont enregistrés dans l'index. |
+| `lucene.configurer({bibliothèque=}) : logique` | Avant le premier usage : chemin (ou dossier) de la bibliothèque wdlexis_lucene. Faux si elle est déjà chargée. |
+| `lucene.disponible() : logique` | Vrai si la bibliothèque Lucene++ (wdlexis_lucene) est trouvée. |
 | `lucene.erreur()` | Pourquoi Lucene n'est pas disponible (nul sinon). |
 | `lucene.version()` | Version de Lucene++ (ex. "Lucene++ 3.0.9"). |
-| `idx:ajouter(document)` | Ajoute un document : table champ = valeur (texte, nombre, booléen, ou liste pour un champ à plusieurs valeurs). |
-| `idx:remplacer(document, [champ])` | Remplace le document de même clé (premier champ « cle » du schéma, ou champ) ou l'ajoute. |
-| `idx:supprimer(requête) \| idx:supprimer(champ, valeur)` | Supprime les documents trouvés par la requête, ou ceux dont le champ vaut exactement valeur. |
-| `idx:chercher([requête], [{max=10, début=0, tri=, inverse=faux, champs=}])` | Recherche (syntaxe Lucene : mots, "phrase exacte", champ:mot, ET/OU via AND OR NOT + -, joker* et ?, flou~, intervalles annee:[1800 TO 1900], annee:{1800 TO *}). Tous les mots sont requis par défaut ; sans champ, les champs « texte » sont interrogés (ou ceux de champs). Renvoie {total, resultats} ; chaque résultat : {score, numero, document}. tri : champ cle, entier ou reel (défaut : pertinence). |
-| `idx:compter([requête])` | Nombre de documents trouvés. |
-| `idx:analyser(requête)` | Requête Lucene produite (après analyse), pour comprendre un résultat. |
-| `idx:termes(champ, [préfixe], [max=20])` | Termes indexés d'un champ (après analyse) avec leur nombre de documents : {terme, documents} ; utile pour l'autocomplétion. |
+| `idx:ajouter(document) : logique` | Ajoute un document : table champ = valeur (texte, nombre, booléen, ou liste pour un champ à plusieurs valeurs). |
+| `idx:remplacer(document, [champ]) : logique` | Remplace le document de même clé (premier champ « cle » du schéma, ou champ) ou l'ajoute. |
+| `idx:supprimer(requête : chaine) \| idx:supprimer(champ, valeur) : logique` | Supprime les documents trouvés par la requête, ou ceux dont le champ vaut exactement valeur. |
+| `idx:chercher([requête : chaine], [{max=10, début=0, tri=, inverse=faux, champs=}])` | Recherche (syntaxe Lucene : mots, "phrase exacte", champ:mot, ET/OU via AND OR NOT + -, joker* et ?, flou~, intervalles annee:[1800 TO 1900], annee:{1800 TO *}). Tous les mots sont requis par défaut ; sans champ, les champs « texte » sont interrogés (ou ceux de champs). Renvoie {total, resultats} ; chaque résultat : {score, numero, document}. tri : champ cle, entier ou reel (défaut : pertinence). |
+| `idx:compter([requête : chaine])` | Nombre de documents trouvés. |
+| `idx:analyser(requête : chaine)` | Requête Lucene produite (après analyse), pour comprendre un résultat. |
+| `idx:termes(champ, [préfixe : chaine], [max=20])` | Termes indexés d'un champ (après analyse) avec leur nombre de documents : {terme, documents} ; utile pour l'autocomplétion. |
 | `idx:nombre()` | Nombre de documents de l'index. |
 | `idx:schéma()` | Types des champs : {champ = type}. |
 | `idx:valider()` | Enregistre les modifications sur disque (commit) ; les recherches les voient déjà. |
 | `idx:vider()` | Supprime tous les documents. |
 | `idx:optimiser()` | Fusionne les segments (index plus compact, recherches plus rapides). |
-| `idx:fermer()` | Valide puis ferme l'index (automatique à la fin du programme). |
+| `idx:fermer() : logique` | Valide puis ferme l'index (automatique à la fin du programme). |
 
 ### Paquet `archive`
 
@@ -2590,40 +2628,40 @@ Archives zip, tar, tar.gz et gzip, en Nim pur - disponible par son nom (`archive
 
 | Appel | Rôle |
 | --- | --- |
-| `archive.ouvrir(chemin)` | Ouvre une archive .zip, .tar, .tar.gz (.tgz) ou .gz (format reconnu au contenu) ; renvoie une archive. |
-| `archive.créer(chemin, [{format=, niveau=6, commentaire=}])` | Crée une archive à remplir (format d'après l'extension : .zip, .tar, .tar.gz, .tgz, .gz ; ou format = "zip", "tar", "targz", "gzip") ; niveau de compression 0 (stocké) à 9. Renvoie un archiveur, à fermer par w:fermer(). |
-| `archive.compresser(sources, chemin, [{format=, niveau=, racine=, motif=}])` | Crée une archive en une fois à partir d'un fichier, d'un dossier ou d'une liste ; racine : dossier de tête dans l'archive ; motif : "*.prg" ou liste de motifs (fichiers des dossiers retenus). Renvoie le nombre d'entrées. |
-| `archive.extraire(chemin, [dossier], [motif \| {noms} \| {motif=, écraser=vrai, aplatir=faux}])` | Extrait tout ou partie d'une archive (dossier courant par défaut) ; renvoie la liste des fichiers écrits. Les chemins dangereux (.., absolus) sont refusés, les liens ignorés. |
-| `archive.liste(chemin)` | Contenu d'une archive : liste de {nom, chemin, taille, compresse, date, dossier, mode, lien}. |
-| `archive.format(chemin)` | "zip", "tar", "targz", "gzip" ou nul. |
-| `archive.gzip(données, [niveau])` | Compresse des données au format gzip. |
-| `archive.gunzip(données)` | Décompresse des données gzip (membres successifs acceptés). |
-| `archive.gzipfichier(source, [destination], [niveau])` | Compresse un fichier (destination : source.gz) ; renvoie la destination. |
-| `archive.gunzipfichier(source, [destination])` | Décompresse un fichier .gz ; renvoie la destination. |
-| `archive.deflate(données, [niveau])` | Flux deflate brut (RFC 1951). |
-| `archive.inflate(données)` | Décompresse un flux deflate brut. |
-| `archive.zlib(données, [niveau])` | Flux zlib (RFC 1950). |
-| `archive.dezlib(données)` | Décompresse un flux zlib. |
-| `archive.crc32(données)` | Somme CRC-32 (entier). |
-| `archive.adler32(données)` | Somme Adler-32 (entier). |
-| `archive.correspond(motif, nom)` | Vrai si le nom correspond au motif (* et ?, sans distinction de casse ; un motif sans / s'applique aussi au seul nom du fichier). |
-| `a:liste([motif])` | Entrées : liste de {nom, chemin, taille, compresse, date (secondes Unix), dossier, mode, lien}. |
+| `archive.ouvrir(chemin : chaine)` | Ouvre une archive .zip, .tar, .tar.gz (.tgz) ou .gz (format reconnu au contenu) ; renvoie une archive. |
+| `archive.créer(chemin : chaine, [{format=, niveau=6, commentaire=}])` | Crée une archive à remplir (format d'après l'extension : .zip, .tar, .tar.gz, .tgz, .gz ; ou format = "zip", "tar", "targz", "gzip") ; niveau de compression 0 (stocké) à 9. Renvoie un archiveur, à fermer par w:fermer(). |
+| `archive.compresser(sources, chemin : chaine, [{format=, niveau=, racine=, motif=}]) : entier` | Crée une archive en une fois à partir d'un fichier, d'un dossier ou d'une liste ; racine : dossier de tête dans l'archive ; motif : "*.prg" ou liste de motifs (fichiers des dossiers retenus). Renvoie le nombre d'entrées. |
+| `archive.extraire(chemin : chaine, [dossier : chaine], [motif \| {noms} \| {motif=, écraser=vrai, aplatir=faux}])` | Extrait tout ou partie d'une archive (dossier courant par défaut) ; renvoie la liste des fichiers écrits. Les chemins dangereux (.., absolus) sont refusés, les liens ignorés. |
+| `archive.liste(chemin : chaine) : table` | Contenu d'une archive : liste de {nom, chemin, taille, compresse, date, dossier, mode, lien}. |
+| `archive.format(chemin : chaine) : chaine` | "zip", "tar", "targz", "gzip" ou nul. |
+| `archive.gzip(données, [niveau : entier]) : chaine` | Compresse des données au format gzip. |
+| `archive.gunzip(données) : chaine` | Décompresse des données gzip (membres successifs acceptés). |
+| `archive.gzipfichier(source, [destination], [niveau : entier]) : chaine` | Compresse un fichier (destination : source.gz) ; renvoie la destination. |
+| `archive.gunzipfichier(source, [destination]) : chaine` | Décompresse un fichier .gz ; renvoie la destination. |
+| `archive.deflate(données, [niveau : entier]) : chaine` | Flux deflate brut (RFC 1951). |
+| `archive.inflate(données) : chaine` | Décompresse un flux deflate brut. |
+| `archive.zlib(données, [niveau : entier]) : chaine` | Flux zlib (RFC 1950). |
+| `archive.dezlib(données) : chaine` | Décompresse un flux zlib. |
+| `archive.crc32(données) : entier` | Somme CRC-32 (entier). |
+| `archive.adler32(données) : entier` | Somme Adler-32 (entier). |
+| `archive.correspond(motif : chaine, nom : chaine) : logique` | Vrai si le nom correspond au motif (* et ?, sans distinction de casse ; un motif sans / s'applique aussi au seul nom du fichier). |
+| `a:liste([motif : chaine]) : table` | Entrées : liste de {nom, chemin, taille, compresse, date (secondes Unix), dossier, mode, lien}. |
 | `a:noms()` | Noms des fichiers (sans les dossiers). |
-| `a:nombre()` | Nombre d'entrées. |
-| `a:existe(nom)` | Vrai si l'entrée existe. |
-| `a:infos(nom)` | Fiche d'une entrée ou nul. |
-| `a:lire([nom])` | Contenu d'une entrée (texte ou octets), nul si elle n'existe pas ; sans nom pour un .gz. |
-| `a:extraire([dossier], [motif \| {noms} \| {motif=, écraser=, aplatir=}])` | Extrait tout ou partie ; renvoie la liste des fichiers écrits. |
-| `a:extrairefichier(nom, chemin)` | Extrait une entrée vers un fichier ; faux si elle n'existe pas. |
-| `a:format()` | "zip", "tar", "targz" ou "gzip". |
-| `a:chemin()` | Chemin de l'archive. |
-| `a:commentaire()` | Commentaire d'une archive zip. |
+| `a:nombre() : entier` | Nombre d'entrées. |
+| `a:existe(nom : chaine) : logique` | Vrai si l'entrée existe. |
+| `a:infos(nom : chaine)` | Fiche d'une entrée ou nul. |
+| `a:lire([nom : chaine])` | Contenu d'une entrée (texte ou octets), nul si elle n'existe pas ; sans nom pour un .gz. |
+| `a:extraire([dossier : chaine], [motif \| {noms} \| {motif=, écraser=, aplatir=}])` | Extrait tout ou partie ; renvoie la liste des fichiers écrits. |
+| `a:extrairefichier(nom : chaine, chemin : chaine) : logique` | Extrait une entrée vers un fichier ; faux si elle n'existe pas. |
+| `a:format() : chaine` | "zip", "tar", "targz" ou "gzip". |
+| `a:chemin() : chaine` | Chemin de l'archive. |
+| `a:commentaire() : chaine` | Commentaire d'une archive zip. |
 | `a:fermer()` | Ferme l'archive (automatique à la fin du programme). |
-| `w:ajouter(source \| {sources}, [nom_dans_archive \| {nom=, motif=}])` | Ajoute un fichier, ou un dossier et son contenu ; renvoie le nombre d'entrées ajoutées. |
-| `w:ajoutertexte(nom, contenu, [date])` | Ajoute une entrée à partir d'un texte ou d'octets. |
-| `w:ajouterdossier(nom)` | Ajoute un dossier vide. |
-| `w:nombre()` | Nombre d'entrées ajoutées. |
-| `w:contient(nom)` | Vrai si l'entrée a déjà été ajoutée. |
+| `w:ajouter(source \| {sources}, [nom_dans_archive \| {nom=, motif=}]) : entier` | Ajoute un fichier, ou un dossier et son contenu ; renvoie le nombre d'entrées ajoutées. |
+| `w:ajoutertexte(nom : chaine, contenu : chaine, [date]) : logique` | Ajoute une entrée à partir d'un texte ou d'octets. |
+| `w:ajouterdossier(nom : chaine) : logique` | Ajoute un dossier vide. |
+| `w:nombre() : entier` | Nombre d'entrées ajoutées. |
+| `w:contient(nom : chaine) : logique` | Vrai si l'entrée a déjà été ajoutée. |
 | `w:fermer()` | Écrit l'archive et la ferme ; renvoie sa taille en octets (fait aussi à la fin du programme). |
 
 ### Paquet `mqtt`
@@ -2632,30 +2670,30 @@ Protocole MQTT 3.1.1 (client et serveur), en Nim pur - disponible par son nom (`
 
 | Appel | Rôle |
 | --- | --- |
-| `mqtt.connecter([hôte], [port], [{id=, utilisateur=, motdepasse=, tls=, maintien=60, propre=vrai, testament=, reconnecter=, délai=10}])` | Connexion à un serveur MQTT (port 1883, 8883 en TLS) ; renvoie un client. id : identifiant (aléatoire par défaut) ; maintien : secondes entre deux signes de vie ; propre = faux : session persistante (abonnements et messages QoS 1-2 gardés par le serveur) ; testament = {sujet=, message=, qos=, retenu=} : publié par le serveur si la connexion se perd ; reconnecter = vrai : reconnexion et réabonnement automatiques ; délai : attente maximale des réponses (secondes). |
+| `mqtt.connecter([hôte : chaine], [port : entier], [{id=, utilisateur=, motdepasse=, tls=, maintien=60, propre=vrai, testament=, reconnecter=, délai=10}])` | Connexion à un serveur MQTT (port 1883, 8883 en TLS) ; renvoie un client. id : identifiant (aléatoire par défaut) ; maintien : secondes entre deux signes de vie ; propre = faux : session persistante (abonnements et messages QoS 1-2 gardés par le serveur) ; testament = {sujet=, message=, qos=, retenu=} : publié par le serveur si la connexion se perd ; reconnecter = vrai : reconnexion et réabonnement automatiques ; délai : attente maximale des réponses (secondes). |
 | `mqtt.serveur([port=1883], [{hôte="0.0.0.0", utilisateurs={nom=motdepasse}, anonymes=vrai, file=1000}])` | Démarre un serveur MQTT (broker) sur son propre fil d'exécution : messages retenus, testaments, QoS 0 à 2, sessions persistantes (file : messages gardés par client absent), comptes (anonymes = faux : compte obligatoire). Port 0 : port libre choisi par le système. Arrêté à la fin du programme. |
-| `mqtt.correspond(filtre, sujet)` | Vrai si le sujet correspond au filtre (+ : un niveau, # : tous les niveaux suivants). |
-| `c:publier(sujet, message, [{qos=0, retenu=faux, attendre=vrai}])` | Publie un message (texte, octets ; une table est encodée en JSON). QoS 1 et 2 : attend l'accusé du serveur (attendre = faux : sans attendre). retenu : le serveur garde le dernier message du sujet pour les futurs abonnés (message vide : l'efface). Aussi c:publier(sujet, message, qos, retenu). |
-| `c:abonner(filtre \| {filtres}, [qos], [@procédure])` | S'abonne (jokers + et #) ; la procédure reçoit chaque message {sujet, message, qos, retenu, doublon, horodatage} lors de c:traiter() ou c:attendre(). Renvoie la QoS accordée (faux si refusé), une liste pour plusieurs filtres. |
-| `c:désabonner(filtre \| {filtres})` | Se désabonne. |
-| `c:abonnements()` | Liste de {filtre, qos, procedure}. |
-| `c:traiter([délai=0])` | Reçoit les messages arrivés (attente au plus délai secondes) et les distribue aux procédures des abonnements (ou à c:surmessage) ; maintient la connexion. Renvoie le nombre de messages distribués. À appeler régulièrement, par exemple par une minuterie. |
-| `c:attendre(secondes)` | Traite les messages pendant la durée donnée (programmes sans fenêtre) ; renvoie le nombre distribué. |
-| `c:recevoir([délai])` | Message suivant sans procédure associée (attente au plus délai secondes ; sans délai : jusqu'à l'arrivée d'un message) ; nul sinon. |
-| `c:enattente()` | Nombre de messages reçus non encore lus. |
-| `c:surmessage(@procédure)` | Procédure appelée pour les messages qu'aucune procédure d'abonnement ne prend. |
-| `c:surétat(@procédure)` | Procédure appelée avec "deconnecte" ou "reconnecte" quand la connexion change. |
-| `c:connecte()` | Vrai si la connexion est ouverte. |
-| `c:reconnecter()` | Rouvre la connexion et rétablit les abonnements. |
-| `c:déconnecter()` | Ferme proprement la connexion (sans testament). |
-| `c:ping()` | Aller-retour avec le serveur, en secondes. |
-| `c:infos()` | {id, hote, port, tls, connecte, recus, envoyes, enattente, abonnements, session, erreur}. |
-| `s:arrêter()` | Arrête le serveur. |
-| `s:actif()` | Vrai tant que le serveur fonctionne. |
-| `s:port()` | Port d'écoute. |
+| `mqtt.correspond(filtre, sujet : chaine) : logique` | Vrai si le sujet correspond au filtre (+ : un niveau, # : tous les niveaux suivants). |
+| `c:publier(sujet : chaine, message : chaine, [{qos=0, retenu=faux, attendre=vrai}]) : logique` | Publie un message (texte, octets ; une table est encodée en JSON). QoS 1 et 2 : attend l'accusé du serveur (attendre = faux : sans attendre). retenu : le serveur garde le dernier message du sujet pour les futurs abonnés (message vide : l'efface). Aussi c:publier(sujet, message, qos, retenu). |
+| `c:abonner(filtre \| {filtres}, [qos], [@procédure]) : table` | S'abonne (jokers + et #) ; la procédure reçoit chaque message {sujet, message, qos, retenu, doublon, horodatage} lors de c:traiter() ou c:attendre(). Renvoie la QoS accordée (faux si refusé), une liste pour plusieurs filtres. |
+| `c:désabonner(filtre \| {filtres}) : logique` | Se désabonne. |
+| `c:abonnements() : table` | Liste de {filtre, qos, procedure}. |
+| `c:traiter([délai=0]) : entier` | Reçoit les messages arrivés (attente au plus délai secondes) et les distribue aux procédures des abonnements (ou à c:surmessage) ; maintient la connexion. Renvoie le nombre de messages distribués. À appeler régulièrement, par exemple par une minuterie. |
+| `c:attendre(secondes : entier) : entier` | Traite les messages pendant la durée donnée (programmes sans fenêtre) ; renvoie le nombre distribué. |
+| `c:recevoir([délai : entier])` | Message suivant sans procédure associée (attente au plus délai secondes ; sans délai : jusqu'à l'arrivée d'un message) ; nul sinon. |
+| `c:enattente() : entier` | Nombre de messages reçus non encore lus. |
+| `c:surmessage(@procédure) : logique` | Procédure appelée pour les messages qu'aucune procédure d'abonnement ne prend. |
+| `c:surétat(@procédure) : logique` | Procédure appelée avec "deconnecte" ou "reconnecte" quand la connexion change. |
+| `c:connecte() : logique` | Vrai si la connexion est ouverte. |
+| `c:reconnecter() : logique` | Rouvre la connexion et rétablit les abonnements. |
+| `c:déconnecter() : logique` | Ferme proprement la connexion (sans testament). |
+| `c:ping() : decimal` | Aller-retour avec le serveur, en secondes. |
+| `c:infos() : table` | {id, hote, port, tls, connecte, recus, envoyes, enattente, abonnements, session, erreur}. |
+| `s:arrêter() : logique` | Arrête le serveur. |
+| `s:actif() : logique` | Vrai tant que le serveur fonctionne. |
+| `s:port() : entier` | Port d'écoute. |
 | `s:clients()` | Clients et sessions : liste de {id, adresse, connecte, utilisateur, enattente, abonnements = {{filtre, qos}}}. |
-| `s:statistiques()` | {clients, recus, distribues, connexions, retenus, duree, actif}. |
-| `s:journal([tout])` | Lignes du journal (connexions, abonnements, testaments) apparues depuis le dernier appel ; tout = vrai : tout le journal. |
+| `s:statistiques() : table` | {clients, recus, distribues, connexions, retenus, duree, actif}. |
+| `s:journal([tout]) : table` | Lignes du journal (connexions, abonnements, testaments) apparues depuis le dernier appel ; tout = vrai : tout le journal. |
 
 ### Paquet `document`
 
@@ -2663,21 +2701,21 @@ Texte des documents (PDF, HTML, Markdown, DOCX, ODT, EPUB), passages, mots-clés
 
 | Appel | Rôle |
 | --- | --- |
-| `document.lire(chemin, [{pages=}])` | Lit un document et en extrait le texte : PDF (Nim pur : polices, ToUnicode, flux compressés ; pas les pages scannées), HTML, Markdown, texte, DOCX, ODT, PPTX, EPUB. Renvoie {texte, titre, auteur, type, chemin, taille, langue, mots, pages, textepages}. pages : nombre maximal de pages PDF lues. |
-| `document.texte(chemin)` | Texte seul d'un document. |
-| `document.pdf(chemin, [pages])` | Texte d'un PDF : {texte, pages (liste, une entrée par page), titre, auteur, nombre}. |
-| `document.html(html, [url])` | Texte d'une page HTML (contenu principal, sans scripts ni menus) : {texte, titre, description, liens = {{texte, url}}} ; url : adresse de la page, pour rendre les liens absolus. |
-| `document.markdown(texte)` | Texte brut d'un document Markdown (sans balisage). |
-| `document.entités(texte)` | Remplace les entités HTML (&eacute; &#233; &amp;...). |
-| `document.langue(texte)` | Langue probable : "fr", "en", "de", "es", "it" ou "". |
-| `document.mots(texte, [tous])` | Mots en minuscules (élisions retirées) ; sans les mots vides (le, de, the...) sauf si tous = vrai. |
-| `document.clé(mot)` | Clef de comparaison d'un mot : minuscules, sans accents, sans pluriel simple (« Données » -> « donnee »). |
-| `document.phrases(texte)` | Liste des phrases. |
-| `document.découper(texte, [{taille=900, chevauchement=150}])` | Passages d'environ taille caractères, coupés entre paragraphes ou phrases et qui se recouvrent : liste de {texte, debut, fin, numero}. |
-| `document.motsclés(texte, [max=20])` | Termes caractéristiques d'un texte (mots et expressions) : {terme, cle, nombre}. |
-| `document.concepts(passages, [{max=40, min=2, liens=4, seuil=0.12}])` | Carte des concepts d'un ensemble de passages (textes ou {texte=, source=}) : {concepts = {{terme, cle, poids (0 à 1), frequence, passages, sources}}, liens = {{a, b, poids, nombre}}} ; a et b sont des clefs de concepts, reliés quand ils apparaissent dans les mêmes passages. |
-| `document.disposer(noeuds, liens, [{largeur=1200, hauteur=800, itérations=300}])` | Disposition d'un graphe par forces (noeuds : identifiants ou {id=, taille=, x=, y=} ; liens : {a=, b=, poids=}) ; renvoie {id = {x, y}}. Des nœuds déjà placés (x, y) bougent peu : une carte qui grandit reste reconnaissable. |
-| `document.extraits(textes, question, [n=3])` | Phrases les plus proches d'une question (termes communs pondérés par leur rareté) : liste de {phrase, source, score}. textes : texte ou liste de {texte=, source=}. |
+| `document.lire(chemin : chaine, [{pages=}]) : table` | Lit un document et en extrait le texte : PDF (Nim pur : polices, ToUnicode, flux compressés ; pas les pages scannées), HTML, Markdown, texte, DOCX, ODT, PPTX, EPUB. Renvoie {texte, titre, auteur, type, chemin, taille, langue, mots, pages, textepages}. pages : nombre maximal de pages PDF lues. |
+| `document.texte(chemin : chaine) : chaine` | Texte seul d'un document. |
+| `document.pdf(chemin : chaine, [pages]) : table` | Texte d'un PDF : {texte, pages (liste, une entrée par page), titre, auteur, nombre}. |
+| `document.html(html : chaine, [url : chaine]) : table` | Texte d'une page HTML (contenu principal, sans scripts ni menus) : {texte, titre, description, liens = {{texte, url}}} ; url : adresse de la page, pour rendre les liens absolus. |
+| `document.markdown(texte : chaine) : chaine` | Texte brut d'un document Markdown (sans balisage). |
+| `document.entités(texte : chaine) : chaine` | Remplace les entités HTML (&eacute; &#233; &amp;...). |
+| `document.langue(texte : chaine) : chaine` | Langue probable : "fr", "en", "de", "es", "it" ou "". |
+| `document.mots(texte : chaine, [tous])` | Mots en minuscules (élisions retirées) ; sans les mots vides (le, de, the...) sauf si tous = vrai. |
+| `document.clé(mot : chaine) : chaine` | Clef de comparaison d'un mot : minuscules, sans accents, sans pluriel simple (« Données » -> « donnee »). |
+| `document.phrases(texte : chaine)` | Liste des phrases. |
+| `document.découper(texte : chaine, [{taille=900, chevauchement=150}]) : table` | Passages d'environ taille caractères, coupés entre paragraphes ou phrases et qui se recouvrent : liste de {texte, debut, fin, numero}. |
+| `document.motsclés(texte : chaine, [max=20]) : table` | Termes caractéristiques d'un texte (mots et expressions) : {terme, cle, nombre}. |
+| `document.concepts(passages, [{max=40, min=2, liens=4, seuil=0.12}]) : table` | Carte des concepts d'un ensemble de passages (textes ou {texte=, source=}) : {concepts = {{terme, cle, poids (0 à 1), frequence, passages, sources}}, liens = {{a, b, poids, nombre}}} ; a et b sont des clefs de concepts, reliés quand ils apparaissent dans les mêmes passages. |
+| `document.disposer(noeuds, liens, [{largeur=1200, hauteur=800, itérations=300}]) : table` | Disposition d'un graphe par forces (noeuds : identifiants ou {id=, taille=, x=, y=} ; liens : {a=, b=, poids=}) ; renvoie {id = {x, y}}. Des nœuds déjà placés (x, y) bougent peu : une carte qui grandit reste reconnaissable. |
+| `document.extraits(textes, question : chaine, [n=3]) : table` | Phrases les plus proches d'une question (termes communs pondérés par leur rareté) : liste de {phrase, source, score}. textes : texte ou liste de {texte=, source=}. |
 
 ### Paquet `wdreka`
 
@@ -2685,20 +2723,20 @@ Solveur de contraintes CP-SAT de wdreka (langage NCP), en Nim pur - disponible p
 
 | Appel | Rôle |
 | --- | --- |
-| `wdreka.modèle(texte)` | Compile un modèle NCP (var, let, const, constraint, forall, solve satisfy \| minimize \| maximize \| all ; contraintes alldifferent, cumulative, disjunctive, reservoir, windows, table, circuit, count, sum, min, max…). Erreur « wdreka : ligne N : … » si le texte est incorrect. |
-| `wdreka.résoudre(texte, [options])` | Compile et résout en une fois ; le résultat a en plus le champ modele. |
-| `wdreka.vérifier(texte)` | nul si le modèle se compile, sinon {ligne, message}. |
+| `wdreka.modèle(texte : chaine)` | Compile un modèle NCP (var, let, const, constraint, forall, solve satisfy \| minimize \| maximize \| all ; contraintes alldifferent, cumulative, disjunctive, reservoir, windows, table, circuit, count, sum, min, max…). Erreur « wdreka : ligne N : … » si le texte est incorrect. |
+| `wdreka.résoudre(texte : chaine, [options : table])` | Compile et résout en une fois ; le résultat a en plus le champ modele. |
+| `wdreka.vérifier(texte : chaine) : table?` | nul si le modèle se compile, sinon {ligne, message}. |
 | `m:résoudre([{délai=0, solutions=0, solution=@proc}])` | Résout : délai en secondes (0 : sans limite), nombre maximal de solutions (solve all), procédure appelée à chaque solution ou amélioration avec {solution, objectif, duree} (renvoyer faux arrête). Renvoie {statut, solutions, complet, genre, objectif, duree, statistiques} ; statut : optimal, solution, toutes, infaisable, temps, arrete. |
-| `m:valeur(nom)` | Valeur d'un nom du modèle dans la dernière solution : entier, booléen, ou liste (tableaux, imbriqués s'ils ont plusieurs dimensions) ; nul sans solution. |
-| `m:vrais(nom)` | Indices (base 0) des éléments vrais d'un tableau booléen ; pour un tableau à plusieurs dimensions, leurs coordonnées {i, j, …}. |
-| `m:contient(nom)` | Vrai si le modèle définit ce nom. |
+| `m:valeur(nom : chaine)` | Valeur d'un nom du modèle dans la dernière solution : entier, booléen, ou liste (tableaux, imbriqués s'ils ont plusieurs dimensions) ; nul sans solution. |
+| `m:vrais(nom : chaine) : table` | Indices (base 0) des éléments vrais d'un tableau booléen ; pour un tableau à plusieurs dimensions, leurs coordonnées {i, j, …}. |
+| `m:contient(nom : chaine) : logique` | Vrai si le modèle définit ce nom. |
 | `m:noms()` | Noms qui dépendent des variables de décision. |
-| `m:objectif()` | Objectif de la dernière solution (nul sans objectif). |
-| `m:bornes()` | Bornes connues de l'objectif (deux valeurs). |
-| `m:progression()` | Pendant ou après la résolution (depuis un autre gestionnaire, par exemple une minuterie) : {encours, solutions, objectif, duree, conflits, decisions, statut}. |
-| `m:arrêter()` | Arrête la résolution en cours ; la meilleure solution trouvée est gardée. |
-| `m:statistiques()` | Taille et effort : {booleens, entiers, clauses, propagateurs, apprises, conflits, decisions, propagations, redemarrages}. |
-| `m:texte()` | Texte NCP du modèle. |
+| `m:objectif() : entier?` | Objectif de la dernière solution (nul sans objectif). |
+| `m:bornes() : entier` | Bornes connues de l'objectif (deux valeurs). |
+| `m:progression() : table` | Pendant ou après la résolution (depuis un autre gestionnaire, par exemple une minuterie) : {encours, solutions, objectif, duree, conflits, decisions, statut}. |
+| `m:arrêter() : logique` | Arrête la résolution en cours ; la meilleure solution trouvée est gardée. |
+| `m:statistiques() : table` | Taille et effort : {booleens, entiers, clauses, propagateurs, apprises, conflits, decisions, propagations, redemarrages}. |
+| `m:texte() : chaine` | Texte NCP du modèle. |
 
 ### Paquet `usb`
 
@@ -2706,24 +2744,24 @@ Accès direct aux périphériques USB (libusb-1.0) : pilotes en espace utilisate
 
 | Appel | Rôle |
 | --- | --- |
-| `usb.disponible()` | Vrai si la bibliothèque libusb-1.0 est chargée (voir usb.erreur()). |
-| `usb.erreur()` | Raison pour laquelle libusb n'a pas pu être chargée ("" sinon). |
-| `usb.périphériques([vendeur, produit])` | Liste des périphériques : {bus, adresse, vendeur, produit, id ("04a9:190e"), version (bcdDevice), usb (bcdUSB), classe, vitesse}. |
+| `usb.disponible() : logique` | Vrai si la bibliothèque libusb-1.0 est chargée (voir usb.erreur()). |
+| `usb.erreur() : chaine` | Raison pour laquelle libusb n'a pas pu être chargée ("" sinon). |
+| `usb.périphériques([vendeur, produit]) : table` | Liste des périphériques : {bus, adresse, vendeur, produit, id ("04a9:190e"), version (bcdDevice), usb (bcdUSB), classe, vitesse}. |
 | `usb.ouvrir(vendeur, produit, [{bus=, adresse=, interface=0, réclamer=vrai, configuration=}])` | Ouvre le premier périphérique correspondant (nul s'il est absent) et réclame son interface (le pilote du système est détaché sous Linux). Erreur explicite si l'accès est refusé. |
-| `p:descripteur()` | Description : bus, adresse, vendeur, produit, version, vitesse, fabricant, nom, serie. |
-| `p:points()` | Points de terminaison de la configuration active : {adresse, sens (entree, sortie), genre (controle, isochrone, bulk, interruption), taille, interface}. |
-| `p:configuration([n])` | Configuration active (la change si n est donné). |
-| `p:réclamer([interface])` | Réclame une interface (0 par défaut). |
-| `p:libérer([interface])` | Libère une interface. |
-| `p:contrôle(type, requête, valeur, index, données \| longueur, [délai_ms=5000])` | Transfert de contrôle. Sens donné par le bit 7 de type : entrant (0x80) → renvoie les octets lus (longueur demandée) ; sortant → envoie données (octets) et renvoie le nombre envoyé. |
-| `p:lire(point, longueur, [délai_ms=30000])` | Transfert bulk entrant : renvoie les octets reçus (au plus longueur). |
+| `p:descripteur() : table` | Description : bus, adresse, vendeur, produit, version, vitesse, fabricant, nom, serie. |
+| `p:points() : table` | Points de terminaison de la configuration active : {adresse, sens (entree, sortie), genre (controle, isochrone, bulk, interruption), taille, interface}. |
+| `p:configuration([n : entier]) : entier` | Configuration active (la change si n est donné). |
+| `p:réclamer([interface]) : logique` | Réclame une interface (0 par défaut). |
+| `p:libérer([interface]) : logique` | Libère une interface. |
+| `p:contrôle(type, requête : chaine, valeur, index : entier, données \| longueur, [délai_ms=5000])` | Transfert de contrôle. Sens donné par le bit 7 de type : entrant (0x80) → renvoie les octets lus (longueur demandée) ; sortant → envoie données (octets) et renvoie le nombre envoyé. |
+| `p:lire(point, longueur : entier, [délai_ms=30000])` | Transfert bulk entrant : renvoie les octets reçus (au plus longueur). |
 | `p:écrire(point, données, [délai_ms=30000])` | Transfert bulk sortant : renvoie le nombre d'octets envoyés. |
-| `p:interruption(point, longueur, [délai_ms=1000])` | Transfert d'interruption entrant ; nul si rien n'arrive dans le délai. |
-| `p:débloquer(point)` | Efface l'état bloqué (halt) d'un point de terminaison. |
-| `p:réinitialiser()` | Réinitialise le périphérique (réénumération USB). |
-| `p:tracer([chemin])` | Journalise chaque transfert dans un fichier (sans chemin : arrête) ; utile pour comparer avec une capture usbmon ou Wireshark. |
-| `p:statistiques()` | {transferts, octetslus, octetsecrits, ouvert}. |
-| `p:fermer()` | Libère les interfaces et ferme le périphérique (fait aussi à la fin du programme). |
+| `p:interruption(point, longueur : entier, [délai_ms=1000])` | Transfert d'interruption entrant ; nul si rien n'arrive dans le délai. |
+| `p:débloquer(point) : logique` | Efface l'état bloqué (halt) d'un point de terminaison. |
+| `p:réinitialiser() : logique` | Réinitialise le périphérique (réénumération USB). |
+| `p:tracer([chemin : chaine]) : logique` | Journalise chaque transfert dans un fichier (sans chemin : arrête) ; utile pour comparer avec une capture usbmon ou Wireshark. |
+| `p:statistiques() : table` | {transferts, octetslus, octetsecrits, ouvert}. |
+| `p:fermer() : logique` | Libère les interfaces et ferme le périphérique (fait aussi à la fin du programme). |
 
 ### Paquet `série`
 
@@ -2733,16 +2771,16 @@ Ports série (USB-série CH340, CP210x, FTDI, ACM, COM) : GRBL, Arduino, modems 
 | --- | --- |
 | `série.ports()` | Ports présents : {chemin ("/dev/ttyUSB0", "COM3"), description ("USB-série CH340"...), id ("1a86:7523" sous Linux), fabricant}. |
 | `série.ouvrir(chemin, [débit=115200], [{bits=8, parité="n" (n, p, i), arrêt=1, dtr=vrai, rts=vrai}])` | Ouvre le port en mode brut, sans contrôle de flux. Erreur explicite si le port est occupé ou l'accès refusé (groupe dialout sous Linux). Débits : 300 à 230400. |
-| `s:écrire(texte)` | Envoie des octets ; renvoie le nombre envoyé. |
-| `s:lire([max=4096], [délai_ms=0])` | Octets reçus ("" si rien). Délai 0 : ne bloque pas (à appeler depuis une minuterie) ; sinon attend au plus délai_ms en libérant l'interpréteur. |
-| `s:disponible()` | Nombre d'octets en attente de lecture. |
-| `s:dtr([actif=vrai])` | Positionne la ligne DTR (une impulsion réinitialise une carte Arduino). |
-| `s:rts([actif=vrai])` | Positionne la ligne RTS. |
-| `s:vider()` | Abandonne les octets en attente (entrée et sortie). |
-| `s:ouvert()` | Vrai tant que le port est ouvert. |
-| `s:chemin()` | Chemin du port. |
-| `s:statistiques()` | {chemin, débit, octetslus, octetsécrits, ouvert}. |
-| `s:fermer()` | Ferme le port (fait aussi à la fin du programme). |
+| `s:écrire(texte : chaine) : entier` | Envoie des octets ; renvoie le nombre envoyé. |
+| `s:lire([max=4096], [délai_ms=0]) : chaine` | Octets reçus ("" si rien). Délai 0 : ne bloque pas (à appeler depuis une minuterie) ; sinon attend au plus délai_ms en libérant l'interpréteur. |
+| `s:disponible() : entier` | Nombre d'octets en attente de lecture. |
+| `s:dtr([actif=vrai]) : logique` | Positionne la ligne DTR (une impulsion réinitialise une carte Arduino). |
+| `s:rts([actif=vrai]) : logique` | Positionne la ligne RTS. |
+| `s:vider() : logique` | Abandonne les octets en attente (entrée et sortie). |
+| `s:ouvert() : logique` | Vrai tant que le port est ouvert. |
+| `s:chemin() : chaine` | Chemin du port. |
+| `s:statistiques() : table` | {chemin, débit, octetslus, octetsécrits, ouvert}. |
+| `s:fermer() : logique` | Ferme le port (fait aussi à la fin du programme). |
 
 ### Paquet `trame`
 
@@ -2750,32 +2788,32 @@ Images matricielles 8 / 16 bits (scanner, capteur) : assemblage, retouches, PNG,
 
 | Appel | Rôle |
 | --- | --- |
-| `trame.nouvelle(largeur, hauteur, [canaux=3, profondeur=8, {dpi=, cis=, valeur=}])` | Nouvelle image (canaux 1 ou 3, profondeur 8 ou 16 bits). hauteur 0 et cis = vrai : image à remplir par t:ajouter avec des lignes séparées R, G, B (capteur CIS). |
-| `trame.depuisoctets(octets, largeur, [hauteur, canaux=3, profondeur=8, {dpi=, cis=}])` | Image à partir de données brutes (lignes, canaux entrelacés, 16 bits petit-boutistes ; cis : une ligne par canal). |
-| `trame.mire(largeur, hauteur, [dpi=100])` | Mire de test en couleurs (bandes, dégradé, cercles, grille de 2 cm, lignes de texte). |
-| `trame.pdf(chemin, {trames}, [{qualité=85, sansperte=faux}])` | PDF d'une page par image (taille selon le dpi de chaque image) ; JPEG, ou Flate avec sansperte. |
-| `trame.médiane16(octets, lignes, éléments, [centile=0.5])` | Pour des mots de 16 bits rangés en lignes : la valeur au centile de chaque colonne (moyenne robuste d'étalonnage). |
-| `trame.moyennes16(octets, [segments=1])` | Moyenne des mots de 16 bits de chacun des segments consécutifs (ex. lignes R, G, B). |
-| `t:largeur()` | Largeur en pixels. |
-| `t:hauteur()` | Hauteur en pixels. |
-| `t:canaux()` | 1 (gris) ou 3 (RGB). |
-| `t:profondeur()` | 8 ou 16 bits. |
-| `t:dpi([valeur])` | Résolution enregistrée dans les fichiers (la change si valeur est donnée). |
-| `t:octets()` | Données brutes. |
-| `t:ajouter(octets)` | Ajoute des lignes complètes (les octets d'une ligne incomplète sont gardés pour l'appel suivant) ; renvoie la hauteur. |
+| `trame.nouvelle(largeur : entier, hauteur : entier, [canaux=3, profondeur=8, {dpi=, cis=, valeur=}])` | Nouvelle image (canaux 1 ou 3, profondeur 8 ou 16 bits). hauteur 0 et cis = vrai : image à remplir par t:ajouter avec des lignes séparées R, G, B (capteur CIS). |
+| `trame.depuisoctets(octets : entier, largeur : entier, [hauteur : entier, canaux=3, profondeur=8, {dpi=, cis=}])` | Image à partir de données brutes (lignes, canaux entrelacés, 16 bits petit-boutistes ; cis : une ligne par canal). |
+| `trame.mire(largeur : entier, hauteur : entier, [dpi=100])` | Mire de test en couleurs (bandes, dégradé, cercles, grille de 2 cm, lignes de texte). |
+| `trame.pdf(chemin : chaine, {trames}, [{qualité=85, sansperte=faux}]) : entier` | PDF d'une page par image (taille selon le dpi de chaque image) ; JPEG, ou Flate avec sansperte. |
+| `trame.médiane16(octets : entier, lignes : table, éléments, [centile=0.5]) : table` | Pour des mots de 16 bits rangés en lignes : la valeur au centile de chaque colonne (moyenne robuste d'étalonnage). |
+| `trame.moyennes16(octets : entier, [segments=1]) : table` | Moyenne des mots de 16 bits de chacun des segments consécutifs (ex. lignes R, G, B). |
+| `t:largeur() : entier` | Largeur en pixels. |
+| `t:hauteur() : entier` | Hauteur en pixels. |
+| `t:canaux() : entier` | 1 (gris) ou 3 (RGB). |
+| `t:profondeur() : entier` | 8 ou 16 bits. |
+| `t:dpi([valeur]) : decimal` | Résolution enregistrée dans les fichiers (la change si valeur est donnée). |
+| `t:octets() : chaine` | Données brutes. |
+| `t:ajouter(octets : entier) : entier` | Ajoute des lignes complètes (les octets d'une ligne incomplète sont gardés pour l'appel suivant) ; renvoie la hauteur. |
 | `t:copier()` | Copie. |
-| `t:recadrer(x, y, largeur, hauteur)` | Nouvelle image : la zone donnée (pixels). |
-| `t:redimensionner(largeur, [hauteur])` | Nouvelle image mise à l'échelle (moyenne de surface en réduction, interpolation linéaire en agrandissement) ; une dimension à 0 garde les proportions. |
+| `t:recadrer(x : nombre, y : nombre, largeur : entier, hauteur : entier)` | Nouvelle image : la zone donnée (pixels). |
+| `t:redimensionner(largeur : entier, [hauteur : entier])` | Nouvelle image mise à l'échelle (moyenne de surface en réduction, interpolation linéaire en agrandissement) ; une dimension à 0 garde les proportions. |
 | `t:en8bits()` | Nouvelle image en 8 bits. |
 | `t:en16bits()` | Nouvelle image en 16 bits. |
 | `t:gris()` | Nouvelle image en niveaux de gris (luminance). |
 | `t:trait([seuil=128])` | Nouvelle image noir et blanc (0 / 255). |
-| `t:pivoter(angle)` | Nouvelle image tournée de 90, 180 ou 270 degrés (sens horaire). |
+| `t:pivoter(angle : nombre)` | Nouvelle image tournée de 90, 180 ou 270 degrés (sens horaire). |
 | `t:niveaux({gamma=1, luminosité=0, contraste=0, noir=0, blanc=1})` | Corrige l'image sur place : noir et blanc (fractions), gamma, contraste et luminosité (-100 à 100). |
-| `t:statistiques()` | Par canal : {min, max, moyenne}. |
-| `t:pixel(x, y)` | Valeurs des canaux d'un pixel. |
-| `t:enregistrer(chemin, [{qualité=88, dpi=, sansperte=}])` | Enregistre selon l'extension : .png (8 / 16 bits), .jpg (qualité 1 à 100), .tif (non compressé, 8 / 16 bits), .pnm / .ppm / .pgm, .pdf ; renvoie la taille du fichier. |
-| `t:capter({x=, y=, pixels=, résolution=, canal=, profondeur=16, lampe=vrai, gain=1, noir=0.03, bruit=0.004, décalage=0, vignetage=0.15, ombrage=, coefficient=0x4000, gamma=})` | Simulation d'un capteur de scanner lisant l'image comme un document posé sur la vitre : une ligne de pixels (16 ou 8 bits) à la position y (pouces), avec sensibilité inégale des pixels, courant d'obscurité, bruit, correction d'ombrage (4 octets par pixel : noir, gain) et table gamma comme le ferait le circuit du scanner. Sert à essayer un pilote sans le matériel. |
+| `t:statistiques() : table` | Par canal : {min, max, moyenne}. |
+| `t:pixel(x : nombre, y : nombre) : table?` | Valeurs des canaux d'un pixel. |
+| `t:enregistrer(chemin : chaine, [{qualité=88, dpi=, sansperte=}]) : entier` | Enregistre selon l'extension : .png (8 / 16 bits), .jpg (qualité 1 à 100), .tif (non compressé, 8 / 16 bits), .pnm / .ppm / .pgm, .pdf ; renvoie la taille du fichier. |
+| `t:capter({x=, y=, pixels=, résolution=, canal=, profondeur=16, lampe=vrai, gain=1, noir=0.03, bruit=0.004, décalage=0, vignetage=0.15, ombrage=, coefficient=0x4000, gamma=}) : chaine` | Simulation d'un capteur de scanner lisant l'image comme un document posé sur la vitre : une ligne de pixels (16 ou 8 bits) à la position y (pouces), avec sensibilité inégale des pixels, courant d'obscurité, bruit, correction d'ombrage (4 octets par pixel : noir, gain) et table gamma comme le ferait le circuit du scanner. Sert à essayer un pilote sans le matériel. |
 
 ### Paquet `tâche`
 
@@ -2785,17 +2823,17 @@ Tâches coopératives - disponible par son nom (`tâche.…`) ou par `paquet("ta
 | --- | --- |
 | `tâche.lancer(@proc, ...)` | Crée une tâche qui exécutera proc(...) ; elle démarre au prochain tâche.exécuter(), tâche.attendre() ou attente. |
 | `tâche.exécuter()` | Fait tourner les tâches jusqu'à ce qu'elles soient toutes terminées. |
-| `tâche.attendre(secondes)` | Dans une tâche : la suspend ; ailleurs : attend en faisant tourner les tâches. |
+| `tâche.attendre(secondes : entier)` | Dans une tâche : la suspend ; ailleurs : attend en faisant tourner les tâches. |
 | `tâche.céder()` | Rend la main aux autres tâches. |
 | `tâche.canal([capacité])` | Canal de communication (capacité 0 = illimitée). |
-| `tâche.nombre()` | Nombre de tâches en cours. |
-| `tâche.maintenant()` | Heure en secondes (avec décimales). |
+| `tâche.nombre() : entier` | Nombre de tâches en cours. |
+| `tâche.maintenant() : decimal` | Heure en secondes (avec décimales). |
 | `t:attendre()` | Attend la fin d'une tâche et renvoie son résultat. |
-| `t:état()` | "suspendue", "en cours", "terminee" ou "erreur". |
+| `t:état() : chaine` | "suspendue", "en cours", "terminee" ou "erreur". |
 | `t:annuler()` | Arrête une tâche suspendue. |
 | `c:envoyer(valeur)` | Envoie une valeur (attend si le canal est plein). |
-| `c:recevoir([délai])` | Reçoit une valeur (attend si vide) ; nul après le délai. |
-| `c:nombre()` | Nombre de valeurs en attente. |
+| `c:recevoir([délai : entier])` | Reçoit une valeur (attend si vide) ; nul après le délai. |
+| `c:nombre() : entier` | Nombre de valeurs en attente. |
 
 ### Paquet `fil`
 
@@ -2805,12 +2843,12 @@ Fils d'exécution du système (interpréteurs séparés, messages) - disponible 
 | --- | --- |
 | `fil.démarrer(code_ou_fichier, ...)` | Lance un fil qui exécute du code Lexis+ (chaîne) ou un fichier .prg, avec ses propres variables ; renvoie le fil. |
 | `fil.envoyer(valeur)` | Dans le fil : envoie une valeur au programme qui l'a lancé. |
-| `fil.recevoir([délai])` | Dans le fil : reçoit une valeur (nul après le délai). |
-| `fil.estenfant()` | Vrai dans un fil lancé par fil.démarrer. |
+| `fil.recevoir([délai : entier])` | Dans le fil : reçoit une valeur (nul après le délai). |
+| `fil.estenfant() : logique` | Vrai dans un fil lancé par fil.démarrer. |
 | `f:envoyer(valeur)` | Envoie une valeur au fil (tables, chaînes, nombres, logiques). |
-| `f:recevoir([délai])` | Reçoit une valeur du fil ; nul après le délai. |
-| `f:actif()` | Vrai tant que le fil s'exécute. |
-| `f:joindre()` | Attend la fin du fil ; son erreur éventuelle est relevée. |
+| `f:recevoir([délai : entier])` | Reçoit une valeur du fil ; nul après le délai. |
+| `f:actif() : logique` | Vrai tant que le fil s'exécute. |
+| `f:joindre() : logique` | Attend la fin du fil ; son erreur éventuelle est relevée. |
 | `f:arrêter()` | Demande l'arrêt du fil. |
 
 ### Paquet `llm`
@@ -2819,61 +2857,61 @@ Modèles de langage GGUF (Llama 3, Mistral, Qwen) : dialogue, pièces jointes, J
 
 | Appel | Rôle |
 | --- | --- |
-| `llm.charger(chemin, {fils=0, verbeux=faux})` | Charge un modèle GGUF (fichier « mappé » : quasi instantané) ; renvoie un modèle. |
-| `llm.version()` | Version de la bibliothèque nimllm. |
-| `llm.fils([n])` | Nombre de fils de calcul (0 = tous les cœurs) ; renvoie le nombre utilisé. |
-| `llm.échantillonnage([table])` | Réglages d'échantillonnage par défaut (complétés par la table) : temperature, topk, topp, minp, repetition, fenetre, presence, frequence, graine, biais. |
-| `llm.glouton([table])` | Réglages du décodage glouton (déterministe). |
-| `llm.échantillonneur([réglages])` | Échantillonneur manuel : s:tirer(logits), s:accepter(id). |
-| `llm.joindre(chemin)` | Pièce jointe lue sur le disque (texte, CSV, JSON, PDF, PNG/BMP, WAV...). |
-| `llm.joindretexte(nom, contenu)` | Pièce jointe construite en mémoire. |
-| `llm.joindredonnées(nom, octets)` | Pièce jointe à partir d'octets (le type est déduit du nom et du contenu). |
-| `llm.extrairejson(texte)` | Premier objet JSON trouvé dans un texte (table) ou nul. |
-| `llm.sansbalises(texte)` | Retire les balises ``` d'un bloc de code. |
-| `llm.similarité(v1, v2)` | Similarité cosinus de deux vecteurs (m:vecteur). |
-| `llm.prompt(gabarit, messages[, suite=vrai])` | Texte d'un dialogue {{role=, contenu=}...} mis en forme (llama3, chatml, mistral, llama2, gemma, phi3). |
-| `llm.gabarits()` | Liste des gabarits de conversation. |
-| `llm.tokeniseur(chemin)` | Tokeniseur seul lu dans un fichier GGUF. |
-| `llm.prédécouper(texte[, mode])` | Pré-découpage avant BPE (llama3, qwen2, gpt2). |
-| `m:conversation({système=, contexte=4096, maxtokens=512, échantillonnage=, gabarit="auto", langue="fr", arrêts=})` | Nouvelle conversation (le texte seul est accepté comme prompt système). |
-| `m:contexte([taille])` | Contexte brut (cache KV) : evaluer, completer, generer. |
-| `m:décrire()` | Résumé du modèle. |
-| `m:vecteur(texte)` | Vecteur (embedding) d'un texte. |
-| `m:perplexité(texte)` | Perplexité d'un texte (plus elle est basse, plus le texte est attendu). |
-| `m:appliquerlora(chemin)` | Applique un adaptateur LoRA (.lora.gguf) à la volée. |
+| `llm.charger(chemin : chaine, {fils=0, verbeux=faux})` | Charge un modèle GGUF (fichier « mappé » : quasi instantané) ; renvoie un modèle. |
+| `llm.version() : chaine` | Version de la bibliothèque nimllm. |
+| `llm.fils([n : entier]) : entier` | Nombre de fils de calcul (0 = tous les cœurs) ; renvoie le nombre utilisé. |
+| `llm.échantillonnage([table]) : objet` | Réglages d'échantillonnage par défaut (complétés par la table) : temperature, topk, topp, minp, repetition, fenetre, presence, frequence, graine, biais. |
+| `llm.glouton([table]) : objet` | Réglages du décodage glouton (déterministe). |
+| `llm.échantillonneur([réglages]) : objet` | Échantillonneur manuel : s:tirer(logits), s:accepter(id). |
+| `llm.joindre(chemin : chaine) : objet` | Pièce jointe lue sur le disque (texte, CSV, JSON, PDF, PNG/BMP, WAV...). |
+| `llm.joindretexte(nom : chaine, contenu : chaine) : objet` | Pièce jointe construite en mémoire. |
+| `llm.joindredonnées(nom : chaine, octets : entier) : objet` | Pièce jointe à partir d'octets (le type est déduit du nom et du contenu). |
+| `llm.extrairejson(texte : chaine)` | Premier objet JSON trouvé dans un texte (table) ou nul. |
+| `llm.sansbalises(texte : chaine) : chaine` | Retire les balises ``` d'un bloc de code. |
+| `llm.similarité(v1, v2) : decimal` | Similarité cosinus de deux vecteurs (m:vecteur). |
+| `llm.prompt(gabarit, messages[, suite=vrai]) : chaine` | Texte d'un dialogue {{role=, contenu=}...} mis en forme (llama3, chatml, mistral, llama2, gemma, phi3). |
+| `llm.gabarits() : table` | Liste des gabarits de conversation. |
+| `llm.tokeniseur(chemin : chaine) : objet` | Tokeniseur seul lu dans un fichier GGUF. |
+| `llm.prédécouper(texte : chaine[, mode]) : table` | Pré-découpage avant BPE (llama3, qwen2, gpt2). |
+| `m:conversation({système=, contexte=4096, maxtokens=512, échantillonnage=, gabarit="auto", langue="fr", arrêts=}) : objet` | Nouvelle conversation (le texte seul est accepté comme prompt système). |
+| `m:contexte([taille : entier]) : objet` | Contexte brut (cache KV) : evaluer, completer, generer. |
+| `m:décrire() : chaine` | Résumé du modèle. |
+| `m:vecteur(texte : chaine) : table` | Vecteur (embedding) d'un texte. |
+| `m:perplexité(texte : chaine) : decimal` | Perplexité d'un texte (plus elle est basse, plus le texte est attendu). |
+| `m:appliquerlora(chemin : chaine) : logique` | Applique un adaptateur LoRA (.lora.gguf) à la volée. |
 | `m:retirerlora()` | Retire l'adaptateur LoRA. |
-| `m:fermer()` | Libère le modèle. |
+| `m:fermer() : logique` | Libère le modèle. |
 | `m.tokeniseur` | Tokeniseur du modèle (propriétés : nom, architecture, couches, dimension, vocabulaire, contexte_max, parametres, gabarit). |
-| `c:demander(question[, options \| @flux])` | Réponse (fiche texte, brut, fichiers, json, tokensprompt, tokensgeneres, arret, secondes, vitesse ; s'affiche comme son texte). Options : pieces, format (texte, markdown, json, image, audio, fichier), sortie, schema, maxtokens, flux=@proc(morceau) qui renvoie faux pour interrompre. |
-| `c:demanderjson(question[, schéma])` | Réponse JSON convertie en table (clefs en majuscules). |
-| `c:régénérer([@flux])` | Nouveau tirage de la dernière réponse. |
-| `c:prolonger([maxtokens, @flux])` | Prolonge la dernière réponse. |
-| `c:générer([options \| @flux])` | Réponse de l'assistant à l'historique actuel (après c:ajouter). |
-| `c:ajouter(rôle, texte)` | Ajoute un message (systeme, utilisateur, assistant) : exemples « few-shot », résultats d'outils. |
+| `c:demander(question : chaine[, options \| @flux]) : objet` | Réponse (fiche texte, brut, fichiers, json, tokensprompt, tokensgeneres, arret, secondes, vitesse ; s'affiche comme son texte). Options : pieces, format (texte, markdown, json, image, audio, fichier), sortie, schema, maxtokens, flux=@proc(morceau) qui renvoie faux pour interrompre. |
+| `c:demanderjson(question : chaine[, schéma])` | Réponse JSON convertie en table (clefs en majuscules). |
+| `c:régénérer([@flux]) : objet` | Nouveau tirage de la dernière réponse. |
+| `c:prolonger([maxtokens, @flux]) : objet` | Prolonge la dernière réponse. |
+| `c:générer([options \| @flux]) : objet` | Réponse de l'assistant à l'historique actuel (après c:ajouter). |
+| `c:ajouter(rôle, texte : chaine)` | Ajoute un message (systeme, utilisateur, assistant) : exemples « few-shot », résultats d'outils. |
 | `c:annuler()` | Retire le dernier échange. |
 | `c:réinitialiser()` | Oublie l'historique (garde le prompt système). |
-| `c:enregistrer(chemin)` | Enregistre la conversation (JSON). |
-| `c:charger(chemin)` | Recharge une conversation ; renvoie le nombre de messages. |
-| `c:état()` | État du contexte (tokens, messages, vitesse). |
-| `c:prompt([question])` | Texte exact envoyé au modèle. |
-| `c:tokensprompt()` | Tokens de l'historique mis en forme. |
+| `c:enregistrer(chemin : chaine) : logique` | Enregistre la conversation (JSON). |
+| `c:charger(chemin : chaine)` | Recharge une conversation ; renvoie le nombre de messages. |
+| `c:état() : chaine` | État du contexte (tokens, messages, vitesse). |
+| `c:prompt([question : chaine]) : chaine` | Texte exact envoyé au modèle. |
+| `c:tokensprompt() : table` | Tokens de l'historique mis en forme. |
 | `c.système` | Propriétés : systeme, maxtokens, arrets, echantillonnage, tailleimage, voix, essaisjson, langue, sansreflexion, gabarit ; lecture seule : historique, messages, tokens, contexte, memoire. |
-| `x:évaluer(ids)` | Ajoute des tokens au contexte et renvoie les logits du dernier. |
-| `x:compléter(texte[, options \| @flux])` | Complétion brute (sans gabarit de conversation). |
-| `x:générer(ids[, options \| @flux])` | Génère une suite à partir de tokens. |
+| `x:évaluer(ids) : objet` | Ajoute des tokens au contexte et renvoie les logits du dernier. |
+| `x:compléter(texte : chaine[, options \| @flux]) : objet` | Complétion brute (sans gabarit de conversation). |
+| `x:générer(ids[, options \| @flux]) : objet` | Génère une suite à partir de tokens. |
 | `x:réinitialiser()` | Vide le contexte. |
-| `x:tronquer(n)` | Ne garde que les n premiers tokens. |
-| `l:meilleurs([n])` | Les n tokens les plus probables : {{id=, proba=}...}. |
-| `l:valeur(id)` | Logit d'un token. |
-| `l:argmax()` | Token le plus probable. |
-| `s:tirer(logits)` | Tire un token selon les réglages. |
+| `x:tronquer(n : entier)` | Ne garde que les n premiers tokens. |
+| `l:meilleurs([n : entier]) : table` | Les n tokens les plus probables : {{id=, proba=}...}. |
+| `l:valeur(id) : decimal?` | Logit d'un token. |
+| `l:argmax() : entier` | Token le plus probable. |
+| `s:tirer(logits) : entier` | Tire un token selon les réglages. |
 | `s:accepter(id)` | Mémorise un token (pénalités de répétition). |
-| `t:encoder(texte[, bos=faux, spéciaux=vrai])` | Liste des identifiants de tokens. |
+| `t:encoder(texte : chaine[, bos=faux, spéciaux=vrai])` | Liste des identifiants de tokens. |
 | `t:décoder(ids[, spéciaux=faux])` | Texte d'une liste de tokens. |
 | `t:morceau(id[, spécial=faux])` | Texte d'un token. |
-| `t:id(texte)` | Identifiant d'un token (nul s'il n'existe pas). |
+| `t:id(texte : chaine)` | Identifiant d'un token (nul s'il n'existe pas). |
 | `t:estspécial(id)` | Vrai pour un token spécial. |
-| `t:enregistrer(chemin)` | Enregistre le tokeniseur dans un fichier GGUF. |
+| `t:enregistrer(chemin : chaine) : logique` | Enregistre le tokeniseur dans un fichier GGUF. |
 | `t.taille` | Propriétés : taille, bos, eos, pad, inconnu, fins, fusions, type, gabarit, ajoutebos. |
 | `p:texte([max])` | Texte inséré dans le message (propriétés : nom, type, mime, contenu, taille, largeur, hauteur, image). |
 
@@ -2883,22 +2921,22 @@ Fichiers GGUF : métadonnées, tenseurs, quantification, fusion LoRA - disponibl
 
 | Appel | Rôle |
 | --- | --- |
-| `gguf.ouvrir(chemin)` | Ouvre un fichier GGUF (lecture seule, mappé en mémoire). |
-| `gguf.quantifiermodèle(entrée, sortie[, type="q4_k", garder_sortie=vrai])` | Re-quantifie un modèle (f32, f16, bf16, q8_0, q6_k, q5_k, q5_0, q5_1, q4_k, q4_0, q4_1...). |
-| `gguf.fusionnerlora(base, adaptateur, sortie[, type="q8_0"])` | Fusionne un adaptateur LoRA dans un nouveau modèle autonome. |
-| `gguf.types()` | Types de poids utilisables pour la quantification. |
-| `gguf.bitsparpoids(type)` | Nombre moyen de bits par poids d'un type. |
-| `gguf.quantifier(type, valeurs)` | Quantifie puis relit une liste : {octets=, valeurs=, erreur=}. |
-| `g:décrire([max_tenseurs])` | Résumé du fichier. |
-| `g:existe(clé)` | Vrai si la métadonnée existe. |
+| `gguf.ouvrir(chemin : chaine)` | Ouvre un fichier GGUF (lecture seule, mappé en mémoire). |
+| `gguf.quantifiermodèle(entrée, sortie[, type="q4_k", garder_sortie=vrai]) : chaine` | Re-quantifie un modèle (f32, f16, bf16, q8_0, q6_k, q5_k, q5_0, q5_1, q4_k, q4_0, q4_1...). |
+| `gguf.fusionnerlora(base, adaptateur, sortie[, type="q8_0"]) : chaine` | Fusionne un adaptateur LoRA dans un nouveau modèle autonome. |
+| `gguf.types() : table` | Types de poids utilisables pour la quantification. |
+| `gguf.bitsparpoids(type) : decimal` | Nombre moyen de bits par poids d'un type. |
+| `gguf.quantifier(type, valeurs : table) : table` | Quantifie puis relit une liste : {octets=, valeurs=, erreur=}. |
+| `g:décrire([max_tenseurs]) : chaine` | Résumé du fichier. |
+| `g:existe(clé) : logique` | Vrai si la métadonnée existe. |
 | `g:valeur(clé)` | Valeur d'une métadonnée (nombre, texte, logique ou liste). |
-| `g:texte(clé[, défaut])` | Métadonnée texte. |
-| `g:entier(clé[, défaut])` | Métadonnée entière. |
-| `g:réel(clé[, défaut])` | Métadonnée réelle. |
-| `g:clés()` | Liste des clefs de métadonnées. |
-| `g:tenseurs()` | Liste des tenseurs : {nom=, type=, dims=, elements=, octets=}. |
-| `g:tenseur(nom[, max])` | Valeurs d'un tenseur (déquantifiées). |
-| `g:fermer()` | Ferme le fichier (propriétés : version, chemin, alignement, architecture). |
+| `g:texte(clé[, défaut]) : chaine` | Métadonnée texte. |
+| `g:entier(clé[, défaut]) : entier` | Métadonnée entière. |
+| `g:réel(clé[, défaut]) : decimal` | Métadonnée réelle. |
+| `g:clés() : table` | Liste des clefs de métadonnées. |
+| `g:tenseurs() : table` | Liste des tenseurs : {nom=, type=, dims=, elements=, octets=}. |
+| `g:tenseur(nom : chaine[, max]) : table` | Valeurs d'un tenseur (déquantifiées). |
+| `g:fermer() : logique` | Ferme le fichier (propriétés : version, chemin, alignement, architecture). |
 
 ### Paquet `dessin`
 
@@ -2906,27 +2944,27 @@ Images BMP/PPM/PNG/JPEG/GIF, rendu SVG, dessin vectoriel et préparation pour la
 
 | Appel | Rôle |
 | --- | --- |
-| `dessin.svg(code[, largeur, hauteur, fond])` | Rastérise un dessin SVG ; renvoie une image. |
-| `dessin.image(largeur, hauteur[, fond])` | Image unie. |
-| `dessin.toile(largeur, hauteur[, fond, lissage=3])` | Surface de dessin anticrénelée. |
-| `dessin.lire(chemin)` | Lit une image BMP, PPM, PNG, JPEG ou GIF. |
-| `dessin.préparer(img, {largeur, hauteur, luminosité=0, contraste=0, gamma=1, inverser=faux, netteté=0, méthode="niveaux", seuil=128, serpentin=vrai})` | Prépare une image pour la gravure laser : redimensionne (moyenne de zone), règle luminosité et contraste (-100..100), gamma et netteté, puis trame. Méthodes : niveaux (gris), seuil, floyd, atkinson, jarvis, stucki, sierra, ordonné (Bayer 8×8), demiton. Renvoie {largeur, hauteur, valeurs (liste ligne par ligne : 0 rien, 255 puissance maximale), image (aperçu)} ; le calcul libère l'interpréteur. |
-| `dessin.extrairesvg(texte)` | Code SVG contenu dans un texte (réponse d'un modèle) ou nul. |
-| `dessin.taillesvg(code)` | Dimensions déclarées d'un SVG : {largeur=, hauteur=}. |
-| `dessin.couleur(texte \| r, g, b[, a])` | Couleur sous forme de table {r=, g=, b=, a=}. |
-| `t:rectangle(x, y, largeur, hauteur, couleur)` | Rectangle plein. |
-| `t:cercle(cx, cy, rayon, couleur)` | Disque. |
-| `t:ellipse(cx, cy, rx, ry, couleur)` | Ellipse pleine. |
-| `t:polygone(points, couleur)` | Polygone plein ; points : {{x, y}, ...}. |
-| `t:ligne(x0, y0, x1, y1, épaisseur, couleur)` | Segment. |
-| `t:polyligne(points, épaisseur, couleur[, fermée])` | Ligne brisée. |
-| `t:terminer()` | Termine le dessin et renvoie l'image. |
-| `img:enregistrer(chemin)` | Enregistre selon l'extension (.bmp ou .ppm). |
-| `img:enregistrerbmp(chemin)` | Enregistre en BMP. |
-| `img:enregistrerppm(chemin)` | Enregistre en PPM. |
-| `img:pixel(x, y)` | Couleur d'un pixel : {r=, g=, b=}. |
-| `img:fixerpixel(x, y, couleur)` | Colore un pixel. |
-| `img:décrire([largeur])` | Description textuelle (couleurs, aperçu en caractères) ; propriétés largeur, hauteur. |
+| `dessin.svg(code : chaine[, largeur : entier, hauteur : entier, fond : chaine]) : objet` | Rastérise un dessin SVG ; renvoie une image. |
+| `dessin.image(largeur : entier, hauteur : entier[, fond : chaine]) : objet` | Image unie. |
+| `dessin.toile(largeur : entier, hauteur : entier[, fond : chaine, lissage=3]) : objet` | Surface de dessin anticrénelée. |
+| `dessin.lire(chemin : chaine) : objet` | Lit une image BMP, PPM, PNG, JPEG ou GIF. |
+| `dessin.préparer(img, {largeur, hauteur, luminosité=0, contraste=0, gamma=1, inverser=faux, netteté=0, méthode="niveaux", seuil=128, serpentin=vrai}) : table` | Prépare une image pour la gravure laser : redimensionne (moyenne de zone), règle luminosité et contraste (-100..100), gamma et netteté, puis trame. Méthodes : niveaux (gris), seuil, floyd, atkinson, jarvis, stucki, sierra, ordonné (Bayer 8×8), demiton. Renvoie {largeur, hauteur, valeurs (liste ligne par ligne : 0 rien, 255 puissance maximale), image (aperçu)} ; le calcul libère l'interpréteur. |
+| `dessin.extrairesvg(texte : chaine)` | Code SVG contenu dans un texte (réponse d'un modèle) ou nul. |
+| `dessin.taillesvg(code : chaine) : table` | Dimensions déclarées d'un SVG : {largeur=, hauteur=}. |
+| `dessin.couleur(texte \| r, g, b[, a]) : table` | Couleur sous forme de table {r=, g=, b=, a=}. |
+| `t:rectangle(x : nombre, y : nombre, largeur : entier, hauteur : entier, couleur : chaine)` | Rectangle plein. |
+| `t:cercle(cx, cy, rayon : entier, couleur : chaine)` | Disque. |
+| `t:ellipse(cx, cy, rx, ry, couleur : chaine)` | Ellipse pleine. |
+| `t:polygone(points, couleur : chaine)` | Polygone plein ; points : {{x, y}, ...}. |
+| `t:ligne(x0, y0, x1, y1, épaisseur : entier, couleur : chaine)` | Segment. |
+| `t:polyligne(points, épaisseur : entier, couleur : chaine[, fermée])` | Ligne brisée. |
+| `t:terminer() : objet` | Termine le dessin et renvoie l'image. |
+| `img:enregistrer(chemin : chaine)` | Enregistre selon l'extension (.bmp ou .ppm). |
+| `img:enregistrerbmp(chemin : chaine)` | Enregistre en BMP. |
+| `img:enregistrerppm(chemin : chaine)` | Enregistre en PPM. |
+| `img:pixel(x : nombre, y : nombre)` | Couleur d'un pixel : {r=, g=, b=}. |
+| `img:fixerpixel(x : nombre, y : nombre, couleur : chaine)` | Colore un pixel. |
+| `img:décrire([largeur : entier])` | Description textuelle (couleurs, aperçu en caractères) ; propriétés largeur, hauteur. |
 
 ### Paquet `audio`
 
@@ -2934,19 +2972,19 @@ Synthèse vocale, mélodies et fichiers WAV - disponible par son nom (`audio.…
 
 | Appel | Rôle |
 | --- | --- |
-| `audio.parler(texte[, {langue="fr", hauteur=115, vitesse=1, fréquence=16000}])` | Synthèse vocale (fr ou en) ; renvoie un son. |
-| `audio.mélodie(notation[, bpm=120])` | Mélodie : « C4 E4 G4:2 R » (note+octave[:temps], R = silence). |
-| `audio.nouveau([fréquence])` | Son vide. |
-| `audio.lire(chemin)` | Lit un fichier WAV PCM 16 bits. |
-| `audio.infos(chemin)` | En-tête d'un WAV : {frequence=, canaux=, bits=, duree=}. |
-| `audio.phonèmes(texte[, langue])` | Transcription phonétique utilisée par la synthèse. |
-| `audio.enlettres(n[, langue])` | Nombre écrit en toutes lettres. |
-| `audio.fréquencenote(note)` | Fréquence d'une note (« A4 » = 440). |
-| `s:enregistrer(chemin)` | Écrit un fichier WAV (16 bits mono). |
-| `s:silence(secondes)` | Ajoute un silence. |
+| `audio.parler(texte : chaine[, {langue="fr", hauteur=115, vitesse=1, fréquence=16000}]) : objet` | Synthèse vocale (fr ou en) ; renvoie un son. |
+| `audio.mélodie(notation[, bpm=120]) : objet` | Mélodie : « C4 E4 G4:2 R » (note+octave[:temps], R = silence). |
+| `audio.nouveau([fréquence]) : objet` | Son vide. |
+| `audio.lire(chemin : chaine) : objet` | Lit un fichier WAV PCM 16 bits. |
+| `audio.infos(chemin : chaine) : table` | En-tête d'un WAV : {frequence=, canaux=, bits=, duree=}. |
+| `audio.phonèmes(texte : chaine[, langue : chaine]) : table` | Transcription phonétique utilisée par la synthèse. |
+| `audio.enlettres(n : entier[, langue : chaine]) : chaine` | Nombre écrit en toutes lettres. |
+| `audio.fréquencenote(note) : decimal` | Fréquence d'une note (« A4 » = 440). |
+| `s:enregistrer(chemin : chaine) : chaine` | Écrit un fichier WAV (16 bits mono). |
+| `s:silence(secondes : entier)` | Ajoute un silence. |
 | `s:ajouter(autre)` | Ajoute un autre son à la suite (rééchantillonné si besoin). |
 | `s:normaliser([crête=0.9])` | Ajuste le volume. |
-| `s:copier()` | Copie du son (propriétés : duree, frequence, echantillons). |
+| `s:copier() : objet` | Copie du son (propriétés : duree, frequence, echantillons). |
 
 ### Paquet `tenseur`
 
@@ -2954,17 +2992,17 @@ Tenseurs à différentiation automatique et optimiseurs (apprentissage) - dispon
 
 | Appel | Rôle |
 | --- | --- |
-| `tenseur.depuis(valeurs[, forme, gradient=faux, nom])` | Tenseur à partir d'une liste ; forme {lignes, colonnes}. |
-| `tenseur.plein(forme[, valeur=0, gradient=faux, nom])` | Tenseur rempli d'une valeur. |
-| `tenseur.zéros(forme[, gradient=faux, nom])` | Tenseur nul. |
+| `tenseur.depuis(valeurs : table[, forme, gradient=faux, nom : chaine])` | Tenseur à partir d'une liste ; forme {lignes, colonnes}. |
+| `tenseur.plein(forme[, valeur=0, gradient=faux, nom : chaine]) : objet` | Tenseur rempli d'une valeur. |
+| `tenseur.zéros(forme[, gradient=faux, nom : chaine]) : objet` | Tenseur nul. |
 | `tenseur.scalaire(v[, gradient=faux])` | Tenseur d'une seule valeur. |
-| `tenseur.aléatoire(forme[, écart=1, gradient=vrai, nom])` | Valeurs gaussiennes N(0, écart²). |
-| `tenseur.paramètre(forme[, écart=0.1, nom])` | Paramètre entraînable initialisé au hasard. |
-| `tenseur.graine(n)` | Fixe la graine du générateur aléatoire du paquet. |
-| `tenseur.hasard([max \| "gauss"])` | Nombre aléatoire du générateur du paquet. |
-| `tenseur.linéaire(x, w[, b])` | x · wᵀ + b (x : {n, entrées}, w : {sorties, entrées}). |
-| `tenseur.produit(a, b)` | Produit matriciel {n, k} · {k, m}. |
-| `tenseur.échelle(t, s)` | Multiplie par un nombre (aussi : t * s). |
+| `tenseur.aléatoire(forme[, écart=1, gradient=vrai, nom : chaine]) : objet` | Valeurs gaussiennes N(0, écart²). |
+| `tenseur.paramètre(forme[, écart=0.1, nom : chaine]) : objet` | Paramètre entraînable initialisé au hasard. |
+| `tenseur.graine(n : entier)` | Fixe la graine du générateur aléatoire du paquet. |
+| `tenseur.hasard([max \| "gauss"]) : decimal` | Nombre aléatoire du générateur du paquet. |
+| `tenseur.linéaire(x : nombre, w[, b]) : objet` | x · wᵀ + b (x : {n, entrées}, w : {sorties, entrées}). |
+| `tenseur.produit(a, b) : objet` | Produit matriciel {n, k} · {k, m}. |
+| `tenseur.échelle(t, s : chaine) : objet` | Multiplie par un nombre (aussi : t * s). |
 | `tenseur.somme(t)` | Somme des éléments. |
 | `tenseur.moyenne(t)` | Moyenne des éléments. |
 | `tenseur.relu(t)` | max(0, x). |
@@ -2973,18 +3011,18 @@ Tenseurs à différentiation automatique et optimiseurs (apprentissage) - dispon
 | `tenseur.tanh(t)` | Tangente hyperbolique. |
 | `tenseur.gelu(t)` | GELU. |
 | `tenseur.softmax(t)` | Softmax par ligne. |
-| `tenseur.mse(prediction, cible)` | Erreur quadratique moyenne. |
-| `tenseur.entropiecroisée(logits, classes)` | Entropie croisée (classes : liste d'entiers à partir de 0 ; -1 = ignorée). |
-| `tenseur.concaténer(a, b)` | Concaténation des colonnes. |
-| `tenseur.décrochage(t, p)` | Dropout (entraînement). |
+| `tenseur.mse(prediction, cible) : objet` | Erreur quadratique moyenne. |
+| `tenseur.entropiecroisée(logits, classes) : objet` | Entropie croisée (classes : liste d'entiers à partir de 0 ; -1 = ignorée). |
+| `tenseur.concaténer(a, b) : objet` | Concaténation des colonnes. |
+| `tenseur.décrochage(t, p) : objet` | Dropout (entraînement). |
 | `tenseur.sansgradient(@proc, ...)` | Appelle proc sans construire de graphe (inférence). |
-| `tenseur.vérifiergradient(@proc, t[, eps, échantillons])` | Écart relatif entre gradient calculé et différence finie. |
-| `tenseur.opération(parents, valeurs, forme, @retro)` | Opération personnalisée ; retro(resultat, parents) appelle p:ajoutergradient(). |
-| `tenseur.gradientrequis(t, ...)` | Vrai si l'un des tenseurs demande un gradient. |
-| `tenseur.adamw(paramètres[, {lr=3e-4, beta1=0.9, beta2=0.95, décroissance=0.1}])` | Optimiseur AdamW. |
-| `tenseur.sgd(paramètres[, {lr=0.01, moment=0.9, décroissance=0}])` | Descente de gradient avec moment. |
-| `tenseur.lrcosinus(étape, échauffement, total, lrmax[, lrmin])` | Taux d'apprentissage (échauffement + cosinus). |
-| `tenseur.normegradient(paramètres)` | Norme globale des gradients. |
+| `tenseur.vérifiergradient(@proc, t[, eps, échantillons]) : decimal` | Écart relatif entre gradient calculé et différence finie. |
+| `tenseur.opération(parents, valeurs : table, forme, @retro)` | Opération personnalisée ; retro(resultat, parents) appelle p:ajoutergradient(). |
+| `tenseur.gradientrequis(t, ...) : logique` | Vrai si l'un des tenseurs demande un gradient. |
+| `tenseur.adamw(paramètres : table[, {lr=3e-4, beta1=0.9, beta2=0.95, décroissance=0.1}]) : objet` | Optimiseur AdamW. |
+| `tenseur.sgd(paramètres : table[, {lr=0.01, moment=0.9, décroissance=0}]) : objet` | Descente de gradient avec moment. |
+| `tenseur.lrcosinus(étape, échauffement, total, lrmax[, lrmin]) : decimal` | Taux d'apprentissage (échauffement + cosinus). |
+| `tenseur.normegradient(paramètres : table) : decimal` | Norme globale des gradients. |
 | `t:rétropropager()` | Calcule les gradients de tout le graphe (t scalaire). |
 | `t:valeur([i=1])` | Valeur d'un élément. |
 | `t:données()` | Liste des valeurs. |
@@ -2994,12 +3032,12 @@ Tenseurs à différentiation automatique et optimiseurs (apprentissage) - dispon
 | `t:zerograd()` | Remet le gradient à zéro. |
 | `t:détacher()` | Copie sans gradient. |
 | `t:remodeler(forme)` | Même données, autre forme. |
-| `t:ajoutergradient(valeurs)` | Ajoute au gradient (opérations personnalisées) ; propriétés : nom, gradientrequis. |
+| `t:ajoutergradient(valeurs : table)` | Ajoute au gradient (opérations personnalisées) ; propriétés : nom, gradientrequis. |
 | `o:zerograd()` | Remet à zéro les gradients des paramètres. |
 | `o:étape()` | Met à jour les paramètres. |
 | `o:écrêter(norme_max)` | Limite la norme des gradients ; renvoie la norme d'origine. |
-| `o:enregistrer(chemin)` | Enregistre l'état (moments) de l'optimiseur. |
-| `o:charger(chemin)` | Recharge l'état ; propriétés : pas, lr (modifiable), type. |
+| `o:enregistrer(chemin : chaine)` | Enregistre l'état (moments) de l'optimiseur. |
+| `o:charger(chemin : chaine)` | Recharge l'état ; propriétés : pas, lr (modifiable), type. |
 
 ### Paquet `entraînement`
 
@@ -3007,28 +3045,28 @@ Créer et entraîner des modèles de langage : tokeniseur, Transformer, LoRA, GG
 
 | Appel | Rôle |
 | --- | --- |
-| `entraînement.tokeniseur(textes[, {taille=2048, spéciaux=, fréquencemin=2, mode="llama3"}])` | Apprend un tokeniseur BPE niveau octet (compatible llama.cpp). |
-| `entraînement.tokeniseuroctets([spéciaux])` | Tokeniseur minimal (256 octets + spéciaux). |
-| `entraînement.nouveau(tok, {dimension=256, couches=4, têtes=4, têtes_kv=, cache=, contexte=256, nom=, graine=42})` | Nouveau modèle Transformer (architecture Llama). |
-| `entraînement.charger(chemin[, {mode="lora", rang=8, alpha=16, cibles={"q","k","v","o"}}])` | Charge un GGUF à spécialiser : LoRA (poids gelés) ou complet. |
-| `entraînement.textes(tok, texte[, {graine=, bos=vrai}])` | Données de pré-entraînement (texte continu). |
-| `entraînement.fichiers(tok, chemins)` | Données de pré-entraînement lues dans des fichiers. |
+| `entraînement.tokeniseur(textes[, {taille=2048, spéciaux=, fréquencemin=2, mode="llama3"}]) : objet` | Apprend un tokeniseur BPE niveau octet (compatible llama.cpp). |
+| `entraînement.tokeniseuroctets([spéciaux]) : objet` | Tokeniseur minimal (256 octets + spéciaux). |
+| `entraînement.nouveau(tok, {dimension=256, couches=4, têtes=4, têtes_kv=, cache=, contexte=256, nom=, graine=42}) : objet` | Nouveau modèle Transformer (architecture Llama). |
+| `entraînement.charger(chemin : chaine[, {mode="lora", rang=8, alpha=16, cibles={"q","k","v","o"}}]) : objet` | Charge un GGUF à spécialiser : LoRA (poids gelés) ou complet. |
+| `entraînement.textes(tok, texte : chaine[, {graine=, bos=vrai}]) : objet` | Données de pré-entraînement (texte continu). |
+| `entraînement.fichiers(tok, chemins) : objet` | Données de pré-entraînement lues dans des fichiers. |
 | `entraînement.dialogues(tok, gabarit, dialogues[, {système=}])` | Données de dialogue (seules les réponses sont apprises). |
-| `entraînement.jsonl(chemin, tok[, gabarit="auto", système])` | Dialogues lus dans un fichier JSONL. |
-| `entraînement.gabarit(tok)` | Gabarit de conversation adapté au tokeniseur. |
-| `entraînement.configuration()` | Réglages d'entraînement par défaut. |
-| `m:entraîner(données[, {étapes, lot, séquence, accumulation, lr, lrmin, échauffement, décroissance, écrêtage, évaluation, lotsevaluation, journal, sauvegarde, chemin, échantillon, amorce, graine, validation, optimiseur, rappel}])` | Entraîne le modèle ; renvoie l'optimiseur (pour reprendre). rappel=@proc(journal) reçoit {etape, perte, validation, lr, norme, vitesse, duree}. |
-| `m:paramètres()` | Liste des tenseurs entraînables. |
-| `m:nombreparamètres([tous=faux])` | Nombre de paramètres. |
-| `m:optimiseur([{lr=, décroissance=}])` | AdamW sur les paramètres du modèle. |
-| `m:enregistrer(chemin[, type="f32"])` | Exporte un vrai fichier GGUF (llm.charger, llama.cpp, Ollama). |
-| `m:enregistrerlora(chemin)` | Enregistre l'adaptateur LoRA. |
-| `m:sauvegarder(optimiseur, préfixe)` | Point de sauvegarde (modèle ou adaptateur + optimiseur). |
-| `m:évaluer(données[, lots=4, lot=8, séquence=64])` | Perte moyenne (exp(perte) = perplexité). |
-| `m:générer(amorce[, {maxtokens=50, température=0.8}])` | Génère un texte (surveillance de l'entraînement) ; propriétés : tokeniseur, mode, config, gabarit. |
+| `entraînement.jsonl(chemin : chaine, tok[, gabarit="auto", système]) : objet` | Dialogues lus dans un fichier JSONL. |
+| `entraînement.gabarit(tok) : chaine` | Gabarit de conversation adapté au tokeniseur. |
+| `entraînement.configuration() : table` | Réglages d'entraînement par défaut. |
+| `m:entraîner(données[, {étapes, lot, séquence, accumulation, lr, lrmin, échauffement, décroissance, écrêtage, évaluation, lotsevaluation, journal, sauvegarde, chemin, échantillon, amorce, graine, validation, optimiseur, rappel}]) : objet` | Entraîne le modèle ; renvoie l'optimiseur (pour reprendre). rappel=@proc(journal) reçoit {etape, perte, validation, lr, norme, vitesse, duree}. |
+| `m:paramètres() : table` | Liste des tenseurs entraînables. |
+| `m:nombreparamètres([tous=faux]) : entier` | Nombre de paramètres. |
+| `m:optimiseur([{lr=, décroissance=}]) : objet` | AdamW sur les paramètres du modèle. |
+| `m:enregistrer(chemin : chaine[, type="f32"]) : chaine` | Exporte un vrai fichier GGUF (llm.charger, llama.cpp, Ollama). |
+| `m:enregistrerlora(chemin : chaine) : chaine` | Enregistre l'adaptateur LoRA. |
+| `m:sauvegarder(optimiseur, préfixe : chaine) : chaine` | Point de sauvegarde (modèle ou adaptateur + optimiseur). |
+| `m:évaluer(données[, lots=4, lot=8, séquence=64]) : decimal` | Perte moyenne (exp(perte) = perplexité). |
+| `m:générer(amorce[, {maxtokens=50, température=0.8}]) : chaine` | Génère un texte (surveillance de l'entraînement) ; propriétés : tokeniseur, mode, config, gabarit. |
 | `d:séparer([fraction=0.1])` | Sépare en {entrainement, validation}. |
-| `d:taille()` | Nombre de tokens (texte) ou de dialogues. |
-| `d:pluslong()` | Longueur du plus long dialogue (tokens). |
+| `d:taille() : entier` | Nombre de tokens (texte) ou de dialogues. |
+| `d:pluslong() : entier` | Longueur du plus long dialogue (tokens). |
 
 ### Paquet `interface`
 
@@ -3039,14 +3077,14 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `interface.fenêtre{titre=, largeur=, hauteur=, disposition=, thème=, sombre=, densité=, x=, y=, état=, parent=, modale=}` | Crée une fenêtre. disposition : vertical, horizontal, grille, flux, bordure, pile, absolue ; thème : windows, macos, linux, natif ; densité : `compacte` (marges, espacements et hauteurs de contrôle réduits) ; x, y : position à l'écran (sinon centrée) ; état : `normale`, `agrandie`, `reduite` ou `pleinécran` à l'ouverture ; `parent = fen` : fenêtre rattachée (centrée dans le tiers supérieur de son parent, fermée avec lui, le clavier lui revient à la fermeture), `modale = vrai` : bloque les autres fenêtres. `fen.marge` et `fen.espacement` règlent ceux de la fenêtre elle-même (0 : contenu collé aux bords). |
 | `interface.exécuter()` | Attend la fermeture des fenêtres (atelier) ou lance la boucle de wdgui (runtime). |
 | `interface.quitter()` | Ferme toutes les fenêtres du programme. |
-| `interface.fenêtres()` | Nombre de fenêtres ouvertes. |
+| `interface.fenêtres() : entier` | Nombre de fenêtres ouvertes. |
 | `interface.minuterie(millisecondes, @PROCEDURE, [répéter])` | Appelle la procédure (avec `ev.tops`, le nombre d'appels) toutes les n millisecondes, comme un gestionnaire d'événement (sur son propre fil, sérialisé avec les autres) ; `répéter = faux` : une seule fois. Renvoie la minuterie : `m:arrêter()`, `m:actif()`, `m:tops()`. Elle s'arrête avec le programme, ou si la procédure lève une erreur. |
-| `interface.icône(chemin)` | Icône des fenêtres du programme (PNG ou JPEG, carrée, 256 px conseillé) : barre de titre, barre des tâches, Dock. Rend faux si l'image est illisible. Sans effet sur les fenêtres de l'atelier quand le programme y est exécuté. |
-| `interface.tracer([actif])` | Affiche dans la console chaque événement reçu (diagnostic). |
-| `interface.étiquette(texte, [alignement])` | Libellé (alignement : gauche, centre, droite). |
+| `interface.icône(chemin : chaine) : logique` | Icône des fenêtres du programme (PNG ou JPEG, carrée, 256 px conseillé) : barre de titre, barre des tâches, Dock. Rend faux si l'image est illisible. Sans effet sur les fenêtres de l'atelier quand le programme y est exécuté. |
+| `interface.tracer([actif : logique])` | Affiche dans la console chaque événement reçu (diagnostic). |
+| `interface.étiquette(texte : chaine, [alignement])` | Libellé (alignement : gauche, centre, droite). |
 | `interface.bouton(libellé, [{défaut=, annuler=, plat=}])` | Bouton. `plat = vrai` : bouton de barre d'outils (relief au survol, largeur ajustée au libellé). |
 | `interface.saisie(texte \| {texte=, indication=, multiligne=, motdepasse=})` | Champ de saisie ; `motdepasse = vrai` : caractères masqués, copie interdite. |
-| `interface.demandersecret(message, [{mémoriser=, coche=, titre=}])` | Boîte de saisie masquée (mot de passe), avec une case à cocher facultative (`mémoriser` : son libellé) ; nul si annulée, sinon `{valeur, mémoriser}`. |
+| `interface.demandersecret(message : chaine, [{mémoriser=, coche=, titre=}]) : table?` | Boîte de saisie masquée (mot de passe), avec une case à cocher facultative (`mémoriser` : son libellé) ; nul si annulée, sinon `{valeur, mémoriser}`. |
 | `interface.cases(option, ...)` | Cases à cocher ; valeur = masque de bits. |
 | `interface.radio(option, ...)` | Boutons radio ; valeur = index choisi ; horizontal = vrai : sur une ligne. |
 | `interface.liste([multi])` | Liste. |
@@ -3055,14 +3093,14 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `interface.arbre()` | Arbre. |
 | `interface.grille{multi=, remplissage="programme\|manuel\|automatique"}` | Grille de saisie. |
 | `interface.jauge()` | Jauge. |
-| `interface.curseur()` | Potentiomètre. |
+| `interface.curseur() : table` | Potentiomètre. |
 | `interface.plage()` | Potentiomètre de plage. |
 | `interface.ascenseur()` | Ascenseur. |
 | `interface.compteur()` | Compteur à flèches. |
 | `interface.notation()` | Notation. |
-| `interface.image(chemin)` | Image PNG, JPEG ou BMP (autres formats si wdgui est compilé avec `-d:sdlimage`). Un chemin relatif se rapporte au dossier du programme principal (le dossier du projet), aussi dans le concepteur. `img.valeur = "ressources/autre.png"` (ou `img.chemin`) change l'image en cours d'exécution ; la lecture rend le chemin complet. Une image illisible est signalée sur la sortie d'erreur. |
-| `interface.codebarre(texte)` | Code-barres. |
-| `interface.graphe([genre], [titre])` | Graphe : colonnes, lignes, aires, secteurs. |
+| `interface.image(chemin : chaine)` | Image PNG, JPEG ou BMP (autres formats si wdgui est compilé avec `-d:sdlimage`). Un chemin relatif se rapporte au dossier du programme principal (le dossier du projet), aussi dans le concepteur. `img.valeur = "ressources/autre.png"` (ou `img.chemin`) change l'image en cours d'exécution ; la lecture rend le chemin complet. Une image illisible est signalée sur la sortie d'erreur. |
+| `interface.codebarre(texte : chaine)` | Code-barres. |
+| `interface.graphe([genre], [titre : chaine])` | Graphe : colonnes, lignes, aires, secteurs. |
 | `interface.calendrier(["AAAAMMJJ"])` | Calendrier. |
 | `interface.kanban()` | Kanban. |
 | `interface.mosaïque()` | Mosaïque proportionnelle (treemap). |
@@ -3070,23 +3108,23 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `interface.barremenu()` | Barre de menus. |
 | `interface.onglets()` | Onglets. |
 | `interface.séparateur{vertical=, position=}` | Séparateur (deux enfants). Si l'un est masqué (`visible = faux`), l'autre prend toute la place et la position est conservée. |
-| `interface.conteneur([disposition], [colonnes])` | Conteneur. |
+| `interface.conteneur([disposition], [colonnes : table])` | Conteneur. |
 | `interface.colonne()` | Conteneur vertical (`c.fond = "#RRGGBB"` : fond coloré, comme pour `rangée` et `conteneur`). |
 | `interface.rangée()` | Conteneur horizontal. |
 | `interface.superconteneur([disposition])` | Conteneur sans marge. |
-| `interface.cadre(titre, [disposition])` | Cadre de groupe. |
+| `interface.cadre(titre : chaine, [disposition])` | Cadre de groupe. |
 | `interface.panneau{disposition=, défilement=, colonnes=}` | Conteneur défilant (défilement : toujours, automatique, masque, vertical — défilement vertical seul, le contenu prend la largeur du panneau). Un contenu plus petit que le panneau le remplit ; les contrôles qui ont un poids se partagent la place restante. |
 | `interface.pdf()` | Visionneuse PDF (PDFium). |
 | `interface.éditeur([{minicarte=, taille=, numéros=, raccourcis=, onglets=, ajuster=, lignesmin=, lignesmax=}])` | Éditeur de code à onglets (`onglets = faux` : sans barre d'onglets, la molette passe au conteneur quand tout le texte est visible, Maj+Entrée envoie `"cmd:shiftenter"` et Ctrl+Entrée `"cmd:ctrlenter"` — cellule de carnet ; `ajuster = vrai` : la hauteur suit le nombre de lignes, entre `lignesmin` et `lignesmax` ; coloration, complétion, structure, minicarte, points d'arrêt) : Lexis+, SQL, Markdown et tout langage défini par `interface.définirlangage` ; `numéros = "simples"` : numéros de ligne sans les repères de l'atelier ; `raccourcis = "palette"` : F1 et Ctrl+Maj+P envoient `"cmd:palette"`, Ctrl+P `"cmd:quickopen"`, Ctrl+W `"cmd:closetab"`, Ctrl+Maj+O `"cmd:symbols"` (et Ctrl+N / Ctrl+O même sans document). `valeur` : texte du document actif ; `surchangement` : texte modifié ; `sursélection` : signal dans `ev.texte` (`"pos:L:C"`, `"doc:UID"`, `"cmd:save"`, `"cmd:run"`...). |
 | `interface.markdown(texte \| {texte=, fichier=, ajuster=, hauteurmax=})` | Visionneuse Markdown en lecture seule (titres, listes, citations, code, gras, italique, liens, tableaux `| a | b |` avec alignement `:--`, `:-:`, `--:`, encadrés `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` — ou `[!REMARQUE]`, `[!ASTUCE]`, `[!ATTENTION]`, `[!DANGER]` —, titre facultatif après le marqueur), retour à la ligne automatique et ascenseur vertical ; `ajuster = vrai` : la hauteur suit le contenu (sans ascenseur ; la molette passe au conteneur), jusqu'à `hauteurmax` pixels s'il est donné (ascenseur au-delà) ; `sursélection` reçoit l'URL d'un lien cliqué (`ev.texte`) ; `fichier` relatif au dossier du programme. |
-| `interface.alerte(message, [icône], [titre])` | Message (icône : information, question, attention, stop, aucune). |
-| `interface.confirmer(message, [icône])` | OK / Annuler ; renvoie un logique. |
-| `interface.demander(message, [défaut])` | Saisie d'un texte. |
+| `interface.alerte(message : chaine, [icône : chaine], [titre : chaine])` | Message (icône : information, question, attention, stop, aucune). |
+| `interface.confirmer(message : chaine, [icône : chaine]) : logique` | OK / Annuler ; renvoie un logique. |
+| `interface.demander(message : chaine, [défaut]) : chaine` | Saisie d'un texte. |
 | `interface.ouvrirfichier{titre=, filtre=, dossier=}` | Choix d'un fichier à ouvrir ; nul si annulé. |
 | `interface.enregistrerfichier{titre=, dossier=, nom=, filtre=}` | Choix d'un fichier à enregistrer ; nul si annulé. |
-| `interface.rechercher{texte=, remplacement=, remplacer=, casse=, motentier=}` | Boîte Rechercher (et Remplacer) ; renvoie `{action, texte, remplacement, casse, motentier, arrière}` ou nul ; `action` : chercher, remplacer, toutremplacer. |
+| `interface.rechercher{texte=, remplacement=, remplacer=, casse=, motentier=} : table?` | Boîte Rechercher (et Remplacer) ; renvoie `{action, texte, remplacement, casse, motentier, arrière}` ou nul ; `action` : chercher, remplacer, toutremplacer. |
 | `interface.couleur(["#RRGGBB"])` | Sélecteur de couleur. |
-| `interface.police([famille], [taille])` | Sélecteur de police : {famille, taille, gras, italique}. |
+| `interface.police([famille], [taille : entier]) : table?` | Sélecteur de police : {famille, taille, gras, italique}. |
 | `interface.sep` | Séparateur des chemins d'arbre et de menu. |
 | `c:ajouter(enfant, ...)` | Ajoute des contrôles à un conteneur ou une fenêtre ; renvoie le premier. |
 | `c:focus()` | Donne le focus. |
@@ -3100,89 +3138,89 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `fen:pleinécran([actif])` | Plein écran ; `fen:pleinécran(faux)` : retour à la fenêtre normale. |
 | `fen.étatfenêtre` | État de la fenêtre : `normale`, `agrandie`, `reduite` ou `pleinecran` (lecture et écriture). Un changement d'état déclenche `surredimension` (`ev.texte` : le nouvel état). |
 | `fen:fixerthème(nom, [sombre], [densité])` | Change le thème (densité : `compacte`). |
-| `onglets:ajouterpage(titre, [disposition])` | Ajoute une page ; renvoie son conteneur. |
+| `onglets:ajouterpage(titre : chaine, [disposition])` | Ajoute une page ; renvoie son conteneur. |
 | `liste:ajouter(élément, ...)` | Ajoute (listes et combos). |
-| `liste:insérer(i, élément)` | Insère. |
-| `liste:supprimer(i)` | Supprime. |
+| `liste:insérer(i : entier, élément) : logique` | Insère. |
+| `liste:supprimer(i : entier)` | Supprime. |
 | `liste:vider()` | Vide. |
-| `liste:sélectionner(i)` | Sélectionne. |
+| `liste:sélectionner(i : entier)` | Sélectionne. |
 | `liste:sélection()` | Index sélectionné. |
-| `liste:nombre()` | Nombre d'éléments. |
-| `liste:élément(i)` | Texte d'un élément. |
-| `liste:modifier(i, texte)` | Modifie. |
-| `liste:chercher(texte)` | Recherche. |
-| `tableau:ajoutercolonne(titre, [largeur], [alignement])` | Ajoute une colonne. |
+| `liste:nombre() : entier` | Nombre d'éléments. |
+| `liste:élément(i : entier)` | Texte d'un élément. |
+| `liste:modifier(i : entier, texte : chaine)` | Modifie. |
+| `liste:chercher(texte : chaine)` | Recherche. |
+| `tableau:ajoutercolonne(titre : chaine, [largeur : entier], [alignement])` | Ajoute une colonne. |
 | `tableau:ajouterligne(cellule, ...)` | Ajoute une ligne. |
-| `tableau:cellule(ligne, colonne)` | Texte d'une cellule. |
-| `tableau:fixercellule(ligne, colonne, texte)` | Modifie une cellule. |
+| `tableau:cellule(ligne, colonne : entier) : chaine` | Texte d'une cellule. |
+| `tableau:fixercellule(ligne, colonne : entier, texte : chaine)` | Modifie une cellule. |
 | `tableau:sélection()` | Ligne sélectionnée. |
-| `tableau:trier(colonne, [croissant])` | Trie. |
+| `tableau:trier(colonne : entier, [croissant])` | Trie. |
 | `arbre:ajouter(chemin...)` | Ajoute un nœud ("A", "B" ou "A/B"). |
 | `arbre:déplier(chemin...)` | Déplie. |
 | `arbre:replier(chemin...)` | Replie. |
 | `arbre:supprimer(chemin...)` | Supprime. |
 | `arbre:vider()` | Vide. |
 | `barremenu:ajouter(chemin...)` | Ajoute un élément de menu ("Fichier", "Ouvrir") ; le choix arrive dans surselection (ev.chemin). |
-| `cases:coche([i])` | État d'une case. |
-| `cases:cocher(i, [b])` | Coche une case. |
+| `cases:coche([i : entier]) : logique` | État d'une case. |
+| `cases:cocher(i : entier, [b])` | Coche une case. |
 | `graphe:ajouterdonnée(série, catégorie, valeur)` | Ajoute une donnée. |
-| `graphe:libellécatégorie(i, texte)` | Libellé de catégorie. |
-| `graphe:libellésérie(i, texte)` | Libellé de série. |
+| `graphe:libellécatégorie(i : entier, texte : chaine)` | Libellé de catégorie. |
+| `graphe:libellésérie(i : entier, texte : chaine)` | Libellé de série. |
 | `graphe:fixergenre(genre)` | Genre de graphe. |
 | `grille:ajoutercolonne{nom=, titre=, genre=, largeur=, choix=, décimales=}` | Ajoute une colonne (genre : texte, nombre, date, image, bouton, combo, case) ; renvoie la colonne. |
 | `grille:ajouterligne(cellule, ...)` | Ajoute une ligne. |
-| `grille:remplacerlignes(lignes)` | Remplace toutes les lignes en un appel ({{cellule, ...}, ...}) ; renvoie le nombre de lignes. |
-| `grille:cellule(ligne, colonne)` | Valeur d'une cellule (colonne = nom ou index). |
-| `grille:fixercellule(ligne, colonne, valeur)` | Modifie une cellule. |
-| `grille:nombre()` | Nombre de lignes. |
-| `grille:trier(colonne, [croissant])` | Trie. |
-| `grille:chercher(colonne, valeur, [exact], [début])` | Cherche une ligne. |
-| `grille:fixerpied(colonne, genre)` | Pied de colonne : somme, moyenne, min, max, nombre. |
-| `grille:ajouterformat(colonne, opérateur, valeur, {fond=, texte=, ligneentière=})` | Mise en forme conditionnelle. |
+| `grille:remplacerlignes(lignes : table) : entier` | Remplace toutes les lignes en un appel ({{cellule, ...}, ...}) ; renvoie le nombre de lignes. |
+| `grille:cellule(ligne, colonne : entier) : chaine` | Valeur d'une cellule (colonne = nom ou index). |
+| `grille:fixercellule(ligne, colonne : entier, valeur)` | Modifie une cellule. |
+| `grille:nombre() : entier` | Nombre de lignes. |
+| `grille:trier(colonne : entier, [croissant])` | Trie. |
+| `grille:chercher(colonne : entier, valeur, [exact : logique], [début : entier])` | Cherche une ligne. |
+| `grille:fixerpied(colonne : entier, genre)` | Pied de colonne : somme, moyenne, min, max, nombre. |
+| `grille:ajouterformat(colonne : entier, opérateur, valeur, {fond=, texte=, ligneentière=})` | Mise en forme conditionnelle. |
 | `grille:fixermodifiable([b])` | Mode saisie. |
-| `grille:verscsv([sep])` | Export CSV. |
-| `grille:chargercsv(chemin, [sep])` | Import CSV. |
-| `grille:versjson()` | Export JSON. |
-| `grille:chargerjson(chemin)` | Import JSON. |
-| `panneau:défilera(x, y)` | Fait défiler. |
+| `grille:verscsv([sep : chaine]) : chaine` | Export CSV. |
+| `grille:chargercsv(chemin : chaine, [sep : chaine])` | Import CSV. |
+| `grille:versjson() : chaine` | Export JSON. |
+| `grille:chargerjson(chemin : chaine)` | Import JSON. |
+| `panneau:défilera(x : nombre, y : nombre)` | Fait défiler. |
 | `panneau:defilerde(dx, dy)` | Fait défiler d'un décalage. |
 | `panneau:position()` | `{x, y}` : défilement ; `{largeur, hauteur}` : taille du contenu ; `{vuelargeur, vuehauteur}` : zone visible. |
-| `panneau:volet(contrôle, [largeur])` | Volet latéral : `contrôle`, déjà ajouté au panneau, est placé à droite de la zone visible, juste avant l'ascenseur vertical, sur toute la hauteur ; il ne défile pas et ne compte pas dans le contenu (`largeur` par défaut : sa `largeurfixe`, sinon 120). `panneau:volet(nul)` l'enlève ; `contrôle.visible = faux` le cache et rend la place. |
-| `pdf:ouvrir(chemin)` | Ouvre un PDF. |
-| `pdf:enregistrer([chemin])` | Enregistre. |
-| `éditeur:ouvrir(chemin, [créer])` | Ouvre (ou active) un fichier dans un onglet ; renvoie l'uid du document. `créer = vrai` : fichier absent accepté. |
-| `éditeur:nouveau([titre])` | Nouveau document vide ; renvoie son uid. |
-| `éditeur:texte([uid])` | Texte d'un document (actif par défaut). |
-| `éditeur:enregistrer([chemin], [uid])` | Écrit le document sur disque et le marque enregistré ; renvoie le chemin. |
+| `panneau:volet(contrôle, [largeur : entier])` | Volet latéral : `contrôle`, déjà ajouté au panneau, est placé à droite de la zone visible, juste avant l'ascenseur vertical, sur toute la hauteur ; il ne défile pas et ne compte pas dans le contenu (`largeur` par défaut : sa `largeurfixe`, sinon 120). `panneau:volet(nul)` l'enlève ; `contrôle.visible = faux` le cache et rend la place. |
+| `pdf:ouvrir(chemin : chaine)` | Ouvre un PDF. |
+| `pdf:enregistrer([chemin : chaine])` | Enregistre. |
+| `éditeur:ouvrir(chemin : chaine, [créer])` | Ouvre (ou active) un fichier dans un onglet ; renvoie l'uid du document. `créer = vrai` : fichier absent accepté. |
+| `éditeur:nouveau([titre : chaine])` | Nouveau document vide ; renvoie son uid. |
+| `éditeur:texte([uid]) : chaine` | Texte d'un document (actif par défaut). |
+| `éditeur:enregistrer([chemin : chaine], [uid])` | Écrit le document sur disque et le marque enregistré ; renvoie le chemin. |
 | `éditeur:fermer([uid])`, `éditeur:actif()`, `éditeur:activer(uid)` | Ferme un document ; uid du document actif ; active un document. |
 | `éditeur:documents()` | Documents ouverts : liste de `{uid, chemin, titre, modifie}`. |
 | `éditeur:chemin([uid])`, `éditeur:modifie([uid])`, `éditeur:chercherdocument(chemin)` | Chemin ; modifications non enregistrées ; uid du document ouvert sur ce chemin (nul sinon). |
 | `éditeur:aller(ligne, [colonne], [uid])`, `éditeur:curseur()` | Place le curseur ; position `{ligne, colonne}` (à partir de 1). |
 | `éditeur:insérer(texte)`, `éditeur:sélection()`, `éditeur:motcourant()` | Insère au curseur ; texte sélectionné ; mot sous le curseur. |
-| `éditeur:commande(nom)` | `annuler`, `retablir`, `couper`, `copier`, `coller`, `toutselectionner`, `dupliquer`, `commenter`, `indenter`, `desindenter`. |
-| `éditeur:diagnostics(liste, [uid])` | Souligne des problèmes : liste de `{ligne, colonne, longueur, genre, message}` (celle de `lexis.vérifier`). |
+| `éditeur:commande(nom : chaine)` | `annuler`, `retablir`, `couper`, `copier`, `coller`, `toutselectionner`, `dupliquer`, `commenter`, `indenter`, `desindenter`. |
+| `éditeur:diagnostics(liste : table, [uid])` | Souligne des problèmes : liste de `{ligne, colonne, longueur, genre, message}` (celle de `lexis.vérifier`). |
 | `éditeur:pointsarrêt([uid])`, `éditeur:taillepolice(taille)`, `éditeur:minicarte([b])` | Lignes des points d'arrêt (F9) ; taille de la police ; minicarte. |
-| `éditeur:chercher(texte, [{casse=, motentier=, arrière=}])` | Sélectionne l'occurrence suivante ; vrai si trouvée. |
+| `éditeur:chercher(texte : chaine, [{casse=, motentier=, arrière=}])` | Sélectionne l'occurrence suivante ; vrai si trouvée. |
 | `éditeur:remplacer(texte, remplacement, [options])`, `éditeur:remplacertout(...)` | Remplace la sélection puis cherche la suivante ; remplace tout (renvoie le nombre). |
 | `éditeur:lignexécution([ligne], [uid])` | Surligne la ligne d'exécution du débogueur (sans ligne : l'efface). |
 | `éditeur:basculerpointarrêt()`, `éditeur:effacerpointsarrêt()` | Point d'arrêt sur la ligne du curseur ; retire tous les points d'arrêt. |
-| `éditeur:pressepapiers(texte)` | Copie un texte dans le presse-papiers. |
-| `markdown:charger(chemin)` | Remplace le contenu par celui d'un fichier .md (relatif au dossier du programme) et revient en haut. |
-| `markdown:ajouter(texte, ...)` | Ajoute du texte Markdown à la fin, chacun sur une nouvelle ligne ; le défilement est conservé. |
+| `éditeur:pressepapiers(texte : chaine)` | Copie un texte dans le presse-papiers. |
+| `markdown:charger(chemin : chaine) : table?` | Remplace le contenu par celui d'un fichier .md (relatif au dossier du programme) et revient en haut. |
+| `markdown:ajouter(texte : chaine, ...)` | Ajoute du texte Markdown à la fin, chacun sur une nouvelle ligne ; le défilement est conservé. |
 | `markdown:vider()` | Efface le contenu. |
-| `markdown:défilera(position)` | Fait défiler : nombre de pixels depuis le haut, `"debut"` ou `"fin"`. |
+| `markdown:défilera(position : entier)` | Fait défiler : nombre de pixels depuis le haut, `"debut"` ou `"fin"`. |
 | `markdown:position()` | Défilement actuel en pixels depuis le haut. |
 | `c:détruire()` | Retire le contrôle (et son contenu) de sa fenêtre. |
-| `éditeur:fixertexte(texte, [uid], [enregistre])` | Remplace le texte d'un document (annulable) ; `enregistre = vrai` le marque enregistré. |
-| `éditeur:langage([langage], [uid])` | Langage d'un document : `"sql"` (coloration, complétion et commentaires `--` SQL), `"lexis"`, `"texte"` (sans coloration), un langage défini par `interface.définirlangage`, ou `"markdown"` (coloration Markdown ; la complétion propose les noms donnés par `éditeur:noms`, « libellé<TAB>détail ») ; `""` : d'après l'extension (`.sql` = SQL). Sans argument : langage du document actif. |
-| `éditeur:pastille(texte, [uid], [couleur])` | Pastille affichée après le titre de l'onglet (`""` : aucune) ; couleur `"#RRGGBB"`, par défaut celle du thème. |
-| `éditeur:accueil(lignes)` | Texte centré affiché quand aucun onglet n'est ouvert (première ligne en couleur d'accent, deuxième ligne discrète) ; liste vide : accueil par défaut de l'atelier. |
-| `éditeur:noms(liste)` | Noms proposés par la complétion ; en SQL, `"table"` et `"table.colonne"` (les colonnes sont proposées après `table.`). |
+| `éditeur:fixertexte(texte : chaine, [uid], [enregistre]) : logique` | Remplace le texte d'un document (annulable) ; `enregistre = vrai` le marque enregistré. |
+| `éditeur:langage([langage], [uid]) : chaine` | Langage d'un document : `"sql"` (coloration, complétion et commentaires `--` SQL), `"lexis"`, `"texte"` (sans coloration), un langage défini par `interface.définirlangage`, ou `"markdown"` (coloration Markdown ; la complétion propose les noms donnés par `éditeur:noms`, « libellé<TAB>détail ») ; `""` : d'après l'extension (`.sql` = SQL). Sans argument : langage du document actif. |
+| `éditeur:pastille(texte : chaine, [uid], [couleur : chaine])` | Pastille affichée après le titre de l'onglet (`""` : aucune) ; couleur `"#RRGGBB"`, par défaut celle du thème. |
+| `éditeur:accueil(lignes : table)` | Texte centré affiché quand aucun onglet n'est ouvert (première ligne en couleur d'accent, deuxième ligne discrète) ; liste vide : accueil par défaut de l'atelier. |
+| `éditeur:noms(liste : table)` | Noms proposés par la complétion ; en SQL, `"table"` et `"table.colonne"` (les colonnes sont proposées après `table.`). |
 | `éditeur:lecture([uid])`, `éditeur:lecture(b, [uid], [bords])` | Lecture seule d'un document ; `bords = vrai` : l'éditeur envoie `"cmd:edge:next"` / `"cmd:edge:prev"` (`sursélection`) quand on cherche à dépasser la fin ou le début (flèches, Page suivante, molette) : consultation par blocs. |
-| `éditeur:premièreligne([n], [uid])` | Numéro affiché pour la première ligne dans la marge (bloc d'un grand fichier). |
-| `éditeur:défilement([ligne], [uid])` | Sans argument : `{première, visibles, total}` ; avec une ligne : la place en haut de la vue. |
+| `éditeur:premièreligne([n : entier], [uid]) : entier` | Numéro affiché pour la première ligne dans la marge (bloc d'un grand fichier). |
+| `éditeur:défilement([ligne], [uid]) : table` | Sans argument : `{première, visibles, total}` ; avec une ligne : la place en haut de la vue. |
 | `éditeur:titre([texte], [uid])`, `éditeur:marquer(modifie, [uid])` | Titre de l'onglet ; marque le document modifié (vrai) ou enregistré (faux). |
-| `éditeur:blocs([uid])` | Blocs du diagramme de structure : liste de `{genre, début, fin, niveau}` (genre : routine, condition, choix, boucle, essai, section, bloc). |
+| `éditeur:blocs([uid]) : table` | Blocs du diagramme de structure : liste de `{genre, début, fin, niveau}` (genre : routine, condition, choix, boucle, essai, section, bloc). |
 | `éditeur:analyser()` | Ré-analyse les documents ouverts (après `interface.définirlangage`). |
 | `interface.définirlangage(nom, {...})` | Définit (ou remplace) un langage pour les éditeurs. Coloration : `titre`, `extensions` (`{".py"}` ou un nom de fichier, `"makefile"`), `motsclés`, `types`, `fonctions`, `constantes` (tables de mots ou texte « a b c »), `casse` (faux : insensible), `commentaire` (`{"//", "#"}`), `commentairebloc` (`{"/*", "*/"}`), `documentation` (préfixes de commentaires de documentation), `chaînes` (`"\"'"`), `chaîneslongues` (`{"\"\"\""}`), `échappement`, `directive` (`"#"` : ligne de préprocesseur), `annotation` (`"@"`), `variable` (`"$"`), `identificateurs` (caractères en plus), `définitions` (mots suivis d'un nom de routine), `appels` (`nom(` coloré), `balises` (HTML/XML). Structure : `blocs` (`accolades`, `indentation`, `motsclés`, `balises`, ou plusieurs), `crochets` (`[ ]` ouvrent des blocs), `structure = {routines=, conditions=, boucles=, essais=, sections=, branches=, ouvrants=, fermants=, modificateurs=}` (nature des blocs d'après le premier mot de leur ligne d'en-tête). Édition : `commenter` (marque de Ctrl+B), `indenteraprès` (fins de ligne qui indentent la suivante). Un document prend ce langage d'après son extension, ou par `ed:langage(nom)`. |
 | `interface.langages()`, `interface.langagede(chemin)`, `interface.supprimerlangage(nom)` | Langages définis `{nom, titre, extensions}` ; langage d'un chemin (nul si aucun) ; retrait d'une définition. |
@@ -3198,15 +3236,15 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `toile:contours([ids], [précision=0.05])` · `toile:rendu(chemin, largeur_px, hauteur_px, {x=, y=, largeur=, hauteur=, ids=, noir=vrai, images=vrai})` | Géométrie pour la fabrication (laser, traceur, CNC) : `contours` aplatit les formes (rotation comprise) en polylignes `{id, calque, genre, ferme, points = {x1, y1, …}}` en coordonnées de la scène (un texte donne sa boîte) ; `rendu` écrit le PNG d'une zone de la scène sur fond blanc, formes pleines en noir (`noir = faux` : couleurs d'origine), restreint aux formes `ids` s'il est donné. |
 | `toile:chargerpages({svg...}, {colonnes=, écart=, légendes=, choisie=, garderposition=})` | Planche de pages ou de vignettes (aperçu de document, trieuse de diapositives, plateau de storyboard) : chaque page est le groupe `page-N`. |
 | `interface.journal()` | Journal coloré de type shell (fond sombre, une couleur par ligne, retour à la ligne, suit la fin tant qu'on ne remonte pas ; Ctrl+C ou clic droit : copie). |
-| `journal:ajouter(texte, [genre])` | Ajoute une ou plusieurs lignes ; genre : etape (jaune), ok (vert), commande (bleu-gris), avertissement (orange), erreur (rouge), texte (défaut). |
+| `journal:ajouter(texte : chaine, [genre])` | Ajoute une ou plusieurs lignes ; genre : etape (jaune), ok (vert), commande (bleu-gris), avertissement (orange), erreur (rouge), texte (défaut). |
 | `journal:vider()` / `journal:texte()` | Efface le journal / tout son texte. |
-| `interface.cadrage([texte])` | Cadrage carré d'une image (choix de l'icône d'une application ; images PNG, JPEG, GIF) : l'image entière avec un cadre ; glisser dans le cadre le déplace, la molette ou le coin bas droit change sa taille, un clic hors du cadre le centre là. `valeur` (ou `ev.texte` de `surchangement`) : « gauche,haut,cote » en fractions de l'image. |
-| `cadrage:charger(chemin, [cadrage])` | Affiche l'image avec le cadrage « gauche,haut,cote » (défaut : le plus grand carré centré) ; renvoie {largeur, hauteur}, nul si l'image est illisible. |
+| `interface.cadrage([texte : chaine])` | Cadrage carré d'une image (choix de l'icône d'une application ; images PNG, JPEG, GIF) : l'image entière avec un cadre ; glisser dans le cadre le déplace, la molette ou le coin bas droit change sa taille, un clic hors du cadre le centre là. `valeur` (ou `ev.texte` de `surchangement`) : « gauche,haut,cote » en fractions de l'image. |
+| `cadrage:charger(chemin : chaine, [cadrage]) : table?` | Affiche l'image avec le cadrage « gauche,haut,cote » (défaut : le plus grand carré centré) ; renvoie {largeur, hauteur}, nul si l'image est illisible. |
 | `cadrage:vider()` | Retire l'image. |
 | `cadrage:image()` | Vrai si une image est affichée. |
 | `interface.diagramme([{modifiable=, déplaçable=, direction=}])` | Canevas de diagramme (nœuds et liens) : glisser le fond déplace la vue, la molette zoome autour du pointeur, + / - / 0 zooment ou cadrent tout ; `déplaçable` : les nœuds se déplacent à la souris (sans création de liens ; `surchangement`, `d:action()` donne la nouvelle position) ; en mode `modifiable`, glisser depuis la pastille d'un bord (titre ou ligne) vers un autre nœud crée un lien (`surchangement`, `d:action()`), Suppr demande une suppression. `direction` : `droite` (défaut) ou `bas`. `sursélection` : `ev.texte` = id du nœud, `"lien:<id>"` ou `""` ; `ev.index` = ligne. |
 | `diagramme:noeud{id=, titre=, soustitre=, lignes=, x=, y=, couleur=, forme=, pastille=, jauge=}` | Ajoute ou met à jour un nœud. `lignes` : textes ou `{texte=, détail=, marque=}` (marque : PK, FK…) ; `forme` : `table` (défaut) ou `boite` ; `pastille` : texte en haut à droite ; `jauge` : 0 à 1 ; sans `x`/`y`, placé à droite de l'existant. |
-| `diagramme:lien{id=, de=, a=, deligne=, aligne=, libellé=, flèche=, pointillé=, couleur=, épaisseur=}` | Ajoute ou met à jour un lien (`deligne`, `aligne` : lignes de départ et d'arrivée, 0 = le nœud) ; renvoie son id. |
+| `diagramme:lien{id=, de=, a=, deligne=, aligne=, libellé=, flèche=, pointillé=, couleur=, épaisseur=} : chaine` | Ajoute ou met à jour un lien (`deligne`, `aligne` : lignes de départ et d'arrivée, 0 = le nœud) ; renvoie son id. |
 | `diagramme:supprimer(id)`, `:vider()`, `:noeuds()`, `:liens()` | Supprime un nœud (et ses liens) ou un lien ; tout ; liste `{id, titre, x, y, largeur, hauteur, masqué}` ; liste `{id, de, a, deligne, aligne, libellé}`. |
 | `diagramme:noeuds(liste)`, `:liens(liste)` | Ajoutent (ou mettent à jour) tous les nœuds, ou tous les liens, d'une liste de tables comme celles de `noeud{}` et `lien{}`, en une fois ; renvoient leur nombre. Pour des milliers d'éléments : bien plus rapide qu'un appel par élément. |
 | `diagramme:suspendre([b])` | Pendant la construction d'un grand graphe, rien n'est dessiné ; `suspendre(faux)` reprend le dessin. |
@@ -3223,16 +3261,16 @@ Interface graphique wdgui - disponible par son nom (`interface.…`) ou par `paq
 | `concepteur:propriétés([uid])`, `concepteur:fixerpropriété(nom, valeur, [uid])` | Propriétés `{nom, genre, valeur, choix}` ; modification (« nom » renomme) : nul ou le message d'erreur. |
 | `concepteur:événements([uid])`, `concepteur:associer(événement, procédure, [uid])` | Événements `{nom, procédure}` ; association (`""` la retire). |
 | `concepteur:supprimer()`, `:monter()`, `:descendre()`, `:sortir()` | Commandes sur l'élément sélectionné. |
-| `concepteur:ajouterpersonnalisé(projet, genre, base, expression)` | Contrôle personnalisé dans `wdlexis_palette.json` ; nul ou le message d'erreur. |
+| `concepteur:ajouterpersonnalisé(projet, genre, base, expression : chaine) : chaine` | Contrôle personnalisé dans `wdlexis_palette.json` ; nul ou le message d'erreur. |
 | `interface.état{projet=, fichier= \| nom=}` | Canevas de l'éditeur d'états (zones à l'échelle, glisser-déposer, poignées, repères, hauteur des zones) ; `fichier` : un `etat_<nom>.prg` à rouvrir, `nom` : un état neuf. `sursélection` : sélection ; `surchangement` : état modifié à la souris ou au clavier. |
 | `interface.paletteétat(état)` | Palette de l'éditeur d'états (glisser ou cliquer pour ajouter). |
 | `état:nom()`, `état:code()`, `état:codeexemple()` | Nom de l'état ; texte de `etat_<nom>.prg` ; code Lexis+ qui le remplit. |
 | `état:noeuds()`, `état:élément()` | L'état, ses zones et leurs éléments `{uid, nom, genre, chemin, niveau, conteneur}` ; la sélection `{uid, nom, genre, titre, aide}`. |
 | `état:sélection()`, `état:sélectionner([uid])` | uid sélectionné ; sélectionne (sans argument : l'état). |
 | `état:propriétés()`, `état:fixerpropriété(nom, valeur, [cible])` | Propriétés de la sélection `{nom, genre, valeur, choix, cible}` ; modification : nul ou le message d'erreur. |
-| `état:renommer(uid, nom, projet)` | Renomme l'état, une zone ou un élément : `{message, ancien}`. |
+| `état:renommer(uid, nom : chaine, projet) : table` | Renomme l'état, une zone ou un élément : `{message, ancien}`. |
 | `état:supprimer()`, `:monter()`, `:descendre()`, `:nouvellezone([genre])`, `:zoom([facteur])` | Commandes de l'éditeur. |
-| `état:aperçu(chemin, [projet])` | PDF d'aperçu (chaque zone trois fois) : `{chemin, erreurs}`. |
+| `état:aperçu(chemin : chaine, [projet]) : table?` | PDF d'aperçu (chaque zone trois fois) : `{chemin, erreurs}`. |
 
 ### Paquet `lexis`
 
@@ -3242,32 +3280,32 @@ Voir le chapitre 8.2.
 
 | Fonction | Description |
 | --- | --- |
-| `lexis.charger(chemin)` | Charge les procédures et fonctions d'un fichier `.prg` dans le programme en cours (extensions, greffons) ; renvoie la liste de leurs noms. Le fichier ne doit contenir que des procédures ; recharger le même fichier remplace ses procédures, un nom déjà défini ailleurs est refusé. |
-| `lexis.procédure(nom)` | Référence d'une procédure ou d'une fonction par son nom (nul si elle n'existe pas), à passer à `appeler(ref, ...)`. |
-| `lexis.vérifier(source, [{nom=, projet=, globales=, appelsinconnus=, collisions=, types=}])` | Analyse un texte comme l'atelier (syntaxe, variables non déclarées, appels inconnus, collisions de noms, types déclarés — chapitre 8) ; renvoie la liste `{ligne, colonne, longueur, genre, message}` ; `genre` : erreur, avertissement, info ; `projet` : dossier dont les procédures et les globales sont connues ; `collisions = faux`, `types = faux` coupent ces contrôles. |
-| `lexis.graphe(dossier)` | Graphe du projet (vue projet de l'atelier) : {dossier, fichiers}, fichiers .prg triés par chemin (dossiers cachés exclus), chacun {chemin, relatif, lignes, appels, entites} ; entites : {nom, affichage, genre (procedure ou fonction), ligne, derniere, appels}. |
-| `lexis.structure(source)` | Procédures, fonctions et globales définies : liste de `{nom, genre, ligne, colonne}`. |
-| `lexis.documentation([paquet])` | Liste de `{paquet, signature, nom, propriétaire, méthode, description}`. |
-| `lexis.paquets()` | Paquets disponibles : liste de `{nom, description, global}`. |
+| `lexis.charger(chemin : chaine) : table` | Charge les procédures et fonctions d'un fichier `.prg` dans le programme en cours (extensions, greffons) ; renvoie la liste de leurs noms. Le fichier ne doit contenir que des procédures ; recharger le même fichier remplace ses procédures, un nom déjà défini ailleurs est refusé. |
+| `lexis.procédure(nom : chaine)` | Référence d'une procédure ou d'une fonction par son nom (nul si elle n'existe pas), à passer à `appeler(ref, ...)`. |
+| `lexis.vérifier(source, [{nom=, projet=, globales=, appelsinconnus=, collisions=, types=, suggestions=}]) : table` | Analyse un texte comme l'atelier (syntaxe, variables non déclarées, appels inconnus, collisions de noms, types déclarés, invitations à typer — chapitre 8) ; renvoie la liste `{ligne, colonne, longueur, genre, message}` ; `genre` : erreur, avertissement, info ; `projet` : dossier dont les procédures et les globales sont connues ; `collisions = faux`, `types = faux`, `suggestions = faux` coupent ces contrôles. |
+| `lexis.graphe(dossier : chaine) : table` | Graphe du projet (vue projet de l'atelier) : {dossier, fichiers}, fichiers .prg triés par chemin (dossiers cachés exclus), chacun {chemin, relatif, lignes, appels, entites} ; entites : {nom, affichage, genre (procedure ou fonction), ligne, derniere, appels}. |
+| `lexis.structure(source) : table` | Procédures, fonctions et globales définies : liste de `{nom, genre, ligne, colonne}`. |
+| `lexis.documentation([paquet]) : table` | Liste de `{paquet, signature, typée, résultat, nom, propriétaire, méthode, description}` ; `typée` : la signature avec ses types (`longueur(s : chaine) : entier`), `résultat` : le type du résultat (`""` s'il est inconnu). |
+| `lexis.paquets() : table` | Paquets disponibles : liste de `{nom, description, global}`. |
 | `lexis.motsclés()` | Mots-clés du langage. |
-| `lexis.exécuter(chemin, [{arguments=, sursortie=, surdemande=, surfin=, déboguer=, pasàpas=, pointsarrêt=, surpause=, profil=, surprofil=}])` | Exécute un `.prg` dans un interpréteur séparé, sans bloquer l'appelant ; renvoie l'exécution. `sursortie(texte)`, `surdemande(invite)`, `surfin(ev)` avec `ev = {ok, message, source, ligne}`. Débogage : `pointsarrêt = {{source=, lignes={…}}}`, `pasàpas` (pause sur la première instruction), `surpause(ev)` avec `ev = {source, ligne, pile, globales}` ; `pile[1]` est le cadre courant `{nom, source, ligne, variables}`, chaque variable `{nom, valeur, genre, portée, table}`. Profil : `profil = vrai` ou `surprofil(rapport)` (rapport du paquet `profileur`, reçu avant `surfin`). |
-| `lexis.outil(nom)` | Chemin d'un outil livré avec le runtime (`wdlexisgen`…), cherché comme la chaîne de génération de wdlexis+ : à côté de l'exécutable, dans `Contents/Resources` d'un paquet macOS (`.app`), dans leur sous-dossier `gen/<cible>` (`macos-arm64`…), puis dans le dossier parent ; nul s'il est absent. |
-| `lexis.définition(source, ligne, colonne, [{nom=, projet=}])` | Définition du symbole à cette position (procédure, locale, globale, paramètre) dans le texte et le projet : liste de `{chemin, ligne, colonne, longueur, genre, déclaration, code}`. |
-| `lexis.usages(source, ligne, colonne, [{nom=, projet=}])` | Usages du symbole (déclarations, appels, lectures, affectations, `@NOM`), même forme. |
-| `lexis.infobulle(source, ligne, colonne, [{nom=, projet=}])` | Texte d'infobulle du nom à cette position ; nul sinon. |
-| `lexis.formater(source, [dossier])` | Formate selon le `.lexisformat` du dossier : `{texte, modifie, ok, message}`. |
-| `lexis.accentuer(source)` | Mots-clés et noms connus écrits avec leurs accents, rien d'autre : `{texte, modifie, ok, message}` (menu Édition › Accentuer le document). |
-| `lexis.conventions([dossier])` | `{fichier, texte}` des conventions en vigueur (fichier vide : par défaut). |
-| `x:envoyer(texte)` | Fournit une ligne à la saisie en attente. |
-| `x:lire()` | Sortie accumulée depuis la dernière lecture (sans `sursortie`). |
+| `lexis.exécuter(chemin : chaine, [{arguments=, sursortie=, surdemande=, surfin=, déboguer=, pasàpas=, pointsarrêt=, surpause=, profil=, surprofil=}])` | Exécute un `.prg` dans un interpréteur séparé, sans bloquer l'appelant ; renvoie l'exécution. `sursortie(texte)`, `surdemande(invite)`, `surfin(ev)` avec `ev = {ok, message, source, ligne}`. Débogage : `pointsarrêt = {{source=, lignes={…}}}`, `pasàpas` (pause sur la première instruction), `surpause(ev)` avec `ev = {source, ligne, pile, globales}` ; `pile[1]` est le cadre courant `{nom, source, ligne, variables}`, chaque variable `{nom, valeur, genre, portée, table}`. Profil : `profil = vrai` ou `surprofil(rapport)` (rapport du paquet `profileur`, reçu avant `surfin`). |
+| `lexis.outil(nom : chaine) : chaine?` | Chemin d'un outil livré avec le runtime (`wdlexisgen`…), cherché comme la chaîne de génération de wdlexis+ : à côté de l'exécutable, dans `Contents/Resources` d'un paquet macOS (`.app`), dans leur sous-dossier `gen/<cible>` (`macos-arm64`…), puis dans le dossier parent ; nul s'il est absent. |
+| `lexis.définition(source, ligne, colonne : entier, [{nom=, projet=}]) : table` | Définition du symbole à cette position (procédure, locale, globale, paramètre) dans le texte et le projet : liste de `{chemin, ligne, colonne, longueur, genre, déclaration, code}`. |
+| `lexis.usages(source, ligne, colonne : entier, [{nom=, projet=}]) : table` | Usages du symbole (déclarations, appels, lectures, affectations, `@NOM`), même forme. |
+| `lexis.infobulle(source, ligne, colonne : entier, [{nom=, projet=}]) : chaine?` | Texte d'infobulle du nom à cette position ; nul sinon. |
+| `lexis.formater(source, [dossier : chaine]) : table` | Formate selon le `.lexisformat` du dossier : `{texte, modifie, ok, message}`. |
+| `lexis.accentuer(source) : table` | Mots-clés et noms connus écrits avec leurs accents, rien d'autre : `{texte, modifie, ok, message}` (menu Édition › Accentuer le document). |
+| `lexis.conventions([dossier : chaine]) : table` | `{fichier, texte}` des conventions en vigueur (fichier vide : par défaut). |
+| `x:envoyer(texte : chaine)` | Fournit une ligne à la saisie en attente. |
+| `x:lire() : chaine` | Sortie accumulée depuis la dernière lecture (sans `sursortie`). |
 | `x:actif()`, `x:attentesaisie()` | En cours d'exécution ; en attente d'une saisie. |
 | `x:arrêter()`, `x:attendre()` | Demande l'arrêt (et ferme ses fenêtres) ; attend la fin (vrai si sans erreur). |
-| `x:chemin()` | Chemin du programme exécuté. |
+| `x:chemin() : chaine` | Chemin du programme exécuté. |
 | `x:continuer()`, `x:pas()`, `x:passer()`, `x:sortir()` | En pause : reprend ; pas à pas (entre dans les procédures) ; pas principal ; termine la procédure en cours. |
 | `x:pause()`, `x:enpause()` | Interrompt à la prochaine instruction ; vrai si le programme est en pause. |
-| `x:pointsarrêt(source, lignes)` | Remplace les points d'arrêt d'un fichier pendant l'exécution. |
-| `x:modifier(nom, valeur, [cadre], [portée])` | En pause : change une variable (même type, ou littéral `12`, `1.5`, `"texte"`, `vrai`, `faux`, `nul`, `{}`). |
-| `x:table(nom, [cadre], [portée], [chemin])` | En pause : entrées de la table `{nom, valeur, genre, clef, table}` (chemin : clefs codées successives). |
+| `x:pointsarrêt(source, lignes : table)` | Remplace les points d'arrêt d'un fichier pendant l'exécution. |
+| `x:modifier(nom : chaine, valeur, [cadre], [portée]) : chaine` | En pause : change une variable (même type, ou littéral `12`, `1.5`, `"texte"`, `vrai`, `faux`, `nul`, `{}`). |
+| `x:table(nom : chaine, [cadre], [portée], [chemin : chaine]) : table` | En pause : entrées de la table `{nom, valeur, genre, clef, table}` (chemin : clefs codées successives). |
 | `x:modifiertable(nom, cadre, portée, chemin, clef, valeur)`, `x:supprimerentrée(nom, cadre, portée, chemin, clef)` | En pause : modifie, ajoute ou supprime une entrée de table. |
 
 ### Paquet `test`
@@ -3278,18 +3316,18 @@ optionnels précèdent l'explication.
 
 | Fonction | Description |
 | --- | --- |
-| `test.égal(obtenu, attendu, [message])` | Égalité (tables comparées en profondeur, `2 = 2.0`). |
-| `test.différent(a, b, [message])` | Les valeurs diffèrent. |
+| `test.égal(obtenu, attendu, [message : chaine])` | Égalité (tables comparées en profondeur, `2 = 2.0`). |
+| `test.différent(a, b, [message : chaine])` | Les valeurs diffèrent. |
 | `test.vrai(v, [message])`, `test.faux(v, [message])`, `test.vérifier(condition, [message])` | Valeur vraie / fausse ; condition. |
-| `test.proche(obtenu, attendu, [écart], [message])` | Nombres égaux à l'écart près (`1e-9`). |
+| `test.proche(obtenu, attendu, [écart], [message : chaine])` | Nombres égaux à l'écart près (`1e-9`). |
 | `test.nul(v, [message])`, `test.nonnul(v, [message])` | Valeur nulle / non nulle. |
-| `test.contient(chaine_ou_table, élément, [message])` | Sous-chaîne ou élément d'une table. |
+| `test.contient(chaine_ou_table, élément, [message : chaine])` | Sous-chaîne ou élément d'une table. |
 | `test.type(v, type, [message])` | Type déclaré attendu (`nombre`, `entier`, `chaîne`, `table`…). |
-| `test.erreur(@PROC, arguments...)` | L'appel doit échouer ; renvoie le message d'erreur. |
+| `test.erreur(@PROC, arguments...) : chaine` | L'appel doit échouer ; renvoie le message d'erreur. |
 | `test.échec(message)`, `test.ignorer(raison)` | Fait échouer le test ; l'arrête en « ignoré ». |
-| `test.exécuter([filtre])` | Lance les procédures `TEST_…` du programme en cours ; renvoie `{total, réussis, échecs, erreurs, ignores, ok, résultats}`, chaque résultat `{nom, fichier, ligne, statut, message, ligneerreur, sourceerreur, ms, assertions}`. |
-| `test.lancer(dossier_ou_fichier, [filtre])` | Lanceur complet (un interpréteur neuf par fichier de test), même résultat. |
-| `test.rapport(résultats)` | Rapport texte. |
+| `test.exécuter([filtre]) : objet` | Lance les procédures `TEST_…` du programme en cours ; renvoie `{total, réussis, échecs, erreurs, ignores, ok, résultats}`, chaque résultat `{nom, fichier, ligne, statut, message, ligneerreur, sourceerreur, ms, assertions}`. |
+| `test.lancer(dossier_ou_fichier, [filtre]) : objet` | Lanceur complet (un interpréteur neuf par fichier de test), même résultat. |
+| `test.rapport(résultats) : chaine` | Rapport texte. |
 
 ### Paquet `profileur`
 
@@ -3305,10 +3343,10 @@ locale r = profileur.arrêter()
 | Fonction | Description |
 | --- | --- |
 | `profileur.démarrer()`, `profileur.arrêter()` | Démarre ; arrête et renvoie le rapport `{durée_ms, fonctions, lignes, mémoire, courbe, texte}`. |
-| `profileur.mesurer(@PROC, arguments...)` | Profil d'un seul appel. |
+| `profileur.mesurer(@PROC, arguments...) : objet` | Profil d'un seul appel. |
 | `profileur.rapport()`, `profileur.actif()` | Rapport intermédiaire ; vrai si la mesure est en cours. |
 | `profileur.texte([rapport])` | Rapport texte (procédures et lignes les plus coûteuses). |
-| `profileur.mémoire()` | Mémoire résidente du processus, en Ko. |
+| `profileur.mémoire() : entier` | Mémoire résidente du processus, en Ko. |
 
 `fonctions` : `{nom, source, ligne, appels, total_ms, propre_ms, tables}` triées
 par temps propre ; `lignes` : `{source, ligne, passages, ms}` ; `mémoire` :
@@ -3322,10 +3360,10 @@ Mise en page, PDF, HTML, importation et vectorisation - disponible par son nom (
 
 | Appel | Rôle |
 | --- | --- |
-| `publication.paginer(markdown[, gabarit])` | Met en page un Markdown enrichi : `{pages = {svg...}, titres = {{niveau, texte, id, page}}, nbpages, largeur, hauteur, durée}`. |
-| `publication.pdf(chemin, markdown[, gabarit])` | PDF vectoriel : texte réel, polices TrueType incorporées en sous-ensemble, signets, liens, sommaire, index, renvois, balisage d'accessibilité (StructTreeRoot). `qualité` : standard, hd, ecran, impression (repères de coupe) ; `accessible = faux` pour ne pas baliser. |
+| `publication.paginer(markdown[, gabarit]) : table` | Met en page un Markdown enrichi : `{pages = {svg...}, titres = {{niveau, texte, id, page}}, nbpages, largeur, hauteur, durée}`. |
+| `publication.pdf(chemin : chaine, markdown[, gabarit]) : table` | PDF vectoriel : texte réel, polices TrueType incorporées en sous-ensemble, signets, liens, sommaire, index, renvois, balisage d'accessibilité (StructTreeRoot). `qualité` : standard, hd, ecran, impression (repères de coupe) ; `accessible = faux` pour ne pas baliser. |
 | `publication.pdfsvg(chemin, pages[, {titre=, auteur=, signets = {{titre=, page=, niveau=}}, qualité=}])` | PDF d'une suite de SVG (codes ou chemins) : diapositives, planches. |
-| `publication.html(markdown[, préfixe])` | Fragment HTML (titres avec ancres, tableaux, encadrés, figures, cases). |
+| `publication.html(markdown[, préfixe : chaine]) : chaine` | Fragment HTML (titres avec ancres, tableaux, encadrés, figures, cases). |
 | `publication.titres(markdown)` · `publication.textebrut(markdown)` · `publication.ancre(texte)` · `publication.mesurer(texte[, police, taille, gras])` | Plan, texte brut, ancre d'un titre, largeur d'un texte (points). |
 | `publication.png(svg, chemin[, largeur, dossier])` · `publication.tailleimage(chemin)` | Rendu PNG d'un SVG ; dimensions d'une image ou d'un SVG. |
 | `publication.importer(source, destination[, {page=, largeur=}])` · `publication.pagespdf(chemin)` | PNG, JPEG, GIF, BMP, WEBP (SDL3_image si présente) ou page de PDF (PDFium) convertis en PNG. |
@@ -3349,8 +3387,8 @@ Mise en page, PDF, HTML, importation et vectorisation - disponible par son nom (
 | `r.entête(zone, {variable = valeur, ...})` | Remplace l'en-tête (au départ : la zone « entete ») ; « entête » s'écrit aussi ; zone nul : plus d'en-tête. |
 | `r.pied(zone, {variable = valeur, ...})` | Remplace le pied (au départ : la zone « pied ») ; zone nul : plus de pied. |
 | `r.fin()` | Calcule {page} et {nombre de page}, écrit le PDF, renvoie son chemin. |
-| `r.nombrepages()` | Nombre de pages (définitif après `r.fin()`). |
-| `rapport.états()` | Noms des états du projet. |
+| `r.nombrepages() : entier` | Nombre de pages (définitif après `r.fin()`). |
+| `rapport.états() : table` | Noms des états du projet. |
 
 ### Paquet `webview`
 
@@ -3359,23 +3397,23 @@ Pages HTML / CSS / JavaScript dans une fenêtre native (bibliothèque webview ch
 | Appel | Rôle |
 | --- | --- |
 | `webview.fenêtre{titre=, largeur=, hauteur=, taille=, fichier=, url=, html=, débogage=, console=}` | Crée une fenêtre web. taille : normale, min, max, fixe ; fichier : page locale (relative au programme) ; débogage = vrai : outils de développement ; console = faux : ne pas renvoyer console.log vers la console Lexis+. |
-| `webview.disponible()` | Vrai si la bibliothèque webview est chargée (sinon voir webview.erreur()). |
+| `webview.disponible() : logique` | Vrai si la bibliothèque webview est chargée (sinon voir webview.erreur()). |
 | `webview.erreur()` | Raison de l'échec du chargement de la bibliothèque (nul si aucune). |
-| `webview.version()` | Version de la bibliothèque webview. |
+| `webview.version() : chaine` | Version de la bibliothèque webview. |
 | `webview.bibliothèque()` | Chemin de la bibliothèque chargée. |
-| `webview.url(chemin)` | URL file:// d'un fichier local (relatif au dossier du programme). |
-| `webview.js(valeur)` | Littéral JavaScript (JSON) d'une valeur Lexis+ ; les clefs deviennent minuscules, une table vide devient []. |
-| `fen:html(code)` | Affiche du HTML. |
-| `fen:naviguer(url)` | Charge une URL (https://, file://, data:...). |
-| `fen:ouvrir(chemin)` | Charge un fichier HTML local (relatif au dossier du programme). |
+| `webview.url(chemin : chaine) : chaine` | URL file:// d'un fichier local (relatif au dossier du programme). |
+| `webview.js(valeur) : chaine` | Littéral JavaScript (JSON) d'une valeur Lexis+ ; les clefs deviennent minuscules, une table vide devient []. |
+| `fen:html(code : chaine)` | Affiche du HTML. |
+| `fen:naviguer(url : chaine)` | Charge une URL (https://, file://, data:...). |
+| `fen:ouvrir(chemin : chaine)` | Charge un fichier HTML local (relatif au dossier du programme). |
 | `fen:initialiser(js)` | Ajoute un script exécuté avant chaque page. |
-| `fen:évaluer(code, [@rappel])` | Lexis+ -> JavaScript : évalue du code ; rappel(valeur, erreur) reçoit le résultat. |
-| `fen:appeler(fonction, arg..., [@rappel])` | Lexis+ -> JavaScript : appelle window.fonction(arg...) (chemin "app.maj" accepté) ; rappel(valeur, erreur). |
-| `fen:émettre(nom, [données])` | Lexis+ -> JavaScript : déclenche les écouteurs lexis.sur(nom, fn). |
+| `fen:évaluer(code : chaine, [@rappel])` | Lexis+ -> JavaScript : évalue du code ; rappel(valeur, erreur) reçoit le résultat. |
+| `fen:appeler(fonction : procedure, arg..., [@rappel])` | Lexis+ -> JavaScript : appelle window.fonction(arg...) (chemin "app.maj" accepté) ; rappel(valeur, erreur). |
+| `fen:émettre(nom : chaine, [données])` | Lexis+ -> JavaScript : déclenche les écouteurs lexis.sur(nom, fn). |
 | `fen:lier(nomjs, [@procédure])` | JavaScript -> Lexis+ : crée window.nomjs(...) (Promise) qui appelle la procédure (par défaut celle du même nom). |
 | `fen:délier(nomjs)` | Retire une liaison. |
-| `fen:autoriser(nom, ...)` | JavaScript -> Lexis+ : procédures appelables par lexis.appeler(nom, ...) ; "*" les autorise toutes. |
-| `fen:taille(largeur, hauteur, [genre])` | Taille de la fenêtre (genre : normale, min, max, fixe). |
+| `fen:autoriser(nom : chaine, ...)` | JavaScript -> Lexis+ : procédures appelables par lexis.appeler(nom, ...) ; "*" les autorise toutes. |
+| `fen:taille(largeur : entier, hauteur : entier, [genre])` | Taille de la fenêtre (genre : normale, min, max, fixe). |
 | `fen:exécuter()` | Affiche la fenêtre et traite ses événements jusqu'à sa fermeture. |
 | `fen:fermer()` | Ferme la fenêtre (termine fen:exécuter()). |
 | `fen.titre`, `fen.prête`, `fen.ouverte` | Titre (lecture et écriture), page chargée, fenêtre encore ouverte. |

@@ -19,7 +19,7 @@
 # complétion et l'aide de l'atelier.
 
 import std/[strutils, tables]
-import core, interp
+import core, interp, apitypes
 
 # Linux (glibc) : les gestionnaires d'événements et les minuteries s'exécutent sur plusieurs
 # fils ; chaque fil reçoit sa propre zone (« arena ») de malloc et la mémoire libérée par l'un
@@ -37,7 +37,9 @@ type
     name*: string        # nom de la fonction / méthode.
     owner*: string       # paquet (« pkg.f ») ou type (« obj:f »), "" = fonction intégrée.
     isMethod*: bool
-    signature*: string
+    signature*: string   # telle qu'écrite dans docs() (insertion d'appels, recherches)
+    typed*: string       # signature avec types (apitypes.nim) : « longueur(s : chaine) : entier »
+    retType*: string     # type du résultat (« entier », « chaine? »...) ; "" : inconnu ou aucun
     doc*: string
     section*: string     # nom du paquet.
 
@@ -70,14 +72,38 @@ proc findPackage(n: string): int =
 
 proc isPackageName*(name: string): bool = findPackage(cle(name).toLowerAscii) >= 0
 
+var typesIndex: Table[string, string]   # « section\tsignature » -> signature typée
+
+proc typedSignature*(section, sig: string): string =
+  ## Signature avec types (apitypes.nim), ou la signature telle quelle.
+  {.cast(gcsafe).}:
+    if typesIndex.len == 0:
+      for (s, k, v) in ApiTypes: typesIndex[s & "\t" & k] = v
+    typesIndex.getOrDefault(section & "\t" & sig, sig)
+
+proc returnType*(typed: string): string =
+  ## Type du résultat d'une signature typée (« ... ) : entier ») ; "" sinon.
+  var depth = 0
+  var close = -1
+  for i, c in typed:
+    if c in {'(', '{', '['}: inc depth
+    elif c in {')', '}', ']'}:
+      dec depth
+      if depth == 0 and c == ')': close = i
+  if close < 0: return ""
+  let rest = typed[close + 1 .. ^1].strip()
+  if rest.startsWith(":"): rest[1 .. ^1].strip() else: ""
+
 proc docs*(section: string, items: openArray[string]): seq[ApiDoc] =
   ## Paires « signature », « description ». Le nom et le propriétaire sont
-  ## déduits de la signature : f(...), pkg.f(...), obj:f(...).
+  ## déduits de la signature : f(...), pkg.f(...), obj:f(...). Types : apitypes.nim.
   var i = 0
   while i + 1 < items.len:
     let sig = items[i]
     let head = sig.split({'(', '{'})[0].strip()
-    var d = ApiDoc(signature: sig, doc: items[i + 1], section: section, name: head)
+    let typed = typedSignature(section, sig)
+    var d = ApiDoc(signature: sig, typed: typed, retType: returnType(typed), doc: items[i + 1],
+                   section: section, name: head)
     let c = head.rfind(':')
     let dpos = head.rfind('.')
     if c >= 0:

@@ -260,7 +260,7 @@ procedure AIDE_MOT
   finsi
   locale d = docsparnom[m]
   si d <> nul
-    etat.libelle = d.signature + "  -  " + d.description
+    etat.libelle = sisinon(d.typee = nul ou d.typee = "", d.signature, d.typee) + "  -  " + d.description
   finsi
 retourner
 

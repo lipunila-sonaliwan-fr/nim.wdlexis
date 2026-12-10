@@ -91,7 +91,8 @@ var execMethods {.threadvar.}: LTable
 
 proc lintOpts(o: LTable): LintOptions =
   LintOptions(flagGlobals: optField(o, "globales", true), unknownCalls: optField(o, "appelsinconnus", true),
-              skipCollisions: not optField(o, "collisions", true), skipTypes: not optField(o, "types", true))
+              skipCollisions: not optField(o, "collisions", true), skipTypes: not optField(o, "types", true),
+              skipTypeHints: not optField(o, "suggestions", true))
 
 proc sevName(s: Severity): string =
   case s
@@ -736,7 +737,8 @@ proc openLexis(L: Interp): Value =
     var items: seq[Value]
     for e in apiEntries():
       if only.len > 0 and cmpIgnoreCase(e.section, only) != 0: continue
-      items.add record({"paquet": strV(e.section), "signature": strV(e.signature), "nom": strV(e.name),
+      items.add record({"paquet": strV(e.section), "signature": strV(e.signature), "typee": strV(e.typed),
+                        "resultat": strV(e.retType), "nom": strV(e.name),
                         "proprietaire": strV(e.owner), "methode": boolV(e.isMethod),
                         "description": strV(e.doc)})
     @[listV(items)]
@@ -768,7 +770,7 @@ proc openLexis(L: Interp): Value =
 const lexisDocs = [
   "lexis.charger(chemin)", "Charge les procédures et fonctions d'un fichier .prg dans le programme en cours (extensions, greffons) ; renvoie la liste de leurs noms. Le fichier ne doit contenir que des procédures ; recharger le même fichier remplace ses procédures.",
   "lexis.procédure(nom)", "Référence d'une procédure ou d'une fonction par son nom (nul si elle n'existe pas) : appeler(ref, ...).",
-  "lexis.vérifier(source, [{nom=, projet=, globales=, appelsinconnus=, collisions=, types=}])", "Analyse un texte Lexis+ comme l'atelier (syntaxe, variables non déclarées, appels inconnus, collisions de noms : même variable écrite S et s, variable qui porte le nom d'une procédure, d'un paquet ou d'une fonction intégrée, locale qui masque une globale, procédure définie deux fois ; types déclarés : littéraux incompatibles, arguments manquants, types inconnus) ; renvoie la liste des problèmes {ligne, colonne, longueur, genre, message}. genre : erreur, avertissement, info ; projet : dossier dont les procédures sont connues.",
+  "lexis.vérifier(source, [{nom=, projet=, globales=, appelsinconnus=, collisions=, types=, suggestions=}])", "Analyse un texte Lexis+ comme l'atelier (syntaxe, variables non déclarées, appels inconnus, collisions de noms : même variable écrite S et s, variable qui porte le nom d'une procédure, d'un paquet ou d'une fonction intégrée, locale qui masque une globale, procédure définie deux fois ; types déclarés : littéraux incompatibles, arguments manquants, types inconnus ; suggestions : locales qui restent entières ou décimales, à déclarer) ; renvoie la liste des problèmes {ligne, colonne, longueur, genre, message}. genre : erreur, avertissement, info ; projet : dossier dont les procédures sont connues.",
   "lexis.graphe(dossier)", "Graphe du projet (vue projet de l'atelier) : {dossier, fichiers}, fichiers .prg triés par chemin (dossiers cachés exclus), chacun {chemin, relatif, lignes, appels, entités} ; entites : {nom (majuscules), affichage (nom(paramètres)), genre (procédure ou fonction), ligne, dernière, appels} ; appels : procédures du projet appelées (ou référencées par @NOM), celles du code de premier niveau pour le fichier.",
   "lexis.définition(source, ligne, colonne, [{nom=, projet=}])", "Définition du symbole à cette position (procédure, variable locale ou globale, paramètre), dans le texte (nom : son chemin) et les fichiers du projet : liste de {chemin, ligne, colonne, longueur, genre, déclaration, code}.",
   "lexis.usages(source, ligne, colonne, [{nom=, projet=}])", "Usages du symbole à cette position dans le texte et le projet (déclarations, appels, lectures, affectations, références @NOM) : liste de {chemin, ligne, colonne, longueur, genre, déclaration, code}.",
@@ -777,7 +779,7 @@ const lexisDocs = [
   "lexis.accentuer(source)", "Écrit les mots-clés et les noms connus (fonctions, paquets) avec leurs accents (procédure, à, jusqu'à, système.exécuter…) sans rien changer d'autre ; sans effet sur le sens, Lexis+ ne distinguant pas les accents : {texte, modifie, ok, message} ; ok faux : résultat refusé, texte d'origine rendu.",
   "lexis.conventions([dossier])", "Conventions de formatage en vigueur : {fichier, texte} ; fichier vide : conventions par défaut (texte prêt à enregistrer sous .lexisformat).",
   "lexis.structure(source)", "Procédures, fonctions et variables globales définies dans un texte : liste de {nom, genre, ligne, colonne}.",
-  "lexis.documentation([paquet])", "Documentation des fonctions intégrées et des paquets : liste de {paquet, signature, nom, propriétaire, méthode, description}.",
+  "lexis.documentation([paquet])", "Documentation des fonctions intégrées et des paquets : liste de {paquet, signature, typée, résultat, nom, propriétaire, méthode, description} ; typée : signature avec ses types, résultat : type du résultat (\"\" si inconnu).",
   "lexis.paquets()", "Paquets disponibles : liste de {nom, description, global}.",
   "lexis.motsclés()", "Mots-clés du langage.",
   "lexis.exécuter(chemin, [{arguments=, sursortie=, surdemande=, surfin=, déboguer=, pasàpas=, pointsarrêt=, surpause=, profil=, surprofil=}])", "Exécute un programme .prg dans un interpréteur séparé, sans bloquer l'appelant ; renvoie l'exécution. sursortie : reçoit le texte écrit ; surdemande : reçoit l'invite d'une saisie ; surfin : reçoit {ok, message, source, ligne}. déboguer : active le débogueur ; pasàpas : pause sur la première instruction ; pointsarrêt : {{source=, lignes={…}}} ; surpause : reçoit {source, ligne, pile, globales} (variables {nom, valeur, genre, portée, table}). profil, surprofil : mesure le programme ; surprofil reçoit le rapport du profileur (avant surfin).",

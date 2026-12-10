@@ -75,7 +75,7 @@ proc apiSummary*(name: string, wantMethod = false, owner = ""): string =
     return ""
   var sigs: seq[string]
   for e in es:
-    if e.signature notin sigs: sigs.add e.signature
+    if e.typed notin sigs: sigs.add e.typed
   if sigs.len > 3: sigs.setLen(3)
   sigs.join("  |  ") & "  -  " & es[0].doc
 

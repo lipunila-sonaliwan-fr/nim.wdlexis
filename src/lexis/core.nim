@@ -187,6 +187,8 @@ type
     retType*: TypeSpec            # type déclaré du résultat (si hasRet)
     hasRet*: bool
     slotTypes*: seq[TypeSpec]     # types déclarés des variables locales (par case ; tyAny sinon)
+    code*: RootRef                # corps compilé en fermetures (interp, fermetures.nim) ; nil
+                                  # avant le premier appel
 
   # exécution
 
@@ -262,6 +264,8 @@ type
     args*: seq[string]
     startTime*: float
     hosted*: bool                                 # exécuté dans l'IDE (et non par le runtime).
+    arbre*: bool                                  # interprétation par l'arbre (LEXIS_ARBRE=1) au lieu
+                                                  # des fermetures compilées
     globalTypes*: Table[string, TypeSpec]         # globale g : type (majuscules)
     prof*: RootRef                                # profileur actif (paquet profileur), nil sinon
     profCall*: proc (L: Interp, fr: Frame, enter: bool) {.closure.}

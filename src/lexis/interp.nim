@@ -12,7 +12,9 @@
 #   - un « verrou global » (gil) sérialise l'accès à l'interpréteur entre le
 #     programme principal et les gestionnaires d'événements de l'interface ;
 #   - le débogueur est appelé avant chaque instruction (points d'arrêt,
-#     pas à pas, pas principal, sortie de procédure).
+#     pas à pas, pas principal, sortie de procédure) ;
+#   - au premier appel d'une procédure, son corps est compilé en fermetures
+#     (fermetures.nim) : l'arbre reste la référence (LEXIS_ARBRE=1 pour l'utiliser).
 
 import std/[tables, sets, locks, atomics, math, strutils, times, os, algorithm]
 from std/unicode import runeLen, toUpper
@@ -110,6 +112,7 @@ proc newInterp*(): Interp =
     if prompt.len > 0: stdout.write prompt
     try: (true, stdin.readLine()) except EOFError, IOError: (false, "")
   result.onError = proc (msg: string) = stderr.writeLine msg
+  result.arbre = getEnv("LEXIS_ARBRE") notin ["", "0"]
 
 proc enter*(L: Interp) = L.gil.wait()
 proc leave*(L: Interp) = L.gil.post()
@@ -425,6 +428,8 @@ proc aliasField(L: Interp, alias, name: string): Value =
 proc callable*(L: Interp, v: Value): bool =
   v.kind == vkFunc or (v.kind in {vkTable, vkUser} and L.metaField(v, "__CALL").kind != vkNil)
 
+proc callNameValue*(L: Interp, name: string, args: seq[Value]): Value
+
 proc callName*(L: Interp, name: string, args: seq[Value]): seq[Value] =
   # Appel par nom : procédure, puis globale appelable, puis fonction intégrée.
   let p = L.procs.getOrDefault(name, nilV)
@@ -462,7 +467,10 @@ proc checkDepth(L: Interp, c: Ctx) {.inline.} =
   elif c.stackBase > here and c.stackBase - here > uint(lexisStackBudget):
     rtError("pile d'exécution épuisée : récursion trop profonde (" & $c.frames.len & " appels imbriqués)")
 
-proc callLexis(L: Interp, fn: LFunc, args: seq[Value]): seq[Value] =
+proc runBody(L: Interp, fr: Frame, p: Proto): ExecResult
+
+proc invokeLexis(L: Interp, fn: LFunc, args: seq[Value], ret: var Value): bool =
+  ## Appel d'une procédure Lexis+ ; vrai si elle a renvoyé une valeur (dans ret).
   let c = ctx()
   L.checkDepth(c)
   let p = fn.proto
@@ -478,15 +486,30 @@ proc callLexis(L: Interp, fn: LFunc, args: seq[Value]): seq[Value] =
         let ty = p.paramTypes[i]
         if ty.kind != tyAny and not typeMatches(fr.slots[i].v, ty):
           typeError("le paramètre « " & p.slotNames[i] & " » de " & fn.name.toLowerAscii, ty, fr.slots[i].v)
-    if L.execBlock(fr, p.body) == erReturn: result = @[fr.ret]
+    if L.runBody(fr, p) == erReturn:
+      ret = move fr.ret
+      result = true
+    else:
+      ret = nilV
     if p.hasRet:
-      let rv = if result.len > 0: result[0] else: nilV
-      if not typeMatches(rv, p.retType):
+      if not typeMatches(ret, p.retType):
         fr.line = p.lastLine
-        typeError("le résultat de " & fn.name.toLowerAscii, p.retType, rv)
+        typeError("le résultat de " & fn.name.toLowerAscii, p.retType, ret)
   finally:
     if not L.profCall.isNil: L.profCall(L, fr, false)
     discard c.frames.pop()
+
+proc callLexis(L: Interp, fn: LFunc, args: seq[Value]): seq[Value] =
+  var v: Value
+  if L.invokeLexis(fn, args, v): result = @[v]
+
+proc callValue*(L: Interp, f: Value, args: seq[Value]): Value =
+  ## Appel dont on n'utilise que la première valeur (expressions) : sans liste de
+  ## résultats pour une procédure Lexis+.
+  if f.kind == vkFunc and not f.f.native:
+    discard L.invokeLexis(f.f, args, result)
+  else:
+    result = first(L.call(f, args))
 
 proc call*(L: Interp, f: Value, args: seq[Value]): seq[Value] =
   if f.kind == vkFunc:
@@ -951,6 +974,21 @@ proc execBlock(L: Interp, fr: Frame, body: seq[Stmt]): ExecResult =
     let r = L.execStmt(fr, s)
     if r != erNormal: return r
   erNormal
+
+proc callNameValue*(L: Interp, name: string, args: seq[Value]): Value =
+  let p = L.procs.getOrDefault(name, nilV)
+  if p.kind != vkNil: return L.callValue(p, args)
+  let g = L.globals.rawGet(name)
+  if L.callable(g): return L.callValue(g, args)
+  let b = L.builtins.rawGet(name)
+  if b.kind != vkNil: return L.callValue(b, args)
+  rtError("procédure ou fonction inconnue : " & name.toLowerAscii)
+
+include fermetures
+
+proc runBody(L: Interp, fr: Frame, p: Proto): ExecResult =
+  if L.arbre: L.execBlock(fr, p.body)
+  else: L.runCompiled(fr, p)
 
 #
 # Chargement des programmes

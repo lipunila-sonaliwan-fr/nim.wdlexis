@@ -1,0 +1,32 @@
+4 10 -21 -2 2 -2.3333333333333335 1 49
+3 1.25 5 -4.5 17.5 10 0 -2.5
+-33 -9223372036854775808
+débordement : -9223372036854775808
+nul : opération « + » : nombre attendu, nul reçu
+nul = 0 : faux  nul <> 0 : vrai
+3.0 : 4 6 1.5 nombre
+décimal = entier : 4.5 8 1.3333333333333333 nombre
+d : 5 nombre
+mod : modulo par zéro
+div : division par zéro
+div entière : division par zéro
+5abc
+pour : 55
+pas -3 : 10741
+pas décimal : 2.5
+modifiée : 1,4,7,10
+cherche : vrai faux
+tantque : 17 8
+pour chaque : 6
+compteur décimal : 2,4,7,9,11
+tour 1
+compteur chaîne : la variable de « pour » doit rester un nombre
+vrai faux vrai vrai faux vrai vrai
+oui faux vrai faux
+vrai vrai vrai faux vrai faux
+affectation : type incorrect pour « e » : attendu entier, reçu décimal (2.5)
+e : 1
+1,12,3,13
+métatable : meta 5
+8
+fib(20) = 6765  somme = 2002  moyenne = 2.75

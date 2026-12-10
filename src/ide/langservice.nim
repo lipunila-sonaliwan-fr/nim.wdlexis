@@ -207,7 +207,7 @@ proc procMarkdown(ws: Workspace, d: RefLoc): string =
 proc apiMarkdown(docs: seq[ApiDoc]): string =
   var sigs: seq[string]
   for e in docs:
-    if e.signature notin sigs: sigs.add e.signature
+    if e.typed notin sigs: sigs.add e.typed
   if sigs.len > 4: sigs.setLen(4)
   "```lexis\n" & sigs.join("\n") & "\n```\n\n" & docs[0].doc & "\n\n*paquet " & docs[0].section & "*"
 
@@ -237,9 +237,21 @@ proc hover*(ws: Workspace, path: string, line, col: int): HoverInfo =
   if key.len > 0 and key[0] == 'L':
     let d = fa.occs[fa.scopes[o.scope].locals[o.name]]
     let sc = fa.scopes[o.scope]
-    result.markdown = "```lexis\n(" & $d.kind & ") " & d.text & (if d.typ.len > 0: " : " & d.typ else: "") &
+    result.markdown = "```lexis\n(" & $d.kind & ") " & d.text & (if d.typ.len > 0: " : " & d.typ
+                                                                    elif d.inferred.len > 0: " : " & d.inferred
+                                                                    else: "") &
                       "\n```\n" & (if sc.name.len > 0: "dans " & sc.kind & " " & sc.display else: "programme principal") &
                       " - déclarée ligne " & $(d.line + 1)
+    if d.typ.len == 0 and d.inferred.len > 0 and d.kind == okForVar:
+      result.markdown.add "\n\nType **déduit** des bornes de la boucle."
+    elif d.typ.len == 0 and d.inferred.len > 0:
+      result.markdown.add "\n\nType **déduit** de la valeur initiale (non déclaré) : « locale " & d.text & " : " &
+        d.inferred & " = … » le déclarerait, contrôlé à chaque affectation" &
+        (if d.inferred in ["entier", "decimal"]: ", calculs compilés sur " &
+           (if d.inferred == "entier": "int64" else: "float64") else: "") & "."
+    elif d.typ.len == 0 and d.kind in {okParam}:
+      result.markdown.add "\n\nParamètre sans type : « " & d.text & " : entier » (nombre, chaine…) le contrôle à l'appel" &
+        " et permet les calculs compilés sur int64 / float64."
     return
   let defs = ws.defsOf(o.name)
   if defs.len > 0 and defs[0].kind == okProcDef:
@@ -307,10 +319,10 @@ proc completion*(ws: Workspace, path: string, line, col: int, lineText: string):
   if before in {'.', ':'}:
     let (owner, _) = identBefore(lineText, start - 1)
     if before == '.' and owner.len > 0:
-      for e in membersOf(owner): push(e.name, e.signature, e.name, e.doc, 3)
+      for e in membersOf(owner): push(e.name, e.typed, e.name, e.doc, 3)
       if result.len > 0: return
     if before == ':':
-      for e in methodEntries(): push(e.name, e.signature, e.name, e.doc, 2)
+      for e in methodEntries(): push(e.name, e.typed, e.name, e.doc, 2)
       return
     for k in UiProps: push(k, "propriété", k, "", 10)
     return
@@ -328,7 +340,9 @@ proc completion*(ws: Workspace, path: string, line, col: int, lineText: string):
     let sc = fa.scopeAt(line)
     for n, idx in fa.scopes[sc].locals:
       let d = fa.occs[idx]
-      if d.line <= line: push(d.text, $d.kind & (if d.typ.len > 0: " : " & d.typ else: ""), d.text, "", 6)
+      if d.line <= line: push(d.text, $d.kind & (if d.typ.len > 0: " : " & d.typ
+                                                 elif d.inferred.len > 0: " : " & d.inferred & " (déduit)"
+                                                 else: ""), d.text, "", 6)
   # procédures du projet
   for fp in ws.paths:
     let fa = ws.files[fp].fa
@@ -348,7 +362,7 @@ proc completion*(ws: Workspace, path: string, line, col: int, lineText: string):
     push(k, "mot-clé", k, "", 14)
   for pk in packageNames(): push(pk, "paquet", pk, "", 9)
   for e in apiEntries():
-    if e.owner.len == 0 and not e.isMethod: push(e.name, e.signature, e.name & "(", e.doc, 3)
+    if e.owner.len == 0 and not e.isMethod: push(e.name, e.typed, e.name & "(", e.doc, 3)
 
 proc signatureHelp*(ws: Workspace, path: string, line, col: int, lineText: string): SignatureInfo =
   # Appel ouvert avant le curseur : NOM( a, b|
@@ -388,7 +402,7 @@ proc signatureHelp*(ws: Workspace, path: string, line, col: int, lineText: strin
   var docs = apiLookup(name, isMethod, owner)
   if docs.len == 0: docs = apiLookup(name, isMethod)
   if docs.len == 0: return
-  let sg = docs[0].signature
+  let sg = docs[0].typed
   var ps: seq[string]
   let a = sg.find('(')
   let b = sg.rfind(')')

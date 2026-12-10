@@ -1,5 +1,5 @@
 # CC BY-NC-SA 4.0 - jean-marc "jihem" quere 2026
-version       = "2.2.6"
+version       = "2.2.5"
 author        = "Jean-Marc QUÉRÉ, sonaliwan.fr"
 description   = "wdlexis+ : atelier et runtime du langage Lexis+"
 license       = "Propriétaire - tous droits réservés"
@@ -52,6 +52,9 @@ task rtc, "Runtime C des applications générées (dossier rtc/, toutes les cibl
 task generateur, "Outil de génération d'applications en ligne de commande (wdlexisgen)":
   exec "nim c -d:release -o:wdlexisgen src/wdlexisgen.nim"
   iconeFinder("wdlexisgen")
+
+task bench, "Mesure : interprétation par l'arbre / fermetures compilées (tests/bench/calculs.prg)":
+  exec "nim c -r -d:release --hints:off -o:tests/t_bench tests/t_bench.nim"
 
 task testast, "Arbre syntaxique embarqué : aller-retour sur les .prg des dossiers donnés, projet embarqué":
   exec "nim c -r -d:release --hints:off -o:tests/t_ast tests/t_ast.nim tests"
