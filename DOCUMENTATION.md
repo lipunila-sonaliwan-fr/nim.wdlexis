@@ -1445,7 +1445,391 @@ totale] ». Une erreur arrête la génération sans fermer la boîte.
   ```
 
   `wdlexis_initialiser()` (facultatif, appelé sinon au premier appel) exécute les
-  instructions en tête du fichier principal.
+  instructions en tête du fichier principal. Voir ci-dessous les exemples en C,
+  Zig, Nim, Python, Go, Java et C#.
+
+#### Exemple complet : la bibliothèque `geometrie`
+
+Le même projet sert aux deux types de bibliothèque. Ses paramètres typés sont
+vérifiés à chaque appel, qu'il vienne d'un programme Lexis+ ou d'un autre
+langage.
+
+```lexis
+&& geometrie/principal.prg
+&& En tête : initialisation (exécutée au premier appel).
+version_geometrie = "1.0"
+
+fonction SURFACE(largeur : nombre, hauteur : nombre) : nombre
+retourner largeur * hauteur
+
+fonction CERCLE(rayon : nombre) : table
+retourner {perimetre = 2 * pi() * rayon, surface = pi() * rayon ^ 2}
+
+fonction SALUER(nom : chaine) : chaine
+retourner "Bonjour " + nom + " !"
+
+fonction TOTAL(valeurs : table) : nombre
+  locale s : decimal = 0.0
+  pour chaque v dans valeurs
+    s = s + v
+  suivant
+retourner s
+
+fonction VERSION() : chaine
+retourner version_geometrie
+
+fonction ETIQUETTE(article : table) : chaine
+  && clefs reçues telles quelles du JSON : article["nom"] (article.nom lit la clef NOM)
+retourner article["nom"] + " : " + chaine(article["prix"]) + " €"
+```
+
+**En bibliothèque Lexis+** (`wdlexisgen geometrie --type=bibliotheque-lexis`,
+puis `distribution/lib/geometrie.lxb` copié dans `lib/` du projet appelant) :
+
+```lexis
+locale geo = paquet("geometrie")          && charge, initialise, renvoie ses fonctions
+? geo.surface(3, 4.5)                     && 13.5
+locale c = geo.cercle(2)
+? arrondi(c.surface, 2), arrondi(c.perimetre, 2)   && 12.57 12.57
+? geo.saluer("Ada")                       && Bonjour Ada !
+? geo.total({1, 2, 3.5}), geo.version()   && 6.5 1.0
+essayer
+  ? geo.saluer(42)
+capturer e
+  ? "erreur :", e   && type incorrect pour le paramètre « nom » de saluer : attendu chaine, reçu entier (42)
+finessayer
+pour chaque b dans bibliotheques()        && bibliothèques .lxb disponibles (nom, chemin, icone)
+  ? b.nom, b.chemin
+suivant
+? paquet("geometrie") = geo               && vrai : chargée une seule fois
+```
+
+**En bibliothèque OS** (`wdlexisgen geometrie --type=bibliotheque`) : la
+distribution contient `libgeometrie.so` (Linux), `libgeometrie.dylib` (macOS)
+ou `geometrie.dll` (Windows) et `geometrie.h`.
+
+| Fonction C | Rôle |
+| --- | --- |
+| `int wdlexis_initialiser(void)` | facultatif : exécute l'en-tête de `principal.prg` ; 0 = succès |
+| `char *wdlexis_appeler(const char *procedure, const char *arguments_json)` | appelle une procédure ; résultat JSON à libérer, `NULL` en cas d'erreur |
+| `void wdlexis_liberer(char *resultat)` | libère un résultat de `wdlexis_appeler` |
+| `const char *wdlexis_derniere_erreur(void)` | message de la dernière erreur (fichier, ligne, texte) |
+| `void wdlexis_terminer(void)` | libère l'interpréteur |
+| `const char *wdlexis_version(void)` | version de Lexis+ de la bibliothèque |
+
+Règles de l'échange :
+
+- les arguments forment **un tableau JSON** : `[3, 4.5]` ; une liste passée en
+  argument est un seul élément : `[[1, 2, 3.5]]` ; un objet JSON devient une
+  table ;
+- le nom de la procédure ignore majuscules et accents (`"saluer"`,
+  `"SALUER"`) ;
+- le résultat est du JSON : nombre, chaîne entre guillemets, `null`, liste ou
+  objet ; les clefs d'une table produite par Lexis+ reviennent **en
+  majuscules** (`{"PERIMETRE":…,"SURFACE":…}`) ;
+- les clefs d'un objet reçu arrivent telles quelles : lisez-les avec
+  `article["nom"]` (`article.nom` lit la clef `NOM`) ;
+- une erreur (type de paramètre, procédure inconnue, erreur d'exécution) renvoie
+  `NULL` : `wdlexis_derniere_erreur()` donne le message ;
+- les appels sont sérialisés (un à la fois) : la bibliothèque peut être appelée
+  depuis plusieurs fils, sans parallélisme.
+
+Sortie commune des exemples (ici le programme C) :
+
+```text
+surface[3, 4.5] = 13.5
+cercle[2] = {"PERIMETRE":12.566370614359172,"SURFACE":12.566370614359172}
+saluer["Ada"] = "Bonjour Ada !"
+total[[1, 2, 3.5]] = 6.5
+etiquette[{"nom": "Stylo", "prix": 2.5}] = "Stylo : 2.5 €"
+SALUER : erreur : …/principal.prg:11: type incorrect pour le paramètre « nom » de saluer : attendu chaine, reçu entier (42)
+inconnue : erreur : procédure inconnue : inconnue
+```
+
+**C** (`cc appel.c -I. -L. -lgeometrie -Wl,-rpath,'$ORIGIN' -o appel`) :
+
+```c
+#include <stdio.h>
+#include "geometrie.h"
+
+static void montrer(const char *proc, const char *args) {
+  char *r = wdlexis_appeler(proc, args);          /* résultat JSON, ou NULL */
+  if (r == NULL) {
+    printf("%s : erreur : %s\n", proc, wdlexis_derniere_erreur());
+    return;
+  }
+  printf("%s%s = %s\n", proc, args, r);
+  wdlexis_liberer(r);                              /* chaîne allouée par la bibliothèque */
+}
+
+int main(void) {
+  if (wdlexis_initialiser() != 0) {                /* facultatif : en-tête de principal.prg */
+    fprintf(stderr, "%s\n", wdlexis_derniere_erreur());
+    return 1;
+  }
+  montrer("surface", "[3, 4.5]");
+  montrer("cercle", "[2]");
+  montrer("saluer", "[\"Ada\"]");
+  montrer("total", "[[1, 2, 3.5]]");               /* une liste = un seul argument */
+  montrer("etiquette", "[{\"nom\": \"Stylo\", \"prix\": 2.5}]");
+  montrer("SALUER", "[42]");                       /* erreur de type, interceptée */
+  montrer("inconnue", "[]");
+  wdlexis_terminer();
+  return 0;
+}
+```
+
+**Zig** (`zig build-exe appel.zig -lc -L. -lgeometrie -rpath '$ORIGIN'`) :
+
+```zig
+const std = @import("std");
+
+extern fn wdlexis_appeler(procedure: [*:0]const u8, args: [*:0]const u8) ?[*:0]u8;
+extern fn wdlexis_liberer(r: [*:0]u8) void;
+extern fn wdlexis_derniere_erreur() [*:0]const u8;
+extern fn wdlexis_terminer() void;
+
+fn montrer(procedure: [*:0]const u8, args: [*:0]const u8) void {
+    if (wdlexis_appeler(procedure, args)) |r| {
+        defer wdlexis_liberer(r);
+        std.debug.print("{s}{s} = {s}\n", .{ procedure, args, r });
+    } else {
+        std.debug.print("{s} : erreur : {s}\n", .{ procedure, wdlexis_derniere_erreur() });
+    }
+}
+
+pub fn main() void {
+    montrer("surface", "[3, 4.5]");
+    montrer("cercle", "[2]");
+    montrer("saluer", "[\"Ada\"]");
+    montrer("total", "[[1, 2, 3.5]]");
+    montrer("saluer", "[42]");
+    wdlexis_terminer();
+}
+```
+
+**Nim** (`nim c -r appel.nim`) :
+
+```nim
+import std/json
+
+const lib = when defined(windows): "geometrie.dll"
+            elif defined(macosx): "libgeometrie.dylib"
+            else: "./libgeometrie.so"
+
+proc wdlexis_appeler(procedure, args: cstring): cstring {.importc, dynlib: lib, cdecl.}
+proc wdlexis_liberer(r: cstring) {.importc, dynlib: lib, cdecl.}
+proc wdlexis_derniere_erreur(): cstring {.importc, dynlib: lib, cdecl.}
+proc wdlexis_terminer() {.importc, dynlib: lib, cdecl.}
+
+proc appeler(procedure: string, args: JsonNode): JsonNode =
+  let r = wdlexis_appeler(procedure, $args)
+  if r.isNil: raise newException(ValueError, $wdlexis_derniere_erreur())
+  result = parseJson($r)
+  wdlexis_liberer(r)
+
+echo appeler("surface", %*[3, 4.5])                 # 13.5
+echo appeler("cercle", %*[2])["SURFACE"].getFloat   # 12.566...
+echo appeler("saluer", %*["Ada"]).getStr
+echo appeler("total", %*[[1, 2, 3.5]])
+try: discard appeler("saluer", %*[42])
+except ValueError as e: echo "erreur : ", e.msg
+wdlexis_terminer()
+```
+
+**Python** (module standard `ctypes`, aucune installation) :
+
+```python
+import ctypes, json, sys
+
+nom = {"win32": "geometrie.dll", "darwin": "libgeometrie.dylib"}.get(sys.platform, "./libgeometrie.so")
+lib = ctypes.CDLL(nom)
+lib.wdlexis_appeler.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+lib.wdlexis_appeler.restype = ctypes.c_void_p          # pointeur brut : à libérer
+lib.wdlexis_liberer.argtypes = [ctypes.c_void_p]
+lib.wdlexis_derniere_erreur.restype = ctypes.c_char_p
+
+def appeler(procedure, *args):
+    """Appelle une procédure Lexis+ ; arguments et résultat en JSON."""
+    p = lib.wdlexis_appeler(procedure.encode(), json.dumps(args).encode())
+    if not p:
+        raise RuntimeError(lib.wdlexis_derniere_erreur().decode())
+    try:
+        return json.loads(ctypes.string_at(p).decode())
+    finally:
+        lib.wdlexis_liberer(p)
+
+print(appeler("surface", 3, 4.5))              # 13.5
+c = appeler("cercle", 2)                       # clefs en majuscules
+print(round(c["SURFACE"], 2), round(c["PERIMETRE"], 2))
+print(appeler("saluer", "Ada"))
+print(appeler("total", [1, 2, 3.5]))
+print(appeler("etiquette", {"nom": "Stylo", "prix": 2.5}))
+try:
+    appeler("saluer", 42)
+except RuntimeError as e:
+    print("erreur :", e)
+lib.wdlexis_terminer()
+```
+
+**Go** (cgo ; `CGO_LDFLAGS="-L. -lgeometrie -Wl,-rpath,\$ORIGIN" go run appel.go`,
+`geometrie.h` à côté) :
+
+```go
+package main
+
+/*
+#include <stdlib.h>
+#include "geometrie.h"
+*/
+import "C"
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"unsafe"
+)
+
+// appeler appelle une procédure Lexis+ : arguments et résultat en JSON.
+func appeler(procedure string, args ...any) (any, error) {
+	a, _ := json.Marshal(args)
+	cp, ca := C.CString(procedure), C.CString(string(a))
+	defer C.free(unsafe.Pointer(cp))
+	defer C.free(unsafe.Pointer(ca))
+	r := C.wdlexis_appeler(cp, ca)
+	if r == nil {
+		return nil, errors.New(C.GoString(C.wdlexis_derniere_erreur()))
+	}
+	defer C.wdlexis_liberer(r)
+	var v any
+	err := json.Unmarshal([]byte(C.GoString(r)), &v)
+	return v, err
+}
+
+func main() {
+	s, _ := appeler("surface", 3, 4.5)
+	fmt.Println(s) // 13.5
+	c, _ := appeler("cercle", 2)
+	fmt.Printf("%.2f\n", c.(map[string]any)["SURFACE"])
+	t, _ := appeler("saluer", "Ada")
+	fmt.Println(t)
+	n, _ := appeler("total", []float64{1, 2, 3.5})
+	fmt.Println(n)
+	if _, err := appeler("saluer", 42); err != nil {
+		fmt.Println("erreur :", err)
+	}
+	C.wdlexis_terminer()
+}
+```
+
+**Java 22+** (API *Foreign Function & Memory*, sans JNI ;
+`javac Appel.java && java --enable-native-access=ALL-UNNAMED Appel`. En
+Java 21, l'API est en préversion : `allocateUtf8String`/`getUtf8String` et
+`--enable-preview`) :
+
+```java
+import java.lang.foreign.*;
+import java.lang.invoke.MethodHandle;
+import java.nio.file.Path;
+import static java.lang.foreign.ValueLayout.ADDRESS;
+
+public class Appel {
+    static final Linker LINKER = Linker.nativeLinker();
+    static final SymbolLookup LIB =
+        SymbolLookup.libraryLookup(Path.of("./libgeometrie.so"), Arena.global());   // .dylib, .dll
+
+    static MethodHandle fonction(String nom, FunctionDescriptor fd) {
+        return LINKER.downcallHandle(LIB.find(nom).orElseThrow(), fd);
+    }
+    static final MethodHandle APPELER = fonction("wdlexis_appeler", FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS));
+    static final MethodHandle LIBERER = fonction("wdlexis_liberer", FunctionDescriptor.ofVoid(ADDRESS));
+    static final MethodHandle ERREUR = fonction("wdlexis_derniere_erreur", FunctionDescriptor.of(ADDRESS));
+    static final MethodHandle TERMINER = fonction("wdlexis_terminer", FunctionDescriptor.ofVoid());
+
+    /** Appelle une procédure Lexis+ : arguments et résultat en JSON (texte). */
+    static String appeler(String procedure, String argsJson) throws Throwable {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment r = (MemorySegment) APPELER.invokeExact(
+                arena.allocateFrom(procedure), arena.allocateFrom(argsJson));
+            if (r.equals(MemorySegment.NULL)) {
+                MemorySegment e = (MemorySegment) ERREUR.invokeExact();
+                throw new RuntimeException(e.reinterpret(Long.MAX_VALUE).getString(0));
+            }
+            try {
+                return r.reinterpret(Long.MAX_VALUE).getString(0);
+            } finally {
+                LIBERER.invokeExact(r);
+            }
+        }
+    }
+
+    public static void main(String[] args) throws Throwable {
+        System.out.println(appeler("surface", "[3, 4.5]"));       // 13.5
+        System.out.println(appeler("cercle", "[2]"));             // {"PERIMETRE":...,"SURFACE":...}
+        System.out.println(appeler("saluer", "[\"Ada\"]"));       // "Bonjour Ada !"
+        System.out.println(appeler("total", "[[1, 2, 3.5]]"));    // 6.5
+        try {
+            appeler("saluer", "[42]");
+        } catch (RuntimeException e) {
+            System.out.println("erreur : " + e.getMessage());
+        }
+        TERMINER.invokeExact();
+    }
+}
+```
+
+**C#** (.NET 6+, P/Invoke ; `dotnet run`, la bibliothèque à côté du
+programme) :
+
+```csharp
+using System;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+static class Geometrie
+{
+    const string Lib = "geometrie";        // .NET ajoute lib…so / lib…dylib / ….dll
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    static extern IntPtr wdlexis_appeler([MarshalAs(UnmanagedType.LPUTF8Str)] string procedure,
+                                         [MarshalAs(UnmanagedType.LPUTF8Str)] string argsJson);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    static extern void wdlexis_liberer(IntPtr resultat);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    static extern IntPtr wdlexis_derniere_erreur();
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void wdlexis_terminer();
+
+    /// Appelle une procédure Lexis+ : arguments et résultat en JSON.
+    public static JsonElement Appeler(string procedure, params object[] args)
+    {
+        IntPtr r = wdlexis_appeler(procedure, JsonSerializer.Serialize(args));
+        if (r == IntPtr.Zero)
+            throw new InvalidOperationException(Marshal.PtrToStringUTF8(wdlexis_derniere_erreur()));
+        try { return JsonDocument.Parse(Marshal.PtrToStringUTF8(r)!).RootElement.Clone(); }
+        finally { wdlexis_liberer(r); }
+    }
+}
+
+class Programme
+{
+    static void Main()
+    {
+        Console.WriteLine(Geometrie.Appeler("surface", 3, 4.5));                  // 13.5
+        Console.WriteLine(Geometrie.Appeler("cercle", 2).GetProperty("SURFACE")); // 12.566…
+        Console.WriteLine(Geometrie.Appeler("saluer", "Ada").GetString());
+        Console.WriteLine(Geometrie.Appeler("total", new[] { 1, 2, 3.5 }));
+        try { Geometrie.Appeler("saluer", 42); }
+        catch (InvalidOperationException e) { Console.WriteLine("erreur : " + e.Message); }
+        Geometrie.wdlexis_terminer();
+    }
+}
+```
+
+Sous Windows, `geometrie.dll` se pose à côté de l'exécutable appelant (Python :
+`ctypes.CDLL(r".\geometrie.dll")`) ; sous macOS, `libgeometrie.dylib` se
+cherche à côté (`-Wl,-rpath,@loader_path` au lieu de `$ORIGIN`).
 
 **Paquets d'IA** : si le projet utilise `llm`, `gguf` ou `entraînement`, la
 distribution contient un dossier `models/` avec pour seul contenu
