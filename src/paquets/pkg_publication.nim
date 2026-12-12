@@ -10,7 +10,7 @@
 # Un seul moteur de mise en page (wdgui/vlayout) sert l'aperçu, le SVG et le PDF : ce
 # que l'on voit dans l'application est ce qui est publié.
 
-import std/[strutils, tables, os, times, math]
+import std/[strutils, tables, os, times, math, algorithm]
 import ../lexis/api
 import ../wdgui/[vscene, vlayout, vpdf, mdhtml, vtrace, mdparse]
 import ../ide/imagedecode
@@ -216,6 +216,45 @@ proc openPublication(L: Interp): Value =
     let s = L.checkStr(a, 1, "mesurer")
     @[numV(measureText(L.optStr(a, 2, "mesurer", "Poppins"), L.optNum(a, 3, "mesurer", 12), optBool(a, 4, false),
                        optBool(a, 5, false), s))]
+  m.fn "polices", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # polices() : familles disponibles d'après le contenu des dossiers de polices (ttf de wdlexis+
+    # et du programme), triées par nom : liste de {nom, famille, styles, gras, italique,
+    # chassefixe, empattements, fichiers}. nom : à donner tel quel aux textes (« Poppins Light ») ;
+    # gras / italique : variantes réelles disponibles (sinon simulées).
+    var order: seq[string]
+    var groups: Table[string, seq[FontFace]]
+    let faces = fontFaces()
+    for fc in faces:
+      if not groups.hasKey(fc.family): order.add fc.family
+      groups.mgetOrPut(fc.family, @[]).add fc
+    order.sort(proc (x, y: string): int = cmp(x.toLowerAscii, y.toLowerAscii))
+    let t = newLTable()
+    for nom in order:
+      let g = groups[nom]
+      let styles = newLTable()
+      let fichiers = newLTable()
+      var gras, ital, mono, serif = false
+      for fc in g:
+        styles.arr.add strV(fc.style)
+        fichiers.arr.add strV(fc.path.extractFilename)
+        mono = mono or fc.mono
+        serif = serif or fc.serif
+        if fc.italic: ital = true
+      # gras réel : dans la famille, ou dans la famille typographique (Poppins Light -> Poppins Bold)
+      for fc in faces:
+        if fc.bold and normFamily(fc.typoFamily) == normFamily(g[0].typoFamily): gras = true
+        if fc.italic and not ital and normFamily(fc.typoFamily) == normFamily(g[0].typoFamily): ital = true
+      let e = newLTable()
+      e.set "nom", strV(nom)
+      e.set "famille", strV(g[0].typoFamily)
+      e.set "styles", tableV(styles)
+      e.set "fichiers", tableV(fichiers)
+      e.set "gras", boolV(gras)
+      e.set "italique", boolV(ital)
+      e.set "chassefixe", boolV(mono)
+      e.set "empattements", boolV(serif and not mono)
+      t.arr.add tableV(e)
+    @[tableV(t)]
   m.fn "metriques", proc (L: Interp, a: seq[Value]): seq[Value] =
     # metriques([police], [taille], [gras], [italique]) : {ascendante, hauteur} de la police
     # (points) : place de la ligne de base dans une ligne de texte.
@@ -305,6 +344,7 @@ registerPackage PackageDef(name: "publication", open: openPublication,
     "publication.textebrut(markdown)", "Texte sans balisage.",
     "publication.ancre(texte)", "Ancre d'un titre (minuscules sans accents, tirets).",
     "publication.mesurer(texte[, police, taille, gras, italique])", "Largeur d'un texte en points.",
+    "publication.polices()", "Familles de polices disponibles d'après le contenu des dossiers ttf (wdlexis+ et programme), triées par nom : liste de {nom, famille, styles, fichiers, gras, italique, chassefixe, empattements}. nom se donne tel quel aux textes et aux PDF (« Poppins Light ») ; gras / italique : variantes réelles (sinon simulées).",
     "publication.métriques([police, taille, gras, italique])", "Métriques de la police : {ascendante, hauteur} en points (ligne de base).",
     "publication.png(svg, chemin[, largeur, dossier])", "Rendu PNG d'un SVG (miniatures).",
     "publication.importer(source, destination[, {page=, largeur=}])", "Convertit PNG, JPEG, GIF, BMP, WEBP (SDL3_image) ou une page de PDF en PNG ; {chemin, largeur, hauteur}.",

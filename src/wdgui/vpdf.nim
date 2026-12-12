@@ -28,7 +28,8 @@ type
     cmap: Table[int32, int]
     adv: seq[int]
     numGlyphs: int
-    used: Table[int, int32]           # glyphe -> caractère (ToUnicode)
+    used: Table[int, seq[int32]]      # glyphe -> caractère(s) (ToUnicode ; plusieurs pour une ligature)
+    ligs: Table[int, seq[tuple[comps: seq[int], lig: int]]]   # ligatures standard (GSUB liga), par 1er glyphe
     resName: string
     tables: Table[string, tuple[off, len: int]]
 
@@ -96,6 +97,8 @@ proc be32(v: int): string = be16((v shr 16) and 0xFFFF) & be16(v and 0xFFFF)
 
 var ttfCache {.global.}: Table[string, string]
 
+proc parseLigatures(f: TtfFont)
+
 proc loadTtf(path: string): TtfFont =
   var data = ""
   {.cast(gcsafe).}:
@@ -155,6 +158,7 @@ proc loadTtf(path: string): TtfFont =
           f.psName = s
           break
   if f.psName.len == 0: f.psName = path.splitFile.name
+  f.parseLigatures()
   var clean = ""
   for ch in f.psName:
     if ch in {'A' .. 'Z', 'a' .. 'z', '0' .. '9', '-', '_'}: clean.add ch
@@ -208,9 +212,116 @@ proc loadTtf(path: string): TtfFont =
           if e - s > 70000: continue
           for ch in s .. e: f.cmap[int32(ch)] = g0 + (ch - s)
 
+proc coverageGlyphs(data: string, c: int): seq[int] =
+  ## Table de couverture OpenType : glyphes dans l'ordre de leur index de couverture.
+  if c + 4 > data.len: return
+  case u16(data, c)
+  of 1:
+    let n = u16(data, c + 2)
+    for k in 0 ..< n:
+      if c + 6 + 2 * k > data.len: break
+      result.add u16(data, c + 4 + 2 * k)
+  of 2:
+    let n = u16(data, c + 2)
+    for k in 0 ..< n:
+      let r = c + 4 + 6 * k
+      if r + 6 > data.len: break
+      let s = u16(data, r)
+      let e = u16(data, r + 2)
+      if e < s or e - s > 65535: continue
+      for g in s .. e: result.add g
+  else: discard
+
+proc parseLigatures(f: TtfFont) =
+  ## Ligatures standard (fonction « liga » de la table GSUB : fi, fl, ffi...), comme à l'écran
+  ## (SDL3_ttf / HarfBuzz les applique par défaut).
+  if not f.tables.hasKey("GSUB"): return
+  let data = f.data
+  let g = f.tables["GSUB"].off
+  if g + 10 > data.len: return
+  let featList = g + u16(data, g + 6)
+  let lookList = g + u16(data, g + 8)
+  if featList + 2 > data.len or lookList + 2 > data.len: return
+  var lookups: seq[int]
+  let nf = u16(data, featList)
+  for k in 0 ..< nf:
+    let r = featList + 2 + 6 * k
+    if r + 6 > data.len: break
+    if data[r ..< r + 4] != "liga": continue
+    let ft = featList + u16(data, r + 4)
+    if ft + 4 > data.len: continue
+    let n = u16(data, ft + 2)
+    for q in 0 ..< n:
+      if ft + 6 + 2 * q > data.len: break
+      let li = u16(data, ft + 4 + 2 * q)
+      if li notin lookups: lookups.add li
+  let nl = u16(data, lookList)
+  for li in lookups:
+    if li >= nl or lookList + 4 + 2 * li > data.len: continue
+    let lk = lookList + u16(data, lookList + 2 + 2 * li)
+    if lk + 6 > data.len: continue
+    let typ = u16(data, lk)
+    let ns = u16(data, lk + 4)
+    for s in 0 ..< ns:
+      if lk + 8 + 2 * s > data.len: break
+      var st = lk + u16(data, lk + 6 + 2 * s)
+      var t = typ
+      if t == 7:                                   # extension
+        if st + 8 > data.len: continue
+        t = u16(data, st + 2)
+        st = st + u32(data, st + 4)
+      if t != 4 or st + 6 > data.len or u16(data, st) != 1: continue
+      let cov = coverageGlyphs(data, st + u16(data, st + 2))
+      let nset = u16(data, st + 4)
+      for ci in 0 ..< min(nset, cov.len):
+        if st + 8 + 2 * ci > data.len: break
+        let ls = st + u16(data, st + 6 + 2 * ci)
+        if ls + 2 > data.len: continue
+        let nlig = u16(data, ls)
+        for q in 0 ..< nlig:
+          if ls + 4 + 2 * q > data.len: break
+          let lg = ls + u16(data, ls + 2 + 2 * q)
+          if lg + 4 > data.len: continue
+          let ligG = u16(data, lg)
+          let cc = u16(data, lg + 2)
+          if cc < 2 or cc > 8 or lg + 4 + 2 * (cc - 1) > data.len: continue
+          var comps: seq[int]
+          for c in 1 ..< cc: comps.add u16(data, lg + 4 + 2 * (c - 1))
+          if ligG < f.numGlyphs: f.ligs.mgetOrPut(cov[ci], @[]).add (comps, ligG)
+  for v in f.ligs.mvalues:
+    v.sort(proc (a, b: tuple[comps: seq[int], lig: int]): int = cmp(b.comps.len, a.comps.len))
+
 proc glyphOf(f: TtfFont, r: Rune): int =
   let k = int32(r)
   if f.cmap.hasKey(k): f.cmap[k] else: 0
+
+proc shapeLine(f: TtfFont, line: string): seq[tuple[g: int, chars: seq[int32]]] =
+  ## Glyphes d'une ligne, ligatures standard appliquées (chaque glyphe garde ses caractères).
+  var src: seq[tuple[g: int, chars: seq[int32]]]
+  for r in line.runes: src.add (f.glyphOf(r), @[int32(r)])
+  if f.ligs.len == 0: return src
+  var i = 0
+  while i < src.len:
+    var done = false
+    if src[i].g != 0 and f.ligs.hasKey(src[i].g):
+      for cand in f.ligs[src[i].g]:
+        let n = cand.comps.len
+        if i + n >= src.len: continue
+        var ok = true
+        for c in 0 ..< n:
+          if src[i + 1 + c].g != cand.comps[c]:
+            ok = false
+            break
+        if ok:
+          var chars: seq[int32]
+          for c in 0 .. n: chars.add src[i + c].chars
+          result.add (cand.lig, chars)
+          i += n + 1
+          done = true
+          break
+    if not done:
+      result.add src[i]
+      inc i
 
 proc textWidth(f: TtfFont, s: string, size: float): float =
   var w = 0
@@ -565,17 +676,19 @@ proc textOps(p: PdfWriter, s: VShape, page: var PageRec): string =
   for i, line in lines:
     if line.len == 0: continue
     let lw = measureText(s.font, s.fontSize, s.bold, s.italic, line)
-    let pw = f.textWidth(line, s.fontSize)
+    let glyphs = f.shapeLine(line)
+    var adv = 0
+    for gl in glyphs: adv += (if gl.g < f.adv.len: f.adv[gl.g] else: 0)
+    let pw = adv.float * s.fontSize / f.upem.float
     let lx = case s.align
              of "centre", "center", "middle": s.x + (boxW - lw) / 2
              of "droite", "right", "end": s.x + boxW - lw
              else: s.x
     let base = s.baselineOf(i)
     var hex = ""
-    for r in line.runes:
-      let g = f.glyphOf(r)
-      if g != 0 and not f.used.hasKey(g): f.used[g] = int32(r)
-      hex.add toHex(g, 4)
+    for gl in glyphs:
+      if gl.g != 0 and not f.used.hasKey(gl.g): f.used[gl.g] = gl.chars
+      hex.add toHex(gl.g, 4)
     let skew = if ff.synthItalic: 0.2 else: 0.0
     result.add "BT\n/" & f.resName & " " & num(s.fontSize) & " Tf\n"
     if pw > 0 and abs(lw - pw) / pw > 0.003: result.add num(100 * lw / pw) & " Tz\n"
@@ -796,12 +909,13 @@ proc toBytes*(p: PdfWriter): string =
       cmap.add $n & " beginbfchar\n"
       for q in 0 ..< n:
         let g = gids[k + q]
-        var u = int(f.used[g])
         var hex = ""
-        if u > 0xFFFF:
-          u -= 0x10000
-          hex = toHex(0xD800 + (u shr 10), 4) & toHex(0xDC00 + (u and 0x3FF), 4)
-        else: hex = toHex(u, 4)
+        for c in f.used[g]:
+          var u = int(c)
+          if u > 0xFFFF:
+            u -= 0x10000
+            hex.add toHex(0xD800 + (u shr 10), 4) & toHex(0xDC00 + (u and 0x3FF), 4)
+          else: hex.add toHex(u, 4)
         cmap.add "<" & toHex(g, 4) & "> <" & hex & ">\n"
       cmap.add "endbfchar\n"
       k += n

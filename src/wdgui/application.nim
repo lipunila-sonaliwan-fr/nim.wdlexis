@@ -563,6 +563,7 @@ proc handleEvent(e: var SDL_Event) =
   else: discard   # wakeEvent and others: just one loop pass (redraw).
 
 proc tick() =
+  serviceClipboard()
   let nowTicks = SDL_GetTicks()
   for f in allWindows:
     if not f.opened: continue
@@ -577,6 +578,12 @@ proc tick() =
       if wantsText: discard SDL_StartTextInput(f.sdlWin)
       else: discard SDL_StopTextInput(f.sdlWin)
       f.sdlTextInputActive = wantsText
+    if wantsText:
+      # position du curseur de saisie (fenêtre de composition des méthodes de saisie)
+      let a = c.textInputArea
+      if a.w > 0 and a.h > 0:
+        var r = SDL_Rect(x: cint(a.x), y: cint(a.y), w: cint(a.w), h: cint(a.h))
+        discard SDL_SetTextInputArea(f.sdlWin, addr r, 0)
     if wantsText:
       let blink = (nowTicks div 530) mod 2 == 0
       if blink != f.caretVisible:

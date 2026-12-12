@@ -1,7 +1,7 @@
 # CC BY-NC-SA 4.0 - jean-marc "jihem" quere 2026
 # wdgui core: controls, containers, windows, thread-safe registry (id-based
 # access), event emission, layouts, hit testing, focus.
-import std/[locks, math, strutils, options]
+import std/[locks, math, strutils, options, os]
 import ../sdl3, colors_themes, drawing
 export colors_themes, drawing
 
@@ -198,6 +198,84 @@ proc currentWindowState*(f: Window): WindowState =
   elif (fl and SDL_WINDOW_MAXIMIZED) != 0: wsMaximized
   else: wsNormal
 
+#
+# presse-papiers : SDL exige le fil de l'interface ; les autres fils passent par la boucle UI
+#
+
+var
+  clipLock: Lock
+  clipWriteText: string
+  clipWritePending: bool
+  clipReadPending: bool
+  clipReadDone: bool
+  clipReadText: string
+
+initLock(clipLock)
+
+proc wakeUI*()
+
+proc copyToClipboard*(s: string) =
+  ## Copie un texte dans le presse-papiers (depuis n'importe quel fil).
+  {.cast(gcsafe).}:
+    if sdlReady and getThreadId() == uiThreadId:
+      discard SDL_SetClipboardText(s.cstring)
+      return
+    withLock clipLock:
+      clipWriteText = s
+      clipWritePending = true
+  wakeUI()
+
+proc readClipboard*(): string =
+  ## Texte du presse-papiers (depuis n'importe quel fil ; "" s'il est vide ou indisponible).
+  ## Hors du fil de l'interface, la lecture est confiée à la boucle UI (attente de 1 s au plus) ;
+  ## elle est impossible depuis un fil qui tient le verrou de l'interface.
+  {.cast(gcsafe).}:
+    if not sdlReady: return ""
+    if getThreadId() == uiThreadId:
+      let p = SDL_GetClipboardText()
+      if p != nil:
+        result = $p
+        SDL_free(cast[pointer](p))
+      return
+    if lockDepth > 0: return ""
+    withLock clipLock:
+      clipReadPending = true
+      clipReadDone = false
+    wakeUI()
+    for i in 0 ..< 500:
+      var fini = false
+      withLock clipLock:
+        if clipReadDone:
+          fini = true
+          result = clipReadText
+          clipReadDone = false
+      if fini: return
+      sleep(2)
+
+proc serviceClipboard*() =
+  ## Appelé par la boucle UI (fil de l'interface) : exécute les demandes en attente.
+  {.cast(gcsafe).}:
+    var ecrire = false
+    var texte = ""
+    var lire = false
+    withLock clipLock:
+      if clipWritePending:
+        ecrire = true
+        texte = clipWriteText
+        clipWritePending = false
+      lire = clipReadPending
+    if ecrire: discard SDL_SetClipboardText(texte.cstring)
+    if lire:
+      var r = ""
+      let p = SDL_GetClipboardText()
+      if p != nil:
+        r = $p
+        SDL_free(cast[pointer](p))
+      withLock clipLock:
+        clipReadText = r
+        clipReadPending = false
+        clipReadDone = true
+
 proc wakeUI*() =
   # Wakes the UI loop (thread-safe) so that it redraws.
   {.cast(gcsafe).}:
@@ -354,6 +432,10 @@ proc flushDisposals*(f: Window) =
     if c.parent == nil or c.win == f: disposeTree(c)
 
 method acceptsText*(c: Control): bool {.base.} = false
+method textInputArea*(c: Control): tuple[x, y, w, h: float] {.base.} =
+  ## Rectangle (coordonnées de la fenêtre) du curseur de saisie, pour la fenêtre de composition
+  ## des méthodes de saisie du système ; largeur nulle : non fourni.
+  (0.0, 0.0, 0.0, 0.0)
 
 method acceptsTab*(c: Control): bool {.base.} = false  # true: Tab goes to onKey instead of moving the focus
 

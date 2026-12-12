@@ -2768,7 +2768,7 @@ proc openInterface(L: Interp): Value =
     @[L.newCtl(newReportCanvas(model, root), "etat")]
   m.fn "toile", proc (L: Interp, a: seq[Value]): seq[Value] =
     # Toile vectorielle : édition directe d'une scène SVG (formes, calques, groupes, Bézier...).
-    # {mode = edition | galerie | plateau | lecture, grille = vrai, taillegrille = 10}
+    # {mode = edition | galerie | plateau | lecture, grille = vrai, taillegrille = 10, clavier = vrai}
     let o = optsArg(a, 1)
     var mode = vmEdit
     let ms = optField(o, "mode", "edition")
@@ -2778,7 +2778,13 @@ proc openInterface(L: Interp): Value =
     c.showGrid = optField(o, "grille", false)
     c.snapGrid = optField(o, "magnetisme", false)
     c.gridSize = optField(o, "taillegrille", 10.0)
+    c.clavier = optField(o, "clavier", false)
+    c.focusable = mode == vmEdit or c.clavier
     @[L.newCtl(c, "toile")]
+  m.fn "pressepapiers", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # interface.pressepapiers([texte]) : copie un texte dans le presse-papiers ; sans argument, le lit.
+    if arg(a, 1).kind == vkNil: return @[strV(readClipboard())]
+    copyToClipboard(L.checkStr(a, 1, "pressepapiers"))
   m.fn "journal", proc (L: Interp, a: seq[Value]): seq[Value] =
     # Journal coloré sur fond sombre (génération, commandes) : suit la fin, copie par Ctrl+C.
     @[L.newCtl(newShellView(), "journal")]
@@ -2933,6 +2939,12 @@ const uiDocs = [
   "interface.étiquette(texte, [alignement])", "Libellé (alignement : gauche, centre, droite).",
   "interface.bouton(libellé, [{défaut=, annuler=}])", "Bouton.",
   "interface.demandersecret(message, [{mémoriser=, coche=, titre=}])", "Saisie masquée (mot de passe) avec case « mémoriser » facultative ; nul si annulée, sinon {valeur, mémoriser}.",
+  "interface.pressepapiers([texte])", "Avec un texte : le copie dans le presse-papiers du système ; sans argument : renvoie son contenu (\"\" s'il est vide).",
+  "interface.toile{mode=, grille=, magnetisme=, taillegrille=, clavier=}", "Toile vectorielle (scène SVG). mode : edition, galerie, plateau ou lecture ; clavier = vrai : hors mode édition, la toile prend le focus au clic et reçoit directement le texte tapé et les touches (lus par toile:frappes()), sans zone de saisie cachée.",
+  "toile:clavier([actif])", "Active ou coupe la saisie directe au clavier (hors mode édition) ; renvoie l'état. Entrée, Tab, effacement, flèches, début, fin et pages sont alors gardées par la toile (ni bouton par défaut, ni passage au contrôle suivant).",
+  "toile:frappes()", "Saisies au clavier en attente, dans l'ordre de frappe (la file est vidée) : liste de {genre, texte, touche, modificateurs, repetition} ; genre « texte » (caractères tapés), « touche » (touche enfoncée) ou « collage » (Cmd/Ctrl+V : texte du presse-papiers). À appeler depuis sursaisie et surtouchebas : le premier gestionnaire traite tout, dans l'ordre.",
+  "toile:zonesaisie(x, y, [largeur], [hauteur])", "Position du curseur de saisie (coordonnées de la scène) : le système y place la fenêtre de composition (accents, méthodes de saisie).",
+  "toile:pressepapiers([texte])", "Comme interface.pressepapiers : copie un texte, ou renvoie le contenu du presse-papiers.",
   "interface.saisie(texte | {texte=, indication=, multiligne=, motdepasse=})", "Champ de saisie (motdepasse = vrai : caractères masqués, copie interdite).",
   "interface.cases(option, ...)", "Cases à cocher ; valeur = masque de bits.",
   "interface.radio(option, ...)", "Boutons radio ; valeur = index choisi ; horizontal = vrai : sur une ligne.",

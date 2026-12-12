@@ -38,6 +38,15 @@ type
   VDrag = enum
     vdNone, vdMove, vdResize, vdRubber, vdCreate, vdPan, vdNode, vdHandleIn, vdHandleOut, vdPenHandle
 
+  VFrappe* = object
+    ## Saisie au clavier d'une toile en mode clavier, dans l'ordre de frappe :
+    ## genre « texte » (caractères), « touche » (touche enfoncée) ou « collage » (presse-papiers).
+    kind*: string
+    text*: string
+    key*: uint32
+    mods*: uint16
+    repeat*: bool
+
   VectorCanvas* = ref object of Control
     scene*: VScene
     zoom*, panX*, panY*: float
@@ -58,6 +67,9 @@ type
     fitWidth*: bool                        # galerie : ajuster à la largeur
     stickyTool*: bool                      # l'outil reste actif après une création
     editText*: string                      # forme texte en cours de saisie
+    clavier*: bool                         # hors mode édition : reçoit le texte tapé et les touches (traitement de texte...)
+    frappes*: seq[VFrappe]                 # saisies en attente, dans l'ordre (lues par toile:frappes())
+    zoneSaisie*: tuple[x, y, w, h: float]  # curseur de saisie (scène) pour les méthodes de saisie du système
     caret*: int
     undoStack, redoStack: seq[VScene]
     undoTag: string
@@ -103,8 +115,27 @@ proc newVectorCanvas*(mode = vmEdit): VectorCanvas =
 
 method typeName*(c: VectorCanvas): string = "Toile"
 method preferredSize*(c: VectorCanvas, d: Drawing, t: Theme): tuple[w, h: float] = (400.0, 300.0)
-method acceptsText*(c: VectorCanvas): bool = c.editText.len > 0
-method acceptsTab*(c: VectorCanvas): bool = false
+proc modeClavier*(c: VectorCanvas): bool =
+  ## Saisie directe active : option clavier, hors édition vectorielle et sans zone de texte en cours.
+  c.clavier and c.mode != vmEdit and c.editText.len == 0
+
+method acceptsText*(c: VectorCanvas): bool = c.editText.len > 0 or c.modeClavier
+method acceptsTab*(c: VectorCanvas): bool = c.modeClavier
+
+proc ajouterFrappe(c: VectorCanvas, f: VFrappe) =
+  # file bornée : une application qui ne lit pas ses frappes ne fait pas grossir la mémoire
+  if c.frappes.len >= 2000: c.frappes.delete(0)
+  c.frappes.add f
+
+proc prendreFrappes*(c: VectorCanvas): seq[VFrappe] =
+  ## Saisies en attente (dans l'ordre), puis la file est vidée.
+  result = c.frappes
+  c.frappes.setLen 0
+
+method textInputArea*(c: VectorCanvas): tuple[x, y, w, h: float] =
+  if not c.modeClavier or c.zoneSaisie.w <= 0: return (0.0, 0.0, 0.0, 0.0)
+  (c.rect.x + c.panX + c.zoneSaisie.x * c.zoom, c.rect.y + c.panY + c.zoneSaisie.y * c.zoom,
+   max(1.0, c.zoneSaisie.w * c.zoom), max(1.0, c.zoneSaisie.h * c.zoom))
 
 #
 # repères
@@ -1501,6 +1532,9 @@ proc nextRune(s: string, i: int): int =
   min(s.len, k)
 
 method onText*(c: VectorCanvas, s: string) =
+  if c.modeClavier:
+    c.ajouterFrappe(VFrappe(kind: "texte", text: s))
+    return
   if c.editText.len == 0: return
   let sh = c.scene.findShape(c.editText)
   if sh == nil: return
@@ -1511,6 +1545,21 @@ method onText*(c: VectorCanvas, s: string) =
   c.invalidate
 
 method onKey*(c: VectorCanvas, e: KeyEvent): bool =
+  if c.modeClavier:
+    # mode clavier : chaque touche est mise en file (l'événement surtouchebas suit) ;
+    # Cmd/Ctrl+V lit le presse-papiers ici, sur le fil de l'interface
+    let cmdK = (e.mods and (KMOD_CTRL or KMOD_GUI)) != 0
+    c.ajouterFrappe(VFrappe(kind: "touche", key: e.key, mods: e.mods, repeat: e.isRepeat))
+    if cmdK and e.key == SDLK_V:
+      let p = SDL_GetClipboardText()
+      if p != nil:
+        let t = $p
+        SDL_free(cast[pointer](p))
+        if t.len > 0: c.ajouterFrappe(VFrappe(kind: "collage", text: t))
+      return true
+    # touches d'édition consommées : ni bouton par défaut (Entrée), ni passage au contrôle suivant (Tab)
+    return e.key in [SDLK_RETURN, SDLK_KP_ENTER, SDLK_TAB, SDLK_BACKSPACE, SDLK_DELETE, SDLK_LEFT,
+                     SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_HOME, SDLK_END, SDLK_PAGEUP, SDLK_PAGEDOWN]
   if c.mode != vmEdit: return false
   let cmd = (e.mods and (KMOD_CTRL or KMOD_GUI)) != 0
   let shift = (e.mods and KMOD_SHIFT) != 0

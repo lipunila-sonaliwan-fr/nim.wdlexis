@@ -418,10 +418,60 @@ proc defineToileMethods() =
       for m in VMode:
         if $m == name:
           c.mode = m
-          c.focusable = m == vmEdit
+          c.focusable = m == vmEdit or c.clavier
           c.needFit = true
       r = $c.mode
     @[strV(r)]
+  mfn "toile", "clavier", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # clavier([actif]) : hors mode édition, la toile prend le focus et reçoit directement le texte
+    # tapé et les touches (traitement de texte, agenda...) ; renvoie l'état.
+    let c0 = L.self(a, "clavier")
+    if c0.ctl.isNil or not (c0.ctl of VectorCanvas): rtError("« clavier » : toile attendue")
+    var r = false
+    guarded:
+      let c = VectorCanvas(c0.ctl)
+      if arg(a, 2).kind != vkNil:
+        c.clavier = optBool(a, 2, true)
+        c.focusable = c.mode == vmEdit or c.clavier
+        if not c.clavier: c.frappes.setLen 0
+      r = c.clavier
+    wakeUI()
+    @[boolV(r)]
+  mfn "toile", "frappes", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # frappes() : saisies au clavier en attente, dans l'ordre de frappe, puis la file est vidée ;
+    # liste de {genre = "texte" | "touche" | "collage", texte, touche, modificateurs, repetition}.
+    # Les événements sursaisie / surtouchebas pouvant être traités dans le désordre, le premier
+    # gestionnaire qui lit la file traite tout dans l'ordre ; les suivants la trouvent vide.
+    let c0 = L.self(a, "frappes")
+    if c0.ctl.isNil or not (c0.ctl of VectorCanvas): rtError("« frappes » : toile attendue")
+    var fs: seq[VFrappe]
+    guarded:
+      fs = VectorCanvas(c0.ctl).prendreFrappes()
+    let t = newLTable()
+    for f in fs:
+      let e = newLTable()
+      e.set "genre", strV(f.kind)
+      e.set "texte", strV(f.text)
+      e.set "touche", numV(float(f.key))
+      e.set "modificateurs", numV(float(f.mods))
+      e.set "repetition", boolV(f.repeat)
+      t.arr.add tableV(e)
+    @[tableV(t)]
+  mfn "toile", "zonesaisie", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # zonesaisie(x, y, largeur, hauteur) : position du curseur de saisie (coordonnées de la scène),
+    # où le système place la fenêtre de composition (accents morts, méthodes de saisie asiatiques).
+    let x = L.checkNum(a, 2, "zonesaisie")
+    let y = L.checkNum(a, 3, "zonesaisie")
+    let w = L.optNum(a, 4, "zonesaisie", 1.0)
+    let h = L.optNum(a, 5, "zonesaisie", 16.0)
+    let c0 = L.self(a, "zonesaisie")
+    if c0.ctl.isNil or not (c0.ctl of VectorCanvas): rtError("« zonesaisie » : toile attendue")
+    guarded:
+      VectorCanvas(c0.ctl).zoneSaisie = (x, y, w, h)
+  mfn "toile", "pressepapiers", proc (L: Interp, a: seq[Value]): seq[Value] =
+    # pressepapiers([texte]) : avec un texte, le copie dans le presse-papiers ; sans : renvoie son contenu.
+    if arg(a, 2).kind == vkNil: return @[strV(readClipboard())]
+    copyToClipboard(L.checkStr(a, 2, "pressepapiers"))
   mfn "toile", "zoom", proc (L: Interp, a: seq[Value]): seq[Value] =
     # zoom([pourcentage]) : renvoie le zoom en %.
     let has = arg(a, 2).kind != vkNil

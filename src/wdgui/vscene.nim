@@ -451,7 +451,236 @@ proc fontFile*(family: string, bold, italic: bool): tuple[path: string, synthBol
       if fontFileCache.len > 256: fontFileCache.clear()
       fontFileCache[key] = result
 
+#
+# inventaire des polices : chaque fichier .ttf / .otf des dossiers de polices est décrit par
+# sa table « name » (famille, style), OS/2 (graisse, gras, italique, empattements) et post
+# (chasse fixe). Une famille demandée est d'abord cherchée là ; à défaut, rapprochement par nom.
+#
+
+type
+  FontFace* = object
+    path*: string
+    family*: string        # famille (nom 1 : « Poppins Light »)
+    typoFamily*: string    # famille typographique (nom 16, sinon 1 : « Poppins »)
+    style*: string         # style (nom 17, sinon 2 : « Light », « Bold Italic »)
+    weight*: int           # 100 .. 900
+    bold*, italic*: bool
+    mono*: bool            # chasse fixe
+    serif*: bool           # empattements (classe PANOSE / IBM), indicatif
+
+var faceLock: Lock
+initLock(faceLock)
+var faceCache {.global.}: seq[FontFace]
+var faceKey {.global.}: string
+
+proc normFamily*(s: string): string =
+  for ch in s.toLowerAscii:
+    if ch in {'a' .. 'z', '0' .. '9'} or ord(ch) >= 128: result.add ch
+
+proc readFace(path: string, face: var FontFace): bool =
+  ## Lit les tables utiles sans charger tout le fichier (certaines polices dépassent 10 Mo).
+  var fh: File
+  if not open(fh, path, fmRead): return false
+  defer: close(fh)
+  proc rd(fh: File, off, n: int): string =
+    result = newString(n)
+    if n <= 0: return ""
+    fh.setFilePos(off)
+    let got = fh.readBuffer(addr result[0], n)
+    result.setLen(max(0, got))
+  proc b16(s: string, i: int): int = (if i + 1 < s.len: (ord(s[i]) shl 8) or ord(s[i + 1]) else: 0)
+  proc b32(s: string, i: int): int = (b16(s, i) shl 16) or b16(s, i + 2)
+  try:
+    let hd = rd(fh, 0, 12)
+    if hd.len < 12: return false
+    let tag = hd[0 ..< 4]
+    if tag != "\x00\x01\x00\x00" and tag != "OTTO" and tag != "true": return false
+    let n = b16(hd, 4)
+    if n <= 0 or n > 200: return false
+    let dir = rd(fh, 12, 16 * n)
+    var tables: Table[string, tuple[off, len: int]]
+    for k in 0 ..< n:
+      let r = 16 * k
+      if r + 16 > dir.len: break
+      tables[dir[r ..< r + 4]] = (b32(dir, r + 8), b32(dir, r + 12))
+    if not tables.hasKey("name") or not tables.hasKey("cmap"): return false
+    # contours TrueType seulement : les polices CFF (.otf PostScript) s'affichent, mais le PDF
+    # (FontFile2, sous-ensemble glyf / loca) ne saurait pas les incorporer
+    if not tables.hasKey("glyf") or not tables.hasKey("loca"): return false
+    # noms
+    let nmT = tables["name"]
+    let nm = rd(fh, nmT.off, min(nmT.len, 1_000_000))
+    var names: array[18, string]
+    var score: array[18, int]
+    let cnt = b16(nm, 2)
+    let strOff = b16(nm, 4)
+    for k in 0 ..< cnt:
+      let r = 6 + 12 * k
+      if r + 12 > nm.len: break
+      let plat = b16(nm, r)
+      let enc = b16(nm, r + 2)
+      let lang = b16(nm, r + 4)
+      let id = b16(nm, r + 6)
+      let ln = b16(nm, r + 8)
+      let off = strOff + b16(nm, r + 10)
+      if id notin [1, 2, 16, 17] or off + ln > nm.len: continue
+      var s = ""
+      var sc = 0
+      if plat == 3 and enc in [0, 1, 10]:
+        sc = (if lang == 0x409: 3 else: 2)
+        var i = 0
+        while i + 1 < ln:
+          var cp = b16(nm, off + i)
+          i += 2
+          if cp >= 0xD800 and cp < 0xDC00 and i + 1 < ln:
+            cp = 0x10000 + ((cp - 0xD800) shl 10) + (b16(nm, off + i) - 0xDC00)
+            i += 2
+          s.add Rune(cp).toUTF8
+      elif plat == 0:
+        sc = 2
+        var i = 0
+        while i + 1 < ln:
+          s.add Rune(b16(nm, off + i)).toUTF8
+          i += 2
+      elif plat == 1 and enc == 0:
+        sc = 1
+        for ch in nm[off ..< off + ln]:
+          if ord(ch) < 128: s.add ch
+      if s.len > 0 and sc > score[id]:
+        names[id] = s.strip
+        score[id] = sc
+    face.path = path
+    face.family = (if names[1].len > 0: names[1] else: path.splitFile.name)
+    face.typoFamily = (if names[16].len > 0: names[16] else: face.family)
+    face.style = (if names[17].len > 0: names[17] elif names[2].len > 0: names[2] else: "Regular")
+    face.weight = 400
+    let st = face.style.toLowerAscii
+    face.bold = "bold" in st and "semibold" notin st and "demibold" notin st
+    face.italic = "italic" in st or "oblique" in st
+    if tables.hasKey("OS/2"):
+      let o = rd(fh, tables["OS/2"].off, 64)
+      if o.len >= 64:
+        face.weight = b16(o, 4)
+        let fs = b16(o, 62)
+        face.bold = (fs and 0x20) != 0
+        face.italic = (fs and 0x01) != 0
+        let ibm = ord(o[30])               # sFamilyClass (classe IBM)
+        let panFam = ord(o[32])
+        let panSerif = ord(o[33])
+        face.serif = (ibm in 1 .. 7) or (panFam == 2 and panSerif in 2 .. 10)
+        if panFam == 2 and ord(o[35]) == 9: face.mono = true
+    if tables.hasKey("post"):
+      let p = rd(fh, tables["post"].off, 16)
+      if p.len >= 16 and b32(p, 12) != 0: face.mono = true
+    if not face.serif:
+      # classe absente de la police (fréquent) : d'après le nom
+      let fl = face.typoFamily.toLowerAscii
+      if ("serif" in fl and "sans" notin fl) or "slab" in fl:
+        face.serif = true
+      else:
+        for nm in ["lora", "merriweather", "garamond", "times", "georgia", "baskerville", "caslon", "crimson",
+                   "literata", "charter", "spectral", "playfair", "cormorant", "gelasio", "tinos", "liberation serif",
+                   "cardo", "vollkorn", "alegreya", "domine", "bitter", "newsreader", "fraunces", "besley"]:
+          if nm in fl and "sans" notin fl:
+            face.serif = true
+            break
+    result = true
+  except CatchableError:
+    result = false
+
+proc fontFaces*(): seq[FontFace] =
+  ## Polices des dossiers de polices (dossiers du programme, puis ttf de wdlexis+) ; un nom de
+  ## fichier présent dans plusieurs dossiers n'est retenu qu'une fois (le premier dossier l'emporte).
+  let dirs = fontDirList()
+  let key = dirs.join("|")
+  {.cast(gcsafe).}:
+    withLock faceLock:
+      if key == faceKey: return faceCache
+  var seen: HashSet[string]
+  var faces: seq[FontFace]
+  for d in dirs:
+    if not dirExists(d): continue
+    var files: seq[string]
+    try:
+      for kind, p in walkDir(d):
+        if kind in {pcFile, pcLinkToFile} and p.splitFile.ext.toLowerAscii in [".ttf", ".otf"]: files.add p
+    except OSError: discard
+    files.sort()
+    for p in files:
+      let base = p.extractFilename.toLowerAscii
+      if base in seen: continue
+      var fc: FontFace
+      if readFace(p, fc):
+        seen.incl base
+        faces.add fc
+  {.cast(gcsafe).}:
+    withLock faceLock:
+      faceCache = faces
+      faceKey = key
+  faces
+
+proc faceLookup(family: string, bold, italic: bool, found: var tuple[path: string, synthBold, synthItalic: bool]): bool =
+  ## Famille demandée (« Poppins Light », « Lora », « Source Serif 4 »...) parmi les polices installées.
+  let req = normFamily(family)
+  if req.len == 0: return false
+  let faces = fontFaces()
+  var group: seq[FontFace]
+  for fc in faces:
+    if normFamily(fc.family) == req: group.add fc
+  if group.len == 0:
+    # famille typographique (« Poppins ») et éventuellement style (« Poppins SemiBold »)
+    for fc in faces:
+      let t = normFamily(fc.typoFamily)
+      if t == req or t & normFamily(fc.style) == req or (t & normFamily(fc.style.replace("Italic", "").replace("Bold", ""))) == req:
+        group.add fc
+  if group.len == 0: return false
+  let typo = normFamily(group[0].typoFamily)
+  var fam: seq[FontFace]
+  for fc in faces:
+    if normFamily(fc.typoFamily) == typo: fam.add fc
+  proc pick(list: seq[FontFace], b, i: bool): int =
+    result = -1
+    var best = 10_000
+    for k, fc in list:
+      if fc.bold == b and fc.italic == i:
+        # à défaut du style exact : graisse la plus proche (400 normal, 700 gras)
+        let d = abs(fc.weight - (if b: 700 else: group[0].weight))
+        if d < best:
+          best = d
+          result = k
+  # 1. variante exacte dans la famille demandée
+  var k = pick(group, bold, italic)
+  if k >= 0:
+    found = (group[k].path, false, false)
+    return true
+  # 2. variante de la famille typographique (Poppins Light + gras -> Poppins Bold)
+  if bold or italic:
+    k = pick(fam, bold, italic)
+    if k >= 0:
+      found = (fam[k].path, false, false)
+      return true
+  # 3. variante partielle, le reste simulé
+  if italic:
+    k = pick(group, false, true)
+    if k >= 0:
+      found = (group[k].path, bold, false)
+      return true
+    k = pick(fam, false, true)
+    if k >= 0:
+      found = (fam[k].path, bold, false)
+      return true
+  if bold:
+    k = pick(fam, true, false)
+    if k >= 0:
+      found = (fam[k].path, false, italic)
+      return true
+  k = pick(group, false, false)
+  if k < 0: k = 0
+  found = (group[k].path, bold and not group[k].bold, italic and not group[k].italic)
+  true
+
 proc fontFileUncached(family: string, bold, italic: bool): tuple[path: string, synthBold, synthItalic: bool] =
+  if faceLookup(family, bold, italic, result): return
   let f = family.toLowerAscii
   var cands: seq[(string, bool, bool)]
   if "lora" in f or "serif" == f or "serif" in f and "sans" notin f or "georgia" in f or "times" in f:

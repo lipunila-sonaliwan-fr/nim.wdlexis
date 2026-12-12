@@ -228,6 +228,7 @@ proc SDL_PushEvent*(e: ptr SDL_Event): bool
 proc SDL_RegisterEvents*(n: cint): uint32
 proc SDL_StartTextInput*(w: SDL_Window): bool
 proc SDL_StopTextInput*(w: SDL_Window): bool
+proc SDL_SetTextInputArea*(w: SDL_Window, rect: ptr SDL_Rect, cursor: cint): bool
 proc SDL_SetClipboardText*(t: cstring): bool
 proc SDL_GetClipboardText*(): cstring
 proc SDL_GetModState*(): uint16
