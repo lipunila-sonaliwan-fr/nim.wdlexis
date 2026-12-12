@@ -17,6 +17,9 @@
 &&   outils.prg      usages, formateur, tests, profileur, git
 &&   menus.prg       menus, raccourcis, aide
 &&   panneaux.prg    ensembles de pages : masquer / afficher, fenêtre dédiée
+&&   assistant.prg   assistant de programmation (modèle GGUF local, paquet llm)
+&&   assistant_corpus.prg  corpus d'entraînement de l'assistant, spécialisation LoRA
+&&   assistant_mlx.prg     serveur compatible OpenAI (MLX, llama.cpp, Ollama), entraînement par MLX
 &&
 && L'éditeur (ui.editeur), sa fenêtre Blueprint (ui.blueprint), l'analyse et
 && l'exécution (paquet lexis) sont natifs ; tout le reste est ici.
@@ -65,11 +68,19 @@ testchoisi = 0          && page Tests : dernière ligne choisie (double-clic)
 profilfonctions = {}    && page Profil : procédures affichées
 profillignes = {}       && page Profil : lignes affichées
 profilchoix = {0, 0}    && page Profil : dernières lignes choisies (procédures, lignes)
+assistant = nul         && page Assistant : modèle, contrôles, dernière réponse (assistant.prg)
+corpusdlg = nul         && fenêtre « Corpus d'entraînement » ouverte (assistant_corpus.prg)
+loradlg = nul           && fenêtre « Spécialiser le modèle » ouverte
+lorasortie = nul        && fichiers attendus de la spécialisation en cours
+moteurdlg = nul         && fenêtre « Moteur de l'assistant » (assistant_mlx.prg)
+mlxprocessus = nul      && mlx_lm.lora / mlx_lm.fuse en cours
+mlxtache = nul          && étape MLX en cours et ses paramètres
+serveurprocessus = nul  && mlx_lm.server démarré par l'atelier
 
 && Une fenêtre compacte : menu et barre de symboles collés en haut, état collé en bas ;
 && à gauche Projet / Structure / Référence, en bas Problèmes / Console / Variables /
 && Pile d'appels (chaque ensemble se masque << >> ou s'ouvre dans une fenêtre dédiée).
-fen = ui.fenetre{titre = "wdlexis+ [S]tudio 2.2.7", largeur = 1500, hauteur = 900, disposition = "bordure", ;
+fen = ui.fenetre{titre = "wdlexis+ [S]tudio 2.2.8", largeur = 1500, hauteur = 900, disposition = "bordure", ;
                  sombre = reglages.sombre, densite = "compacte", x = 40, y = 40}
 fen.marge = 0
 fen.espacement = 0
@@ -251,6 +262,9 @@ pgit = bas:ajouterpage("Git", "bordure")
 sgit = pgit:ajouter(ui.saisie{multiligne = vrai, indication = "Menu Git : statut, comparaison, annotations, historique, fusion, validation"})
 sgit.ancrage = "centre"
 
+&& Assistant : une demande en français -> du code Lexis+ vérifié (assistant.prg)
+ASSISTANT_PAGE(bas)
+
 && ensembles de pages : masquer / afficher (<< >>) et fenêtre dédiée, comme Atlas SQL
 ENSEMBLE("gauche", "Projet / Structure / Référence", hotegauche, pagesoutils, bgauche, bfengauche, ;
          380, 860, "masquer", "afficher")
@@ -286,7 +300,10 @@ retourner fichier.joindre(fichier.dossierperso(), ".wdlexis-atelier.json")
 
 fonction LIRE_REGLAGES()
   locale r = {sombre = vrai, minicarte = vrai, police = 14, globales = vrai, appelsinconnus = vrai, ;
-              collisions = vrai, types = vrai, projet = "", gauchemasque = faux, basmasque = faux}
+              collisions = vrai, types = vrai, projet = "", gauchemasque = faux, basmasque = faux, ;
+              assistantmodele = "", assistantlora = "", assistantcontexte = 8192, assistantmoteur = "gguf", ;
+              assistantserveur = "", assistantserveurmodele = "", assistantmlxmodele = "", assistantmlxadaptateur = "", ;
+              assistantmlxdossier = ""}
   locale p = FICHIER_REGLAGES()
   si fichier.existe(p)
     essayer
@@ -378,6 +395,8 @@ retourner
 
 procedure FERMETURE(ev)
   ENREGISTRER_SESSION()
+  SERVEUR_ARRETER()                && mlx_lm.server démarré par l'atelier
+  MLX_ARRETER()
   reglages.gauchemasque = ensembles.gauche.masque
   reglages.basmasque = ensembles.bas.masque
   ECRIRE_REGLAGES()

@@ -387,6 +387,12 @@ proc setProp(L: Interp, c: UiCtl, key: string, v: Value) =
   of "infobulle":
     let txt = L.tostr(v)
     setVia(c, id.tooltip, tooltip, txt, key)
+  of "retourligne":
+    let b = truthy(v)
+    withControl(c.id, Control, obj):
+      if obj of Edit: Edit(obj).wrap = b
+      else: unsupported(key)
+    requestRedraw(c.id)
   of "icone":
     let txt = L.tostr(v)
     withControl(c.id, Control, obj):
@@ -481,6 +487,12 @@ proc getProp(L: Interp, c: UiCtl, key: string): Value =
   of "etat": strV(stateName(id))
   of "actif": boolV(stateName(id) == "actif")
   of "infobulle": gTooltip(id)
+  of "retourligne":
+    var r = false
+    readControl(c.id, Control, obj):
+      if obj of Edit: r = Edit(obj).wrap
+      else: unsupported(key)
+    boolV(r)
   of "nom": gName(id)
   of "x": gX(id)
   of "y": gY(id)
@@ -2567,7 +2579,11 @@ proc openInterface(L: Interp): Value =
     let o = optsArg(a, 1)
     let txt = if arg(a, 1).kind == vkStr: a[0].s else: optField(o, "texte", "")
     var e: Control
-    if optField(o, "multiligne", false): e = newMultilineEdit(txt)
+    if optField(o, "multiligne", false):
+      # multiligne : retour à la ligne automatique sauf retourligne = faux
+      let ed = newEdit(txt, multiline = true, placeholder = optField(o, "indication", ""))
+      ed.wrap = optField(o, "retourligne", true)
+      e = ed
     else:
       e = newEdit(txt, placeholder = optField(o, "indication", ""),
                   inputKind = (if optField(o, "motdepasse", false): ikPassword else: ikText))
@@ -2945,7 +2961,7 @@ const uiDocs = [
   "toile:frappes()", "Saisies au clavier en attente, dans l'ordre de frappe (la file est vidée) : liste de {genre, texte, touche, modificateurs, repetition} ; genre « texte » (caractères tapés), « touche » (touche enfoncée) ou « collage » (Cmd/Ctrl+V : texte du presse-papiers). À appeler depuis sursaisie et surtouchebas : le premier gestionnaire traite tout, dans l'ordre.",
   "toile:zonesaisie(x, y, [largeur], [hauteur])", "Position du curseur de saisie (coordonnées de la scène) : le système y place la fenêtre de composition (accents, méthodes de saisie).",
   "toile:pressepapiers([texte])", "Comme interface.pressepapiers : copie un texte, ou renvoie le contenu du presse-papiers.",
-  "interface.saisie(texte | {texte=, indication=, multiligne=, motdepasse=})", "Champ de saisie (motdepasse = vrai : caractères masqués, copie interdite).",
+  "interface.saisie(texte | {texte=, indication=, multiligne=, retourligne=, motdepasse=})", "Champ de saisie (motdepasse = vrai : caractères masqués, copie interdite ; multiligne : retour à la ligne automatique, sauf retourligne = faux ; propriété .retourligne).",
   "interface.cases(option, ...)", "Cases à cocher ; valeur = masque de bits.",
   "interface.radio(option, ...)", "Boutons radio ; valeur = index choisi ; horizontal = vrai : sur une ligne.",
   "interface.liste([multi])", "Liste.", "interface.combo(élément, ...)", "Liste déroulante.",

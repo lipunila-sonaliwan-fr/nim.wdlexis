@@ -131,6 +131,7 @@ procedure PAUSE_DEMANDEE
 retourner
 
 procedure ARRETER
+  MLX_ARRETER()                    && entraînement MLX (assistant_mlx.prg)
   si execution <> nul et execution:actif()
     execution:arreter()
     etat.libelle = "Arrêt demandé…"
@@ -394,6 +395,10 @@ retourner
 
 && touches du débogueur valables partout (l'éditeur les traite déjà lui-même)
 procedure TOUCHE_FENETRE(ev)
+  si ev.touche = 105 et CB_CTRL(ev)       && Ctrl+I : assistant (y compris depuis l'éditeur)
+    ASSIST_MODE_ET_AFFICHER(1)
+    retourner
+  finsi
   si ev.id = ed
     retourner
   finsi

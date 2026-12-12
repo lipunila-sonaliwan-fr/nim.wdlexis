@@ -39,6 +39,9 @@ retourner { ;
                  "Problèmes - Console - ... : fenêtre dédiée", ;
                  "Projet - Structure - ... : afficher / masquer", ;
                  "Projet - Structure - ... : fenêtre dédiée"}}, ;
+  {"Assistant", {"Ouvrir l'assistant (Ctrl+I)", "Expliquer la sélection", "Corriger la sélection", "-", ;
+                 "Choisir le modèle…", "Fermer le serveur MLX", "-", ;
+                 "Construire le corpus d'entraînement…", "Spécialiser le modèle (LoRA)…"}}, ;
   {"Aide", {"Raccourcis clavier", "Référence des fonctions et paquets", "À propos"}}}
 
 procedure CONSTRUIRE_MENUS(m)
@@ -232,13 +235,31 @@ procedure MENU(ev)
     BASCULER_COLLISIONS()
   cas choix = "Contrôler les types déclarés"
     BASCULER_TYPES()
+  && Assistant
+  cas commencepar(choix, "Ouvrir l'assistant")
+    ASSIST_MODE_ET_AFFICHER(1)
+  cas choix = "Expliquer la sélection"
+    ASSIST_MODE_ET_AFFICHER(2)
+    ASSIST_GENERER(nul)
+  cas choix = "Corriger la sélection"
+    ASSIST_MODE_ET_AFFICHER(3)
+    ASSIST_GENERER(nul)
+  cas choix = "Choisir le modèle…"
+    ASSIST_CHOISIR_MODELE(nul)
+  cas choix = "Fermer le serveur MLX"
+    SERVEUR_ARRETER()
+    etat.libelle = "Serveur MLX arrêté"
+  cas choix = "Construire le corpus d'entraînement…"
+    CORPUS_DIALOGUE()
+  cas choix = "Spécialiser le modèle (LoRA)…"
+    LORA_DIALOGUE()
   && Aide
   cas choix = "Raccourcis clavier"
     ui.alerte(RACCOURCIS(), "information", "Raccourcis clavier")
   cas choix = "Référence des fonctions et paquets"
     AFFICHER_OUTILS(3)
   cas choix = "À propos"
-    ui.alerte("wdlexis+ [S]tudio 2.2.7\nAtelier du langage Lexis+\n" +
+    ui.alerte("wdlexis+ [S]tudio 2.2.8\nAtelier du langage Lexis+\n" +
               "Développez naturellement vos applications métier\n\n" +
               "Tous droits réservés 2026 - Jean-Marc QUÉRÉ\n" +
               "⛶ https://sonaliwan.fr  ✉ metalab (at) sonaliwan.fr\n" +
@@ -255,6 +276,7 @@ fonction RACCOURCIS()
     "Tab / Maj+Tab indenter, désindenter      Ctrl+B commenter / décommenter (&&)", ;
     "Ctrl+Espace complétion                   Ctrl+ + / - / 0 taille de la police", ;
     "F12 ou Ctrl+clic aller à la définition   Maj+F12 lister les usages", ;
+    "Ctrl+I assistant (demande en français)   Ctrl+Entrée dans la demande : envoyer", ;
     "Ctrl+Maj+F formater le document          Ctrl+Tab document suivant", ;
     "Survol d'un nom : infobulle (définition, type, documentation)", ;
     "", ;

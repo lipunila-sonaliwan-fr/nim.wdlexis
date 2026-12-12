@@ -2,7 +2,7 @@
 # Basic controls: Label, Button, Check Box, Radio Button, Edit, Spin, Progress Bar,
 # Slider, Range Slider, Scrollbar, Rating, Shape, Image, Bar Code,
 # and containers: Cell, Tab, Splitter, Toolbar.
-import std/[math, strutils, unicode]
+import std/[math, strutils, unicode, hashes]
 import ../sdl3, core, imageload, icons
 
 # shared drawing helpers
@@ -357,6 +357,10 @@ type
     followCursor: bool
     barDrag: bool           # multiligne : ascenseur saisi.
     barOffset: float
+    wrap*: bool             # multiligne : retour à la ligne automatique (lignes visuelles).
+    wrapKey: Hash           # cache des lignes visuelles : texte et largeur
+    wrapW: float
+    wrapLines: seq[tuple[a, b: int]]
 
 proc newEdit*(text = "", inputKind = ikText, multiline = false, placeholder = ""): Edit =
   result = Edit(text: text, inputKind: inputKind, multiline: multiline, placeholder: placeholder)
@@ -376,24 +380,71 @@ proc nextRune*(s: string, i: int): int =
 proc displayed(c: Edit, s: string): string =
   if c.inputKind == ikPassword: "*".repeat(s.runeLen) else: s
 
-proc lineRanges(c: Edit): seq[tuple[a, b: int]] =
-  var a = 0
-  if c.multiline:
-    for i in 0 ..< c.text.len:
-      if c.text[i] == '\n':
-        result.add((a, i))
-        a = i + 1
-  result.add((a, c.text.len))
-
-proc lineOf(ls: seq[tuple[a, b: int]], pos: int): int =
-  for i, l in ls:
-    if pos >= l.a and pos <= l.b: return i
-  ls.high
-
 proc textArea(c: Edit): Rect =
   let r = c.rect
   if c.multiline: rect(r.x + 6, r.y + 4, max(0.0, r.w - 12 - ScrollBarSize - c.rightMargin), max(0.0, r.h - 8))
   else: rect(r.x + 8, r.y + 2, max(0.0, r.w - 16 - c.rightMargin), max(0.0, r.h - 4))
+
+proc wrapLine(c: Edit, d: Drawing, a, e: int, w: float, res: var seq[tuple[a, b: int]]) =
+  ## Coupe la ligne [a, e) en lignes visuelles de largeur w au plus, aux espaces ;
+  ## un mot plus large que w est coupé entre deux caractères.
+  if a >= e or d.textWidth(c.text[a ..< e]) <= w:
+    res.add((a, e))
+    return
+  var s = a
+  while s < e:
+    var lastFit = -1
+    var i = s
+    while i < e:
+      var j = i
+      while j < e and c.text[j] != ' ': j = nextRune(c.text, j)
+      while j < e and c.text[j] == ' ': inc j
+      if d.textWidth(c.text[s ..< j].strip(leading = false, chars = {' '})) <= w:
+        lastFit = j
+        i = j
+      else: break
+    if lastFit > s:
+      res.add((s, lastFit))
+      s = lastFit
+    else:
+      var q = nextRune(c.text, s)
+      while q < e:
+        let q2 = nextRune(c.text, q)
+        if d.textWidth(c.text[s ..< q2]) > w: break
+        q = q2
+      res.add((s, q))
+      s = q
+
+proc lineRanges(c: Edit): seq[tuple[a, b: int]] =
+  ## Lignes affichées : lignes du texte, coupées si le retour à la ligne est actif.
+  let wrapping = c.multiline and c.wrap and c.win != nil and c.win.drawing != nil and c.textArea.w > 20
+  if wrapping:
+    let w = c.textArea.w - 2
+    let k = hash(c.text) !& hash(c.text.len)
+    if k == c.wrapKey and w == c.wrapW and c.wrapLines.len > 0: return c.wrapLines
+  var a = 0
+  var hard: seq[tuple[a, b: int]]
+  if c.multiline:
+    for i in 0 ..< c.text.len:
+      if c.text[i] == '\n':
+        hard.add((a, i))
+        a = i + 1
+  hard.add((a, c.text.len))
+  if not wrapping: return hard
+  let d = c.win.drawing
+  let w = c.textArea.w - 2
+  for l in hard: c.wrapLine(d, l.a, l.b, w, result)
+  c.wrapKey = hash(c.text) !& hash(c.text.len)
+  c.wrapW = w
+  c.wrapLines = result
+
+proc lineOf(ls: seq[tuple[a, b: int]], pos: int): int =
+  for i, l in ls:
+    if pos >= l.a and pos <= l.b:
+      # fin d'une ligne coupée (sans saut de ligne) : le curseur va au début de la suivante
+      if pos == l.b and i < ls.high and ls[i + 1].a == l.b and l.b > l.a: continue
+      return i
+  ls.high
 
 proc contentH(c: Edit, t: Theme): float = float(c.lineRanges.len) * t.lineHeight
 
@@ -492,9 +543,11 @@ method draw*(c: Edit, d: Drawing, t: Theme) =
   let ls = c.lineRanges
   let li = lineOf(ls, c.cursor)
   let cx = d.textWidth(c.displayed(c.text[ls[li].a ..< c.cursor]))
-  if c.followCursor:
+  if c.multiline and c.wrap: c.scrollX = 0
+  elif c.followCursor:
     if cx - c.scrollX > z.w - 2: c.scrollX = cx - z.w + 2
     if cx - c.scrollX < 0: c.scrollX = cx
+  if c.followCursor:
     if c.multiline:
       let cy = float(li) * lh
       if cy + lh - c.scrollY > z.h: c.scrollY = cy + lh - z.h
@@ -503,7 +556,20 @@ method draw*(c: Edit, d: Drawing, t: Theme) =
   d.pushClip(z)
   let col = textColor(c, t)
   if c.text.len == 0 and c.placeholder.len > 0:
-    d.text(z.x, c.lineY(t, z, 0) + (lh - th) / 2, c.placeholder, t.textSecondary)
+    if c.multiline and c.wrap:
+      # indication coupée aux espaces, comme le texte
+      var ligne = ""
+      var n = 0
+      for mot in c.placeholder.split(' '):
+        let essai = (if ligne.len == 0: mot else: ligne & " " & mot)
+        if ligne.len > 0 and d.textWidth(essai) > z.w - 2:
+          d.text(z.x, c.lineY(t, z, n) + (lh - th) / 2, ligne, t.textSecondary)
+          inc n
+          ligne = mot
+        else: ligne = essai
+      if ligne.len > 0: d.text(z.x, c.lineY(t, z, n) + (lh - th) / 2, ligne, t.textSecondary)
+    else:
+      d.text(z.x, c.lineY(t, z, 0) + (lh - th) / 2, c.placeholder, t.textSecondary)
   let (sa, sb) = c.selectionBounds
   for i, l in ls:
     let y = c.lineY(t, z, i)
