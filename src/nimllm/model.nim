@@ -9,7 +9,7 @@
 #
 # Plusieurs contextes peuvent partager le même modèle.
 
-import std/[math, tables, strutils, os, times]
+import std/[math, tables, strutils, os, times, atomics]
 import gguf, quant, tokenizer, parallel
 
 type
@@ -80,6 +80,7 @@ type
     evalTokens*: int
 
   ModelError* = object of CatchableError
+  LlmInterrupted* = object of ModelError   ## calcul interrompu par requestLlmStop()
 
 #
 # Matrices quantifiées
@@ -317,6 +318,21 @@ proc reset*(ctx: LlmContext) =
   # Vide le cache (nouvelle conversation).
   ctx.tokens.setLen(0)
 
+# interruption : chaque demande d'arrêt fait avancer un compteur ; un calcul s'arrête
+# dès que le compteur n'a plus la valeur qu'il avait à son début.
+var llmStopEpoch: Atomic[int]
+
+proc requestLlmStop*() =
+  ## Interrompt les calculs en cours (lecture du prompt, génération), quel que soit
+  ## le fil qui les mène ; les calculs lancés ensuite ne sont pas concernés.
+  llmStopEpoch.atomicInc()
+
+proc llmEpoch*(): int = llmStopEpoch.load()
+
+template checkStop(e: int) =
+  if llmStopEpoch.load(moRelaxed) != e:
+    raise newException(LlmInterrupted, "calcul interrompu")
+
 proc truncate*(ctx: LlmContext; n: int) =
   # Ne garde que les `n` premiers tokens du cache.
   if n < ctx.tokens.len: ctx.tokens.setLen(max(0, n))
@@ -398,7 +414,9 @@ proc ua(s: var seq[float32]; off = 0): ptr UncheckedArray[float32] {.inline.} =
   cast[ptr UncheckedArray[float32]](addr s[off])
 
 proc evalBatch(ctx: LlmContext; toks: openArray[int]; wantAll: bool;
-               allLogits: var seq[float32]) =
+               allLogits: var seq[float32]; epoch = -1) =
+  # epoch >= 0 : interruptible entre deux couches (le cache n'est validé qu'à la fin,
+  # une interruption le laisse donc dans son état précédent).
   let m = ctx.model
   let c = m.cfg
   let B = toks.len
@@ -414,6 +432,7 @@ proc evalBatch(ctx: LlmContext; toks: openArray[int]; wantAll: bool;
       raise newException(ModelError, "identifiant de token invalide : " & $id)
     dequantRow(m.tokEmb.typ, m.tokEmb.rowPtr(id), addr ctx.x[b*c.dim], c.dim)
   for l in 0 ..< c.nLayers:
+    if epoch >= 0: checkStop(epoch)
     let L = m.layers[l]
     # attention.
     for b in 0 ..< B:
@@ -479,11 +498,12 @@ proc eval*(ctx: LlmContext; toks: openArray[int]; allLogits = false): seq[float3
   if ctx.tokens.len + toks.len > ctx.nCtx:
     raise newException(ModelError, "contexte plein (" & $ctx.nCtx & " tokens)")
   let t0 = epochTime()
+  let ep = llmEpoch()
   var all: seq[float32]
   var i = 0
   while i < toks.len:
     let n = min(ctx.nBatch, toks.len - i)
-    ctx.evalBatch(toks[i ..< i+n], allLogits, all)
+    ctx.evalBatch(toks[i ..< i+n], allLogits, all, ep)
     i += n
   ctx.evalTime += epochTime() - t0
   ctx.evalTokens += toks.len

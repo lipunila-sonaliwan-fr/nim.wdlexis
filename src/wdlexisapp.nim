@@ -31,11 +31,12 @@ when defined(wdlxGui):
 else:
   import paquets/tous_sans_interface
 import lexis/api
+import wdgpath   # Windows : DLL cherchées aussi dans winOS (OpenSSL...)
 from lexis/lexer import SyntaxError
 from lexis/fonctions import toJsonNode, fromJsonNode
 import lexis/[astbin, embarque]
 
-const WdlxVersion* = "2.2.8"
+const WdlxVersion* = "2.2.9"
 
 proc wdlx_bundle_data(): ptr UncheckedArray[uint8] {.importc, cdecl.}
 proc wdlx_bundle_size(): csize_t {.importc, cdecl.}

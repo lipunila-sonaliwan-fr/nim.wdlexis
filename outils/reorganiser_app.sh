@@ -66,7 +66,7 @@ fusionne() {      # $1 nom de dossier
   fi
 }
 for d in rtc linOS macOS winOS ttf LICENCES models; do fusionne "$d"; done
-for f in "$M"/*.dll "$M"/*.so "$M"/*.dylib "$M/LICENCE.md"; do
+for f in "$M"/*.dll "$M"/*.so "$M"/*.dylib "$M/LICENCE.md" "$M/ttf.7z" "$M/LICENCES.7z"; do
   [ -f "$f" ] && mv "$f" "$R/"
 done
 

@@ -32,6 +32,7 @@ import ../lexis/sansfenetre
 from ../lexis/parser import parseChunk, Program
 import ../lexis/[astbin, embarque]
 import imagetools, archives
+import ../wd7z
 
 type
   AppType* = enum
@@ -287,7 +288,8 @@ proc saveSettings*(info: ProjectInfo, s: BuildSettings) =
 #
 
 proc chainRoot*(appDir: string): string =
-  # Dossier de la chaîne de génération (zig/, rtc/, linOS/ macOS/ winOS/, ttf/, LICENCES/, gen/).
+  # Dossier de la chaîne de génération (zig/, rtc/, linOS/ macOS/ winOS/, ttf/ ou ttf.7z,
+  # LICENCES/ ou LICENCES.7z, gen/).
   # Dans un paquet macOS, les données sont dans Contents/Resources et les exécutables
   # dans Contents/MacOS (règle de signature d'Apple) ; ailleurs : à côté de l'exécutable.
   let a = appDir.normalizedPath
@@ -1280,7 +1282,10 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
           if f.kind in {pcFile, pcLinkToFile} and isLibFor(extractFilename(f.path), t):
             copyFile(f.path, base / extractFilename(f.path))
             inc nlibs
-        if dirExists(croot / "ttf"):
+        if fileExists(croot / "ttf.7z"):
+          copyFile(croot / "ttf.7z", base / "ttf.7z")    # décompressée au premier lancement
+          hooks.log(lgOutput, "polices : ttf.7z")
+        elif dirExists(croot / "ttf"):
           discard copyTree(croot / "ttf", base / "ttf")
           hooks.log(lgOutput, "polices : ttf/")
         if nlibs > 0: hooks.log(lgOutput, $nlibs & " bibliothèque(s) : " & osDir & "/")
@@ -1298,8 +1303,11 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
       # wdlexisgen de la cible à côté de son exécutable.
       if s.embedChain:
         var nf = 0
-        for d in ["zig", "rtc", "gen", "linOS", "macOS", "winOS", "ttf", "LICENCES"]:
+        for d in ["zig", "rtc", "gen", "linOS", "macOS", "winOS", "ttf", "ttf.7z", "LICENCES", "LICENCES.7z"]:
           if dirExists(croot / d): nf += copyTree(croot / d, base / d)
+          elif fileExists(croot / d):
+            copyFile(croot / d, base / d)
+            inc nf
         for f in walkDir(croot):
           let n = extractFilename(f.path)
           if f.kind in {pcFile, pcLinkToFile} and (n == "LICENCE.md" or isLibFor(n, tgLinuxX64) or
@@ -1331,10 +1339,20 @@ proc build*(info: ProjectInfo, s: BuildSettings, appDir: string, hooks: BuildHoo
           let cible = (if s.appType == atGraphique: stage / (bundleName(info, s) & ".app") else: stage / exeRel)
           if signMac(cible, ident, work / "signature", hooks.log) and ident.len == 0:
             hooks.log(lgOutput, extractFilename(cible) & " signé (signature locale ad hoc)")
-      # licences (à embarquer).
-      if dirExists(croot / "LICENCES"):
+      # licences (à embarquer) : archive LICENCES.7z de la chaîne, extraite dans le dossier
+      # LICENCES de la distribution (lisible sans outil), sinon le dossier LICENCES.
+      var licOk = false
+      if fileExists(croot / "LICENCES.7z"):
+        try:
+          let n = extract7z(croot / "LICENCES.7z", stage / "LICENCES")
+          licOk = true
+          hooks.log(lgOutput, "licences : " & $n & " fichier(s) de LICENCES.7z")
+        except CatchableError as e:
+          hooks.log(lgWarning, "LICENCES.7z illisible (" & e.msg & ")")
+      if not licOk and dirExists(croot / "LICENCES"):
         discard copyTree(croot / "LICENCES", stage / "LICENCES")
       if fileExists(croot / "LICENCE.md"):
+        createDir(stage / "LICENCES")
         copyFile(croot / "LICENCE.md", stage / "LICENCES" / "wdlexis-LICENCE.md")
       # selon le type...
       case s.appType

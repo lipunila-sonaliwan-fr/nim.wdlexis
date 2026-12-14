@@ -385,7 +385,7 @@ proc generationDialog*(root, mainRel: string, theme: Theme, appDir = getAppDir()
                                           (if g.s.dist == dmArchive: 1 else: 0)))
     g.rbDist = rd.id
     let cl = body.addChild(newCheckBox("Intégrer les bibliothèques requises", g.s.bundleLibs))
-    cl.tooltip = "Dossier linOS, macOS ou winOS (selon la cible), bibliothèques à côté de wdlexis+ et dossier ttf"
+    cl.tooltip = "Dossier linOS, macOS ou winOS (selon la cible), bibliothèques à côté de wdlexis+ et polices (dossier ttf ou archive ttf.7z)"
     g.cbLibs = cl.id
 
     var extra = "Paquets utilisés : " & (if info.packages.len > 0: info.packages.join(", ") else: "aucun")

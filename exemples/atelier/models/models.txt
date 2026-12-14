@@ -1,0 +1,16 @@
+Modèles GGUF utilisables par cette application
+-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+- llama-3.2-1b-instruct-q4_k_m.gguf (770.273 MiB)
+
+Emplacements indiqués :
+- llama-3.2-1b-instruct-q4_k_m.gguf : https://huggingface.co/hugging-quants/Llama-3.2-1B-Instruct-Q4_K_M-GGUF
+
+Placez le ou les fichiers .gguf dans ce dossier « models ».
+
+-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+Les modèles sont disponibles sur https://huggingface.co .
+Il convient d'y créer un compte pour pouvoir les télécharger et de ne les
+utiliser que dans le cadre de leur licence respective, uniquement après avoir
+déclaré la nature de leur usage dans le projet, accepté leur licence respective
+et obtenu l'accord de leurs propriétaires.

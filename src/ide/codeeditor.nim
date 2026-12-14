@@ -18,7 +18,7 @@
 # Signaux émis (evSelection, ev.text) : "pos:L:C", "doc:UID", "bp:UID",
 # "cmd:<nom>[:arg]" ; evChange (ev.text = "edit") quand le texte change.
 import std/[strutils, unicode, tables, os, math, sequtils, streams, sets, algorithm]
-import ../sdl3
+import ../sdl3, ../wdgpath
 import ../wdgui
 import lexistok, sqltok, mdtok, langdocs, lexislint, gentok
 import compat except KHome, KEnd
@@ -162,9 +162,7 @@ const
 
 # colors
 proc monoFonts(): seq[string] =
-  var env = getEnv("WDGUI_PATH")
-  env = if env.len > 0 and dirExists(env): env else: "."
-  env &= "/ttf/JuliaMono-Regular.ttf"
+  let env = ttfDir() / "JuliaMono-Regular.ttf"
   return @[ env,
             "/System/Library/Fonts/SFNSMono.ttf", "/System/Library/Fonts/Menlo.ttc",
             "/System/Library/Fonts/Monaco.ttf",

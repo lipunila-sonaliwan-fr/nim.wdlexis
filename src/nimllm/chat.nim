@@ -195,7 +195,14 @@ proc generate*(ctx: LlmContext; prompt: seq[int]; opts: GenOptions;
     raise newException(ChatError, "le prompt (" & $prompt.len &
       " tokens) dépasse le contexte (" & $ctx.nCtx & ")")
   result.promptTokens = prompt.len
-  var logits = ctx.evalPrompt(prompt)
+  let ep = llmEpoch()
+  var logits: seq[float32]
+  try:
+    logits = ctx.evalPrompt(prompt)
+  except LlmInterrupted:
+    result.stopReason = srCallback
+    result.seconds = epochTime() - t0
+    return
   var pending = ""
   var emitted = 0
   result.stopReason = srMaxTokens
@@ -236,7 +243,12 @@ proc generate*(ctx: LlmContext; prompt: seq[int]; opts: GenOptions;
       result.stopReason = srStopString; break
     if ctx.nPast >= ctx.nCtx:
       result.stopReason = srContextFull; break
-    logits = ctx.eval([id])
+    if llmEpoch() != ep:
+      result.stopReason = srCallback; break
+    try:
+      logits = ctx.eval([id])
+    except LlmInterrupted:
+      result.stopReason = srCallback; break
   if opts.onToken != nil and emitted < result.raw.len and result.stopReason != srCallback:
     discard opts.onToken(result.raw[emitted .. ^1])
   result.completionTokens = outToks.len

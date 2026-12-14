@@ -483,6 +483,10 @@ proc openLlm(L: Interp): Value =
         u.m.close()
     @[v]
   m.fn "version", proc (L: Interp, a: seq[Value]): seq[Value] = @[strV(nimllmVersion)]
+  m.fn "interrompre", proc (L: Interp, a: seq[Value]): seq[Value] =
+    ## Interrompt les calculs en cours, depuis n'importe quel fil (bouton « Arrêter »).
+    requestLlmStop()
+    @[]
   m.fn "fils", proc (L: Interp, a: seq[Value]): seq[Value] =
     if arg(a, 1).kind != vkNil: setThreads(int(L.checkInt(a, 1, "fils")))
     @[intV(numThreads())]
@@ -546,6 +550,7 @@ registerPackage PackageDef(name: "llm", open: openLlm,
   docs: docs("llm", [
     "llm.charger(chemin, {fils=0, verbeux=faux})", "Charge un modèle GGUF (fichier « mappé » : quasi instantané) ; renvoie un modèle.",
     "llm.version()", "Version de la bibliothèque nimllm.",
+    "llm.interrompre()", "Interrompt les questions et générations en cours (depuis un autre gestionnaire, un bouton « Arrêter » par exemple) ; la réponse interrompue a arret = « interrompu ». Appelé aussi à la fermeture de l'application.",
     "llm.fils([n])", "Nombre de fils de calcul (0 = tous les cœurs) ; renvoie le nombre utilisé.",
     "llm.échantillonnage([table])", "Réglages d'échantillonnage par défaut (complétés par la table) : temperature, topk, topp, minp, repetition, fenetre, presence, frequence, graine, biais.",
     "llm.glouton([table])", "Réglages du décodage glouton (déterministe).",

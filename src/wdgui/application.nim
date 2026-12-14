@@ -7,7 +7,7 @@
 # * The dispatcher thread POPS events; each pop starts a dedicated thread
 #   (default mode) that calls the window handler for the target, then for each
 #   parent up to the window, unless `ev.stopPropagation()` was called.
-import std/[atomics, typedthreads, locks]
+import std/[atomics, typedthreads, locks, times, os]
 import ../sdl3, core
 
 type
@@ -83,6 +83,31 @@ proc worker(ev: Event) {.thread.} =
         if f != nil and f of Window: Window(f).closeWaiting = false
       wakeUI()
 
+var quitHooks: seq[proc () {.nimcall, gcsafe.}]
+var dispatchDone: Atomic[bool]
+const QuitGrace = 3.0   ## secondes laissées aux gestionnaires en cours à la fermeture
+
+proc onApplicationQuit*(p: proc () {.nimcall, gcsafe.}) =
+  ## Procédure appelée quand la dernière fenêtre se ferme, avant d'attendre les
+  ## gestionnaires encore actifs (sert à interrompre un long calcul, l'IA par exemple).
+  quitHooks.add p
+
+proc reapWithin(activeThreads: var seq[ptr Thread[Event]], seconds: float) =
+  # Fermeture : attend les gestionnaires au plus `seconds`, puis abandonne ceux qui
+  # tournent encore (le processus se termine juste après).
+  let t1 = epochTime() + seconds
+  while true:
+    var i = 0
+    while i < activeThreads.len:
+      if not running(activeThreads[i][]):
+        joinThread(activeThreads[i][])
+        deallocShared(activeThreads[i])
+        activeThreads.del(i)
+      else:
+        inc i
+    if activeThreads.len == 0 or epochTime() >= t1: break
+    sleep(10)
+
 proc reap(activeThreads: var seq[ptr Thread[Event]], waitAll: bool) =
   var i = 0
   while i < activeThreads.len:
@@ -110,7 +135,8 @@ proc dispatchLoop() {.thread.} =
       let th = cast[ptr Thread[Event]](allocShared0(sizeof(Thread[Event])))
       createThread(th[], worker, ev)     # thread dedicated to this event.
       activeThreads.add th
-    reap(activeThreads, true)
+    reapWithin(activeThreads, QuitGrace)
+  dispatchDone.store(true)
 
 var spawned {.threadvar.}: seq[ptr Thread[Event]]
 
@@ -654,14 +680,22 @@ proc uiLoop() {.thread.} =
     SDL_Quit()
 
 proc stopDispatcher() =
+  # Les gestionnaires encore actifs sont prévenus (onApplicationQuit) puis attendus
+  # quelques secondes au plus : une fenêtre fermée pendant un long calcul ne fige plus
+  # l'application.
+  for h in quitHooks:
+    try: h() except CatchableError: discard
   eventQueue.send(Event(kind: evNone, id: ControlId(-1)))
-  joinThread(dispatchThread)
+  let t1 = epochTime() + QuitGrace + 1.0
+  while not dispatchDone.load() and epochTime() < t1: sleep(10)
+  if dispatchDone.load(): joinThread(dispatchThread)
 
 proc runApplication*() =
   # Starts the interface: the UI loop runs on the calling thread (mandatory on macOS:
   # call it from the main thread); the dispatcher runs on its own thread.
   # Returns when every window is closed or after `quitApplication()`.
   quitFlag.store(false)
+  dispatchDone.store(false)
   createThread(dispatchThread, dispatchLoop)
   uiLoop()
   stopDispatcher()
@@ -674,6 +708,7 @@ proc runApplicationInBackground*() =
     runApplication()
   else:
     quitFlag.store(false)
+    dispatchDone.store(false)
     createThread(dispatchThread, dispatchLoop)
     createThread(uiThread, uiLoop)
 

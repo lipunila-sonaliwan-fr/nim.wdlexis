@@ -1356,7 +1356,7 @@ en C** pour chaque cible (dossier `rtc/`).
 | Icône de l'application | (type *Graphique*) une image PNG, JPEG, BMP, GIF ou TGA ; le cadre carré choisit la partie retenue (glisser le cadre, molette ou poignée du coin pour la taille, flèches du clavier). |
 | Générer un exécutable pour | Linux x64, Linux arm64, macOS x64, macOS Mx (Apple Silicon), Windows x64, Windows arm64. |
 | Distribution | *Fichiers dans un dossier* ou *Archive* : `.zip` pour Windows, `.tar.gz` pour Linux et macOS, rangée dans le dossier `distribution/` du projet. |
-| Intégrer les bibliothèques requises | copie dans la distribution le dossier `linOS/`, `macOS/` ou `winOS/` de wdlexis+ (selon la cible ; un sous-dossier `x64/` ou `arm64/` est préféré s'il existe), les bibliothèques posées à côté de l'exécutable de wdlexis+ et le dossier `ttf/`. Une bibliothèque d'une autre architecture que la cible est signalée en orange. |
+| Intégrer les bibliothèques requises | copie dans la distribution le dossier `linOS/`, `macOS/` ou `winOS/` de wdlexis+ (selon la cible ; un sous-dossier `x64/` ou `arm64/` est préféré s'il existe), les bibliothèques posées à côté de l'exécutable de wdlexis+ et les polices (archive `ttf.7z` si elle existe, sinon dossier `ttf/`). Une bibliothèque d'une autre architecture que la cible est signalée en orange. |
 
 **[Sauver]** enregistre ces choix dans le projet (`.wdlexis/application.ini`) ;
 **[Annuler]** ferme la boîte ; **[Compiler]** lance la génération : l'onglet

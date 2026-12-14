@@ -353,10 +353,9 @@ proc refreshTexture(c: VectorCanvas, d: Drawing) =
   let w = int(ceil(vx1 - vx0))
   let h = int(ceil(vy1 - vy0))
   if w <= 0 or h <= 0: return
-  var ras = newRaster(w, h)
   let m: Affine = [c.zoom, 0, 0, c.zoom, ax - floor(vx0), ay - floor(vy0)]
-  renderScene(c.scene, ras, m, skip)
-  uploadRaster(d, c.tex, c.texW, c.texH, w, h, ras.toRgba8)
+  # rendu réparti sur les cœurs (bandes horizontales)
+  uploadRaster(d, c.tex, c.texW, c.texH, w, h, renderRgba8(c.scene, w, h, m, skip))
   c.texKey = key
   c.texX = floor(vx0)
   c.texY = floor(vy0)

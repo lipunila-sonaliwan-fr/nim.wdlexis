@@ -18,7 +18,7 @@
 # Le module ne dépend d'aucun contrôle : la toile (vcanvas), la vue Markdown, le paquet
 # dessin (vignettes, vectorisation) et le paquet publication (PDF) l'utilisent.
 
-import std/[strutils, math, tables, algorithm, os, locks, sets, base64, sequtils, times, unicode]
+import std/[strutils, math, tables, algorithm, os, locks, sets, base64, sequtils, times, unicode, typedthreads, cpuinfo]
 import ../sdl3, ../wdgpath
 import ../ide/[imagedecode, imagepure]
 
@@ -419,8 +419,7 @@ var fontDirs* {.global.}: seq[string]      # dossiers supplémentaires (polices 
 proc fontDirList(): seq[string] =
   {.cast(gcsafe).}:
     result = fontDirs
-  result.add wdguiBase("ttf/Poppins-Regular.ttf") / "ttf"
-  result.add wdguiBase("ttf/JuliaMono-Regular.ttf") / "ttf"
+  result.add ttfDir()                       # dossier ttf ou archive ttf.7z
   result.add getAppDir() / "ttf"
 
 proc findFont(file: string): string =
@@ -858,11 +857,35 @@ proc fillPolys*(r: var Raster, polys: seq[seq[FPoint]], paint: Paint, evenOdd = 
   let xb = min(r.w - 1, int(ceil(maxX)))
   if xb < xa: return
   edges.sort(proc (a, b: Edge): int = cmp(a.y0, b.y0))
-  var cov = newSeq[float32](xb - xa + 2)
+  # couverture : les pixels de bord reçoivent leur part exacte (cov), l'intérieur d'un
+  # segment est noté par différences (acc : +inv au début, -inv à la fin) puis cumulé
+  # une seule fois par ligne ; un grand aplat ne coûte plus qu'un passage par ligne
+  var cov = newSeq[float32](xb - xa + 3)
+  var acc = newSeq[float32](xb - xa + 3)
   var active: seq[int]
   var next = 0
   var xs: seq[(float, int)]
   let inv = float32(1.0 / SubLines.float)
+  let uni = paint.kind == pkSolid
+  let uc = paint.c1
+  let ua = float32(clamp(uc.a * paint.opacity, 0, 1))
+  let ur = float32(uc.r)
+  let ug = float32(uc.g)
+  let ub = float32(uc.b)
+  # dégradé linéaire : t avance d'un pas constant le long de la ligne
+  let lin = paint.kind == pkLinear
+  let gdx = paint.x2 - paint.x1
+  let gdy = paint.y2 - paint.y1
+  let gL2 = max(1e-9, gdx*gdx + gdy*gdy)
+  let c1r = float32(paint.c1.r)
+  let c1g = float32(paint.c1.g)
+  let c1b = float32(paint.c1.b)
+  let c1a = float32(paint.c1.a)
+  let dcr = float32(paint.c2.r - paint.c1.r)
+  let dcg = float32(paint.c2.g - paint.c1.g)
+  let dcb = float32(paint.c2.b - paint.c1.b)
+  let dca = float32(paint.c2.a - paint.c1.a)
+  let gop = float32(paint.opacity)
   for y in y0 .. y1:
     var rowMin = high(int)
     var rowMax = -1
@@ -881,7 +904,10 @@ proc fillPolys*(r: var Raster, polys: seq[seq[FPoint]], paint: Paint, evenOdd = 
         if sy >= e.y0: xs.add (e.x0 + (sy - e.y0) * e.slope, e.dir)
         inc k
       if xs.len < 2: continue
-      xs.sort(proc (a, b: (float, int)): int = cmp(a[0], b[0]))
+      if xs.len == 2:
+        if xs[1][0] < xs[0][0]: swap(xs[0], xs[1])
+      else:
+        xs.sort(proc (a, b: (float, int)): int = cmp(a[0], b[0]))
       var wind = 0
       for i in 0 ..< xs.len - 1:
         wind += (if evenOdd: 1 else: xs[i][1])
@@ -898,14 +924,50 @@ proc fillPolys*(r: var Raster, polys: seq[seq[FPoint]], paint: Paint, evenOdd = 
           cov[il - xa] += float32(rr - l) * inv
         else:
           cov[il - xa] += float32(il.float + 1 - l) * inv
-          for x in il + 1 ..< ir: cov[x - xa] += inv
+          if ir > il + 1:
+            acc[il + 1 - xa] += inv
+            acc[ir - xa] -= inv
           if ir <= xb: cov[ir - xa] += float32(rr - ir.float) * inv
     if rowMax >= rowMin:
+      var run = 0'f32
+      let base = y * r.w * 4
       for x in rowMin .. rowMax:
-        let c = cov[x - xa]
-        if c > 0:
-          r.blendPx(x, y, paint.paintAt(x.float + 0.5, y.float + 0.5), min(1.0, c.float) * paint.opacity)
-          cov[x - xa] = 0
+        run += acc[x - xa]
+        let c = cov[x - xa] + run
+        cov[x - xa] = 0
+        acc[x - xa] = 0
+        if c > 0.0001:
+          if uni:
+            let a = min(1'f32, c) * ua
+            if a <= 0.0005: continue
+            let o = base + x * 4
+            if a >= 0.9995:
+              r.px[o] = ur
+              r.px[o+1] = ug
+              r.px[o+2] = ub
+              r.px[o+3] = 1
+            else:
+              let ia = 1 - a
+              r.px[o] = ur * a + r.px[o] * ia
+              r.px[o+1] = ug * a + r.px[o+1] * ia
+              r.px[o+2] = ub * a + r.px[o+2] * ia
+              r.px[o+3] = a + r.px[o+3] * ia
+          elif lin:
+            var t = float32(((x.float + 0.5 - paint.x1) * gdx + (y.float + 0.5 - paint.y1) * gdy) / gL2)
+            if t < 0: t = 0
+            elif t > 1: t = 1
+            let a = min(1'f32, c) * (c1a + dca * t) * gop
+            if a <= 0.0005: continue
+            let o = base + x * 4
+            let ia = 1 - a
+            r.px[o] = (c1r + dcr * t) * a + r.px[o] * ia
+            r.px[o+1] = (c1g + dcg * t) * a + r.px[o+1] * ia
+            r.px[o+2] = (c1b + dcb * t) * a + r.px[o+2] * ia
+            r.px[o+3] = a + r.px[o+3] * ia
+          else:
+            r.blendPx(x, y, paint.paintAt(x.float + 0.5, y.float + 0.5), min(1.0, c.float) * paint.opacity)
+      # fin de segment au-delà du dernier pixel de la ligne
+      if rowMax + 1 - xa < acc.len: acc[rowMax + 1 - xa] = 0
 
 proc solid*(c: VColor, opacity = 1.0): Paint = Paint(kind: pkSolid, c1: c, opacity: opacity)
 
@@ -1088,16 +1150,30 @@ proc blendImage*(r: var Raster, img: RgbaImage, m: Affine, opacity: float) =
       if ca <= 0.001: continue
       r.blendPx(x, y, VColor(r: cr / ca, g: cg / ca, b: cb / ca, a: ca), opacity)
 
-proc toRgba8*(r: Raster): seq[uint8] =
-  ## Octets R, V, B, A (non prémultipliés).
-  result = newSeq[uint8](r.w * r.h * 4)
+proc toRgba8Into*(r: Raster, dest: ptr UncheckedArray[uint8], off: int) =
+  ## Octets R, V, B, A (non prémultipliés) écrits dans dest à partir de off ; les pixels
+  ## transparents ne sont pas écrits (tampon supposé à zéro).
   for i in 0 ..< r.w * r.h:
     let a = r.px[4*i+3]
     if a <= 0.0001: continue
-    result[4*i] = uint8(clamp(r.px[4*i] / a * 255 + 0.5, 0, 255))
-    result[4*i+1] = uint8(clamp(r.px[4*i+1] / a * 255 + 0.5, 0, 255))
-    result[4*i+2] = uint8(clamp(r.px[4*i+2] / a * 255 + 0.5, 0, 255))
-    result[4*i+3] = uint8(clamp(a * 255 + 0.5, 0, 255))
+    let o = off + 4*i
+    if a >= 0.9999:
+      dest[o] = uint8(clamp(r.px[4*i] * 255 + 0.5, 0, 255))
+      dest[o+1] = uint8(clamp(r.px[4*i+1] * 255 + 0.5, 0, 255))
+      dest[o+2] = uint8(clamp(r.px[4*i+2] * 255 + 0.5, 0, 255))
+      dest[o+3] = 255
+    else:
+      let k = 255'f32 / a
+      dest[o] = uint8(clamp(r.px[4*i] * k + 0.5, 0, 255))
+      dest[o+1] = uint8(clamp(r.px[4*i+1] * k + 0.5, 0, 255))
+      dest[o+2] = uint8(clamp(r.px[4*i+2] * k + 0.5, 0, 255))
+      dest[o+3] = uint8(clamp(a * 255 + 0.5, 0, 255))
+
+proc toRgba8*(r: Raster): seq[uint8] =
+  ## Octets R, V, B, A (non prémultipliés).
+  result = newSeq[uint8](r.w * r.h * 4)
+  if result.len > 0:
+    r.toRgba8Into(cast[ptr UncheckedArray[uint8]](addr result[0]), 0)
 
 #
 # images (cache)
@@ -1453,14 +1529,56 @@ proc renderScene*(sc: VScene, r: var Raster, m: Affine, skip: HashSet[string] = 
     for s in sc.shapes:
       if s.id notin skip and not s.hidden and s.onRaster(r, m): renderShape(sc, s, r, m, depth)
 
+type BandJob = object
+  sc: VScene
+  m: Affine
+  skip: ptr HashSet[string]
+  w, y0, h: int
+  bg: VColor
+  dest: ptr UncheckedArray[uint8]
+
+proc renderBand(j: ptr BandJob) {.thread.} =
+  ## Une bande horizontale : la scène entière, décalée ; les formes hors bande sont
+  ## écartées par onRaster, le texte passe par le verrou des polices.
+  {.cast(gcsafe).}:
+    var r = newRaster(j.w, j.h, j.bg)
+    renderScene(j.sc, r, mul(translateM(0, -j.y0.float), j.m), j.skip[])
+    r.toRgba8Into(j.dest, j.y0 * j.w * 4)
+
+var renderThreads* {.global.} = 0   ## nombre de fils de rendu (0 : selon les cœurs, au plus 8)
+
+proc renderRgba8*(sc: VScene, w, h: int, m: Affine, skip: HashSet[string] = initHashSet[string](),
+                  bg = VColor()): seq[uint8] =
+  ## Rendu en octets RVBA, réparti en bandes sur plusieurs cœurs (même résultat, au pixel
+  ## près, qu'un rendu d'un seul tenant).
+  result = newSeq[uint8](max(1, w) * max(1, h) * 4)
+  if w <= 0 or h <= 0: return
+  let dest = cast[ptr UncheckedArray[uint8]](addr result[0])
+  var n = if renderThreads > 0: renderThreads else: min(8, countProcessors())
+  n = clamp(min(n, h div 64), 1, 16)
+  var sk = skip
+  if n <= 1:
+    var j = BandJob(sc: sc, m: m, skip: addr sk, w: w, y0: 0, h: h, bg: bg, dest: dest)
+    renderBand(addr j)
+    return
+  var jobs = newSeq[BandJob](n)
+  var ths = newSeq[Thread[ptr BandJob]](n - 1)
+  for i in 0 ..< n:
+    let y0 = h * i div n
+    let y1 = h * (i + 1) div n
+    jobs[i] = BandJob(sc: sc, m: m, skip: addr sk, w: w, y0: y0, h: y1 - y0, bg: bg, dest: dest)
+  for i in 0 ..< n - 1:
+    createThread(ths[i], renderBand, addr jobs[i + 1])
+  renderBand(addr jobs[0])          # la première bande sur le fil appelant
+  joinThreads(ths)
+
 proc renderToRgba*(sc: VScene, w, h: int, bg = VColor()): seq[uint8] =
   ## Rendu de toute la scène dans w×h pixels (mise à l'échelle sans déformation, centrée).
-  var r = newRaster(w, h, bg)
   if sc.width > 0 and sc.height > 0:
     let k = min(w.float / sc.width, h.float / sc.height)
     let m = mul(translateM((w.float - sc.width * k) / 2, (h.float - sc.height * k) / 2), scaleM(k, k))
-    renderScene(sc, r, m)
-  r.toRgba8
+    return renderRgba8(sc, w, h, m, bg = bg)
+  newRaster(w, h, bg).toRgba8
 
 #
 # tests de sélection

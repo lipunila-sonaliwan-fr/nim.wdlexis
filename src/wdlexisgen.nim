@@ -25,6 +25,7 @@
 
 import std/[os, strutils, terminal, atomics, sequtils]
 import ide/[toolchain, imagetools]
+import wdgpath   # Windows : DLL cherchées aussi dans winOS (OpenSSL...)
 
 proc usage() =
   echo "wdlexisgen <dossier_du_projet> [--type=...] [--cibles=...] [--archive] [--sans-bibliotheques]"

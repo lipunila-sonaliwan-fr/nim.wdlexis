@@ -84,7 +84,7 @@ const
   EscapableChars = {'!' .. '/', ':' .. '@', '[' .. '`', '{' .. '~'}
 
 proc monoFonts(): seq[string] =
-  var env = wdguiBase("ttf/DejaVuSansMono.ttf") & "/ttf/DejaVuSansMono.ttf"
+  var env = ttfDir() / "DejaVuSansMono.ttf"
   return @[ env,
             "/System/Library/Fonts/SFNSMono.ttf", "/System/Library/Fonts/Menlo.ttc",
             "/System/Library/Fonts/Monaco.ttf",
