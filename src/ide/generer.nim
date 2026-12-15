@@ -13,6 +13,7 @@
 import std/[os, strutils, atomics, monotimes, times, typedthreads, options, math, locks]
 import ../wdgui
 import toolchain, imagetools, shellview, cropview
+from ../lexis/api import packages
 
 type
   GenState = ref object
@@ -282,7 +283,10 @@ proc generationDialog*(root, mainRel: string, theme: Theme, appDir = getAppDir()
   ## Ouvre la boîte (modale) et attend sa fermeture.
   if gGenOpen.exchange(true): return
   defer: gGenOpen.store(false)
-  let info = analyzeProject(root, mainRel)
+  # paquets intégrés : le registre de l'atelier (tous les paquets y sont compilés)
+  var integres: seq[string]
+  for p in packages(): integres.add p.name
+  let info = analyzeProject(root, mainRel, integres)
   let g = GenState(info: info, appDir: appDir)
   g.s = loadSettings(info)
   {.cast(gcsafe).}: gGen = g

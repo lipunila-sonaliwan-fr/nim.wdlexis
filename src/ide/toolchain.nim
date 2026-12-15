@@ -28,6 +28,7 @@
 import std/[os, osproc, strutils, sets, tables, times, algorithm, monotimes, atomics,
             locks, typedthreads, streams]
 import ../lexis/lexer
+from ../lexis/core import cle
 import ../lexis/sansfenetre
 from ../lexis/parser import parseChunk, Program
 import ../lexis/[astbin, embarque]
@@ -162,6 +163,17 @@ proc safeName*(s: string): string =
   result = result.strip(chars = {'.', '-', '_'})
   if result.len == 0: result = "application"
 
+const PaquetsIntegres* = ["archive", "audio", "base", "binaire", "csv", "dessin", "document", "entrainement",
+  "es", "fichier", "fil", "firebird", "ftp", "gguf", "http", "interface", "json", "lexis", "llm", "lucene",
+  "mqtt", "profileur", "publication", "rapport", "reseau", "serie", "sftp", "sqlite", "ssh", "systeme",
+  "tache", "tenseur", "test", "trame", "usb", "wdreka", "webview"]
+  ## Paquets intégrés au runtime (registerPackage des paquets/*.nim) : liste de secours, quand
+  ## l'appelant ne fournit pas le registre (wdlexisgen n'embarque pas les paquets).
+
+proc nomPaquet(s: string): string =
+  ## comme paquet() : insensible à la casse et aux accents (« Système » = « systeme »)
+  cle(s).toLowerAscii
+
 proc detectPackages(src: string, known: HashSet[string], found, libs: var HashSet[string]) =
   var toks: seq[Tok]
   try: toks = tokenize(src, "")
@@ -171,12 +183,12 @@ proc detectPackages(src: string, known: HashSet[string], found, libs: var HashSe
     let low = t.text.toLowerAscii
     if low == "paquet" and i + 2 < toks.len and toks[i + 1].kind == tkOp and toks[i + 1].text == "(" and
        toks[i + 2].kind == tkStr:
-      found.incl toks[i + 2].text.toLowerAscii
-      if toks[i + 2].text.toLowerAscii notin known: libs.incl toks[i + 2].text
-    elif low in known and i + 1 < toks.len and toks[i + 1].kind == tkOp and toks[i + 1].text in [".", ":"]:
+      found.incl nomPaquet(toks[i + 2].text)
+      if nomPaquet(toks[i + 2].text) notin known: libs.incl toks[i + 2].text
+    elif nomPaquet(low) in known and i + 1 < toks.len and toks[i + 1].kind == tkOp and toks[i + 1].text in [".", ":"]:
       # « ui.fenetre » où ui est un nom de paquet : utilisation par son nom.
       if i == 0 or not (toks[i - 1].kind == tkOp and toks[i - 1].text in [".", ":"]):
-        found.incl low
+        found.incl nomPaquet(low)
 
 proc analyzeProject*(root0: string, mainRel = "", knownPackages: openArray[string] = []): ProjectInfo =
   ## Inventaire du projet : sources, fichiers à distribuer, paquets utilisés.
@@ -185,11 +197,8 @@ proc analyzeProject*(root0: string, mainRel = "", knownPackages: openArray[strin
   result.name = safeName(extractFilename(root))
   result.mainRel = if mainRel.len > 0: mainRel.replace('\\', '/') else: "principal.prg"
   var known = initHashSet[string]()
-  for p in knownPackages: known.incl p.toLowerAscii
-  if known.len == 0:
-    for p in ["interface", "llm", "gguf", "entrainement", "dessin", "audio", "tenseur", "fichier",
-              "json", "csv", "binaire", "http", "reseau", "ftp", "ssh", "sftp", "sqlite",
-              "firebird", "lucene", "archive", "mqtt", "document", "wdreka", "usb", "trame", "tache", "fil", "webview"]: known.incl p
+  for p in knownPackages: known.incl nomPaquet(p)
+  for p in PaquetsIntegres: known.incl p
   if not dirExists(root): return
   var found = initHashSet[string]()
   var libs = initHashSet[string]()
