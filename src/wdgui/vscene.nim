@@ -1374,10 +1374,14 @@ proc renderText(s: VShape, r: var Raster, m: Affine) =
     let mm = mul(m, s.shapeMatrix)
     {.cast(gcsafe).}:
       withLock fontLock:
-        let f = fontAt(s.font, s.bold, s.italic, px)
-        if f == nil: return
+        if fontAt(s.font, s.bold, s.italic, px) == nil: return
         for i, line in lines:
           if line.len == 0: continue
+          # reprise à chaque ligne : l'ouverture de la police de référence (plus bas) peut vider le cache
+          let f = fontAt(s.font, s.bold, s.italic, px)
+          if f == nil: return
+          var wp, hp: cint
+          if not TTF_GetStringSize(f, line.cstring, csize_t(line.len), addr wp, addr hp): wp = 0
           let surf = TTF_RenderText_Blended(f, line.cstring, csize_t(line.len), SDL_Color(r: 255, g: 255, b: 255, a: 255))
           if surf == nil: continue
           let sv = cast[ptr SurfView](surf)
@@ -1389,15 +1393,38 @@ proc renderText(s: VShape, r: var Raster, m: Affine) =
             for xx in 0 ..< sw:
               mask[yy * sw + xx] = base[yy * int(sv.pitch) + xx * 4 + 3]
           SDL_DestroySurface(surf)
-          # largeur de la ligne dans la scène (mesure à la taille de rendu)
-          let lw = sw.float / sc
+          # Le masque est dessiné à px = round(taille × échelle) pixels, entier : sans correction,
+          # le texte affiché serait trop étroit ou trop large de px / (taille × échelle) (jusqu'à
+          # 3 % à 14,4 px, selon le zoom et la densité de l'écran), et l'écart se cumulerait le
+          # long de la ligne. De plus, selon la version de SDL_ttf / FreeType (macOS, Windows),
+          # les chasses au petit corps peuvent rester arrondies au pixel. Le masque est donc remis
+          # à l'échelle exacte : verticalement de e = taille × échelle / px, horizontalement à la
+          # largeur de référence de measureText (>= 64 px, chasses non arrondies), c'est-à-dire
+          # celle des positions calculées par les programmes (curseur, sélection, césure).
+          let e = s.fontSize * sc / px.float
+          var kx = e
+          block reference:
+            if wp <= 0: break reference
+            let pxRef = max(64, px)
+            var wr = wp
+            if pxRef != px:
+              let fr = fontAt(s.font, s.bold, s.italic, pxRef)
+              if fr == nil: break reference
+              var hr: cint
+              if not TTF_GetStringSize(fr, line.cstring, csize_t(line.len), addr wr, addr hr): break reference
+              if wr <= 0: break reference
+            let cible = wr.float * s.fontSize * sc / pxRef.float   # largeur exacte (pixels de rendu)
+            let k = cible / wp.float
+            if k > 0.8 and k < 1.25: kx = k
+          let lw = sw.float * kx / sc
+          let lh = sh.float * e / sc
           let lx = case s.align
                    of "centre", "center", "middle": s.x + (boxW - lw) / 2
                    of "droite", "right", "end": s.x + boxW - lw
                    else: s.x
-          let ly = s.y + i.float * s.lineStep + (s.lineStep - sh.float / sc) / 2
+          let ly = s.y + i.float * s.lineStep + (s.lineStep - lh) / 2
           # masque (pixels de rendu) -> scène -> sortie
-          let place = mul(mm, mul(translateM(lx, ly), scaleM(1 / sc, 1 / sc)))
+          let place = mul(mm, mul(translateM(lx, ly), scaleM(kx / sc, e / sc)))
           r.blendMask(mask, sw, sh, place, col, s.opacity)
 
 proc renderShape*(sc: VScene, s: VShape, r: var Raster, m: Affine, depth = 0) =
