@@ -719,6 +719,10 @@ proc fontAt(family: string, bold, italic: bool, px: int): TTF_Font =
       fontCache.clear()
     result = TTF_OpenFont(ff.path.cstring, cfloat(max(1, px)))
     if result != nil and style != 0: TTF_SetFontStyle(result, uint32(style))
+    # chasses exactes (sous-pixel) : le texte dessiné a la largeur mesurée par measureText,
+    # quelle que soit la taille d'affichage (sinon chaque caractère est arrondi au pixel et
+    # l'écart s'accumule : en chasse fixe, les mots se décalent de leurs positions calculées)
+    if result != nil: TTF_SetFontHinting(result, TTF_HINTING_LIGHT_SUBPIXEL)
     fontCache[key] = result
   else:
     nil

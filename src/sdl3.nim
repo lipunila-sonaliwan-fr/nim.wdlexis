@@ -248,7 +248,10 @@ when defined(sdlttf):
   proc TTF_GetStringSize*(f: TTF_Font, text: cstring, length: csize_t, w, h: ptr cint): bool
   proc TTF_RenderText_Blended*(f: TTF_Font, text: cstring, length: csize_t, fg: SDL_Color): SDL_Surface
   proc TTF_SetFontStyle*(f: TTF_Font, style: uint32)   # TTF_STYLE_BOLD = 1, TTF_STYLE_ITALIC = 2.
+  proc TTF_SetFontHinting*(f: TTF_Font, hinting: cint)
+  proc TTF_GetFontHinting*(f: TTF_Font): cint
   {.pop.}
+  const TTF_HINTING_LIGHT_SUBPIXEL* = cint(4)   # positions et chasses non arrondies au pixel
 
 when defined(sdlimage):
   proc IMG_Load*(file: cstring): SDL_Surface {.dynlib: sdlLibName("_image"), cdecl, importc.}
