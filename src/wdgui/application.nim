@@ -12,8 +12,8 @@ import ../sdl3, core
 
 type
   DispatchMode* = enum
-    dmThreadPerEvent   # one dedicated thread per popped event (default).
-    dmSequential       # in-order processing, on the dispatcher thread.
+    dmThreadPerEvent   # un thread dédié par événement extrait (par défaut).
+    dmSequential       # traitement dans l’ordre, sur le thread répartiteur.
 
 var
   dispatchMode* = dmThreadPerEvent
@@ -59,8 +59,38 @@ proc applyIcon(f: Window) =
 
 # dispatcher
 
+var moveLock: Lock
+initLock(moveLock)
+
+proc worker(ev: Event) {.thread.}
+
+var lastMoveRun: uint64         # dernier mouvement traité (sous moveLock)
+var lastMoveEnd: float          # fin de son traitement (secondes)
+const MoveFrame = 0.025         # un mouvement dépassé peut être sauté pendant ce délai
+
+proc moveWorker(ev: Event) =
+  # Mouvements de souris : traités un à un, jamais dans le désordre, sans arriéré.
+  # Sans cela, chaque mouvement a son fil : les gestionnaires (un glisser qui redessine tout)
+  # s'empilent, finissent dans le désordre (l'affichage revient en arrière : clignotement)
+  # et prennent du retard sur la souris.
+  #  - un mouvement plus ancien que le dernier traité est abandonné ;
+  #  - un mouvement déjà dépassé par un plus récent est sauté si le précédent vient d'être
+  #    traité (le plus récent le sera) ; sinon il est traité, pour que l'affichage suive la
+  #    souris pendant un mouvement continu. Le dernier mouvement est toujours traité.
+  withLock moveLock:
+    if ev.moveSeq <= lastMoveRun: return
+    if ev.moveSeq < latestMoveSeq.load() and epochTime() - lastMoveEnd < MoveFrame: return
+    lastMoveRun = ev.moveSeq
+    var e = ev
+    e.moveSeq = 0
+    worker(e)
+    lastMoveEnd = epochTime()
+
 proc worker(ev: Event) {.thread.} =
   {.cast(gcsafe).}:
+    if ev.kind == evMouseMove and ev.moveSeq != 0:
+      moveWorker(ev)
+      return
     var e = ev
     var chain: seq[ControlId]
     var cb: DispatchProc = nil
@@ -133,7 +163,7 @@ proc dispatchLoop() {.thread.} =
         deallocShared(activeThreads[0])
         activeThreads.delete(0)
       let th = cast[ptr Thread[Event]](allocShared0(sizeof(Thread[Event])))
-      createThread(th[], worker, ev)     # thread dedicated to this event.
+      createThread(th[], worker, ev)     # fil de discussion dédié à cet événement.
       activeThreads.add th
     reapWithin(activeThreads, QuitGrace)
   dispatchDone.store(true)
@@ -141,8 +171,8 @@ proc dispatchLoop() {.thread.} =
 var spawned {.threadvar.}: seq[ptr Thread[Event]]
 
 proc spawnNow(e: Event) {.nimcall, gcsafe.} =
-  # Runs an event on a new thread immediately (windows with `alwaysThreaded`, e.g. dialogs):
-  # they keep working even while the dispatcher is blocked by a handler waiting for them.
+  # Exécute immédiatement un événement dans un nouveau thread (fenêtres avec `alwaysThreaded`, par ex. les boîtes de dialogue) :
+  # elles continuent de fonctionner même lorsque le répartiteur (dispatcher) est bloqué par un gestionnaire en attente de leur intervention.
   guarded:
     reap(spawned, false)
     let th = cast[ptr Thread[Event]](allocShared0(sizeof(Thread[Event])))
@@ -150,11 +180,11 @@ proc spawnNow(e: Event) {.nimcall, gcsafe.} =
     spawned.add th
 
 proc pendingEvents*(): int =
-  # Number of events pushed but not yet popped.
+  # Nombre d’événements ajoutés mais pas encore retirés.
   {.cast(gcsafe).}:
     result = eventQueue.peek()
 
-# UI helpers
+# Utilitaires d’interface utilisateur (UI)
 
 proc topModal(): Window =
   for i in countdown(allWindows.high, 0):
@@ -162,7 +192,7 @@ proc topModal(): Window =
     if w.isModal and w.opened and not w.closeRequested: return w
 
 proc blocked(f: Window, bringToFront = false): bool =
-  # True when a modal window other than `f` is open (it then gets the focus back).
+  # Vrai lorsqu’une fenêtre modale autre que `f` est ouverte (celle-ci récupère alors le focus).
   let m = topModal()
   result = m != nil and m != f
   if result and bringToFront and m.sdlWin != nil: discard SDL_RaiseWindow(m.sdlWin)
@@ -533,11 +563,11 @@ proc handleEvent(e: var SDL_Event) =
     let we = cast[ptr SDL_MouseWheelEvent](addr e)
     let f = windowFromSdl(we.windowID)
     if f == nil or blocked(f): return
-    var dx = float(we.x)
-    var dy = float(we.y)
-    if we.direction == SDL_MOUSEWHEEL_FLIPPED:
-      dx = -dx
-      dy = -dy
+    # Sens du système : avec le défilement « naturel » de macOS, SDL donne déjà des valeurs
+    # inversées (direction = SDL_MOUSEWHEEL_FLIPPED) ; les ré-inverser imposait le sens de
+    # Linux et Windows à tous les systèmes.
+    let dx = float(we.x)
+    let dy = float(we.y)
     f.dirty = true
     if f.popup != nil and f.popup.rect.containsPoint(f.mouseX, f.mouseY):
       discard f.popup.onWheel(dx, dy)
@@ -586,7 +616,7 @@ proc handleEvent(e: var SDL_Event) =
       c.onText(s)
       emit(c, evTextInput, text = s)
     f.dirty = true
-  else: discard   # wakeEvent and others: just one loop pass (redraw).
+  else: discard   # wakeEvent et autres : un seul passage dans la boucle (redessin).
 
 proc tick() =
   serviceClipboard()
@@ -691,9 +721,9 @@ proc stopDispatcher() =
   if dispatchDone.load(): joinThread(dispatchThread)
 
 proc runApplication*() =
-  # Starts the interface: the UI loop runs on the calling thread (mandatory on macOS:
-  # call it from the main thread); the dispatcher runs on its own thread.
-  # Returns when every window is closed or after `quitApplication()`.
+  # Lance l'interface : la boucle de l'interface utilisateur s'exécute dans le thread appelant (obligatoire sous macOS :
+  # appelez-la depuis le thread principal) ; le répartiteur (dispatcher) s'exécute dans son propre thread.
+  # La fonction rend la main lorsque toutes les fenêtres sont fermées ou après un appel à `quitApplication()`.
   quitFlag.store(false)
   dispatchDone.store(false)
   createThread(dispatchThread, dispatchLoop)
@@ -701,9 +731,9 @@ proc runApplication*() =
   stopDispatcher()
 
 proc runApplicationInBackground*() =
-  # Non-blocking variant: the UI loop runs on a dedicated thread (Windows / Linux).
-  # On macOS Cocoa requires the main thread, so this procedure then behaves
-  # like `runApplication` (blocking).
+  # Variante non bloquante : la boucle de l'interface utilisateur s'exécute sur un thread dédié (Windows / Linux).
+  # Sur macOS, Cocoa exige le thread principal ; cette procédure se comporte donc
+  # comme `runApplication` (mode bloquant).
   when defined(macosx):
     runApplication()
   else:
@@ -713,13 +743,13 @@ proc runApplicationInBackground*() =
     createThread(uiThread, uiLoop)
 
 proc waitApplicationEnd*() =
-  # Waits for the end of an application started with `runApplicationInBackground`.
+  # Attendre la fin d'une application démarrée en arrière plan (`runApplicationInBackground`).
   when not defined(macosx):
     joinThread(uiThread)
     stopDispatcher()
 
 proc quitApplication*() =
-  # Closes every window and ends the UI loop (callable from any thread).
+  # Fermer toutes les fenêtre et termine la boucle UI (appelable par n'importe quel fil).
   guarded:
     for f in allWindows: f.closeRequested = true
   quitFlag.store(true)

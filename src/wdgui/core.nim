@@ -1,7 +1,7 @@
 # CC BY-NC-SA 4.0 - jean-marc "jihem" quere 2026
 # wdgui core: controls, containers, windows, thread-safe registry (id-based
 # access), event emission, layouts, hit testing, focus.
-import std/[locks, math, strutils, options, os]
+import std/[locks, math, strutils, options, os, atomics]
 import ../sdl3, colors_themes, drawing
 export colors_themes, drawing
 
@@ -33,23 +33,24 @@ type
 
   Event* = object
     window*: ControlId       # source window.
-    id*: ControlId           # target control (origin of the event).
-    current*: ControlId      # level reached during propagation (target, parents..., window).
+    id*: ControlId           # contrôle de la cible (origine de l’événement).
+    current*: ControlId      # niveau atteint lors de la propagation (cible, parents..., fenêtre).
     kind*: EventKind
-    x*, y*: float            # mouse position (window coordinates).
+    x*, y*: float            # position de la souris (coordonnées de la fenêtre).
     button*: MouseButton
-    key*: uint32             # SDL key code (SDLK_*).
+    key*: uint32             # Code de touche SDL (SDLK_*).
     modifiers*: uint16       # KMOD_*.
     isRepeat*: bool
-    text*: string                # typed text, menu item, tree path...
-    index*: int                  # affected row / option / tab (1-based).
-    column*: int                 # affected column for grids (1-based, 0 = none).
-    dx*, dy*: float              # wheel.
+    text*: string            # texte saisi, élément de menu, chemin dans une arborescence...
+    index*: int              # ligne / option / onglet concerné(e) (indexation à partir de 1).
+    column*: int             # colonne concernée pour les grilles (indexation à partir de 1 ; 0 = aucune).
+    dx*, dy*: float          # molette.
     timestamp*: uint64
+    moveSeq*: uint64         # mouvements de souris : numéro d'ordre (voir latestMoveSeq)
     stopped: bool
 
   DispatchProc* = proc (ev: var Event) {.nimcall, gcsafe.}
-    # Window event handler, called on a dedicated thread.
+    # Gestionnaire d’événements de fenêtre, appelé dans un thread dédié.
 
   ControlState* = enum
     csActive = "Active", csGrayed = "Grayed", csReadOnly = "ReadOnly"
@@ -82,11 +83,11 @@ type
     caption*: string
     parent*: Container
     win*: Window
-    rect*: Rect                        # computed position (window coordinates).
-    fixedX*, fixedY*: float            # position for the absolute layout.
-    fixedWidth*, fixedHeight*: float   # 0 = preferred size.
-    weight*: float                     # share of the free space (vertical/horizontal layouts).
-    stretch*: bool                     # stretching along the cross axis.
+    rect*: Rect                        # position calculée (coordonnées de fenêtre).
+    fixedX*, fixedY*: float            # position pour la disposition absolue.
+    fixedWidth*, fixedHeight*: float   # 0 = taille privilégiée.
+    weight*: float                     # part de l’espace libre (dispositions verticale/horizontale).
+    stretch*: bool                     # étirement le long de l’axe transversal.
     dock*: Dock                        # border layout.
     visible*: bool
     state*: ControlState
@@ -94,7 +95,7 @@ type
     style*: Style
     hovered*, pressed*, focus*: bool
     focusable*: bool
-    vScroll*, hScroll*: ScrollTrack      # ascenseurs dessinés par drawScrollBar (gérés par la fenêtre).
+    vScroll*, hScroll*: ScrollTrack    # ascenseurs dessinés par drawScrollBar (gérés par la fenêtre).
 
   ScrollTrack* = object
     # Ascenseur d'un contrôle : zone, taille totale, partie visible et position (mêmes unités).
@@ -215,7 +216,7 @@ initLock(clipLock)
 proc wakeUI*()
 
 proc copyToClipboard*(s: string) =
-  ## Copie un texte dans le presse-papiers (depuis n'importe quel fil).
+  # Copie un texte dans le presse-papiers (depuis n'importe quel fil).
   {.cast(gcsafe).}:
     if sdlReady and getThreadId() == uiThreadId:
       discard SDL_SetClipboardText(s.cstring)
@@ -226,9 +227,9 @@ proc copyToClipboard*(s: string) =
   wakeUI()
 
 proc readClipboard*(): string =
-  ## Texte du presse-papiers (depuis n'importe quel fil ; "" s'il est vide ou indisponible).
-  ## Hors du fil de l'interface, la lecture est confiée à la boucle UI (attente de 1 s au plus) ;
-  ## elle est impossible depuis un fil qui tient le verrou de l'interface.
+  # Texte du presse-papiers (depuis n'importe quel fil ; "" s'il est vide ou indisponible).
+  # Hors du fil de l'interface, la lecture est confiée à la boucle UI (attente de 1 s au plus) ;
+  # elle est impossible depuis un fil qui tient le verrou de l'interface.
   {.cast(gcsafe).}:
     if not sdlReady: return ""
     if getThreadId() == uiThreadId:
@@ -253,7 +254,7 @@ proc readClipboard*(): string =
       sleep(2)
 
 proc serviceClipboard*() =
-  ## Appelé par la boucle UI (fil de l'interface) : exécute les demandes en attente.
+  # Appelé par la boucle UI (fil de l'interface) : exécute les demandes en attente.
   {.cast(gcsafe).}:
     var ecrire = false
     var texte = ""
@@ -277,7 +278,7 @@ proc serviceClipboard*() =
         clipReadDone = true
 
 proc wakeUI*() =
-  # Wakes the UI loop (thread-safe) so that it redraws.
+  # Réveille la boucle de l'interface utilisateur (de manière sécurisée pour les threads) afin qu'elle procède à un redessin.
   {.cast(gcsafe).}:
     if sdlReady and wakeEvent != 0:
       var e: SDL_Event
@@ -288,13 +289,13 @@ proc markDirty*(c: Control) =
   if c != nil and c.win != nil: c.win.dirty = true
 
 proc control*(id: ControlId): Control =
-  # Raw access to the control (use inside `guarded`).
+  # Accès direct au contrôle (à utiliser au sein de `guarded`).
   let i = int(id)
   {.cast(gcsafe).}:
     if i > 0 and i < registry.len: result = registry[i]
 
 template withControl*(id: ControlId, T: typedesc, c, body: untyped) =
-  # Runs `body` under the lock if `id` denotes a control of type T, then redraws.
+  # Exécute `body` sous verrou si `id` désigne un contrôle de type T, puis procède à un redessin.
   block:
     var done0 = false
     guarded:
@@ -314,10 +315,10 @@ template withControl*(id: ControlId, T: typedesc, c, body: untyped) =
     if done0: wakeUI()
 
 template readControl*(id: ControlId, T: typedesc, c, body: untyped) =
-  # Reads under the lock if `id` denotes a control of type T.
+  # Effectue une lecture sous verrou si `id` désigne un contrôle de type T.
   guarded:
     let raw0 = control(id)
-    when Control is T:   # T is exactly Control (not a subtype).
+    when Control is T:   # T est exactement Control (et non un sous-type).
       if raw0 != nil:
         let c = raw0
         body
@@ -332,11 +333,11 @@ proc initControl*(c: Control, caption = "") =
   c.state = csActive
   c.stretch = true
 
-# Called when the control is attached to a window (lets composite controls attach sub-controls).
+# Appelé lorsque le contrôle est rattaché à une fenêtre (permet aux contrôles composites de rattacher des sous-contrôles).
 method onAttach*(c: Control, w: Window) {.base.} = discard
 
 proc attach*(c: Control, f: Window) =
-  # Registers the control (and its descendants) and sets its window.
+  # Enregistre le contrôle (ainsi que ses descendants) et définit sa fenêtre.
   {.cast(gcsafe).}:
     if int(c.id) == 0:
       c.id = ControlId(registry.len)
@@ -346,16 +347,21 @@ proc attach*(c: Control, f: Window) =
   if c of Container:
     for e in Container(c).children: attach(e, f)
 
+var latestMoveSeq*: Atomic[uint64]
+  ## Numéro du dernier mouvement de souris émis : un gestionnaire de mouvement plus ancien
+  ## que lui est abandonné (les mouvements en retard ne sont pas rejoués).
+
 proc emit*(c: Control, kind: EventKind, index = 0, text = "", column = 0,
            x = 0.0, y = 0.0, button = mbNone, key = 0'u32, mods = 0'u16,
            dx = 0.0, dy = 0.0, isRepeat = false) =
-  # Pushes an event onto the queue; the dispatcher will pop it.
+  # Ajoute un événement à la file d’attente ; le répartiteur le retirera de la file.
   if c == nil or c.win == nil or int(c.id) <= 0: return
   var e = Event(window: c.win.id, id: c.id, current: c.id, kind: kind, index: index, column: column,
                     text: text, x: x, y: y, button: button, key: key,
                     modifiers: mods, dx: dx, dy: dy, isRepeat: isRepeat)
   {.cast(gcsafe).}:
     if sdlReady: e.timestamp = SDL_GetTicks()
+    if kind == evMouseMove: e.moveSeq = latestMoveSeq.fetchAdd(1) + 1
     if c.win.alwaysThreaded and directSpawn != nil: directSpawn(e)
     else: eventQueue.send(e)
 
@@ -371,7 +377,7 @@ proc propagationChain*(id: ControlId): seq[ControlId] =
   if f != nil: result.add f.id
 
 proc isActive*(c: Control): bool =
-  # True if the control and all its parents are active and visible.
+  # True si le contrôle et tous ses éléments parents sont actifs et visibles.
   var p = c
   while p != nil:
     if p.state != csActive or not p.visible: return false
@@ -393,7 +399,7 @@ proc formatNumber*(v: float): string =
   if v == floor(v) and abs(v) < 1e15: $int64(v)
   else: formatFloat(v, ffDecimal, 3).strip(leading = false, chars = {'0'}).strip(leading = false, chars = {'.'})
 
-# overridable methods
+# méthodes pouvant être redéfinies
 
 method draw*(c: Control, d: Drawing, t: Theme) {.base.} = discard
 
@@ -402,19 +408,19 @@ method preferredSize*(c: Control, d: Drawing, t: Theme): tuple[w, h: float] {.ba
 
 method onMouse*(c: Control, e: MouseEvent) {.base.} = discard
 
-method onKey*(c: Control, e: KeyEvent): bool {.base.} = false      # true = key consumed
+method onKey*(c: Control, e: KeyEvent): bool {.base.} = false      # true = clé consommée
 method onKeyUp*(c: Control, e: KeyEvent) {.base.} = discard        # touche relâchée (contrôle actif)
 
 method onText*(c: Control, s: string) {.base.} = discard
 
-method onWheel*(c: Control, dx, dy: float): bool {.base.} = false  # true = consumed
+method onWheel*(c: Control, dx, dy: float): bool {.base.} = false  # true = consommée
 
 method onFocus*(c: Control, gained: bool) {.base.} = discard
 
 method dispose*(c: Control) {.base.} = discard
-  # Releases native resources (fonts, textures, documents). Called on the UI thread when
-  # the control leaves its window for good (window destroyed, or deleteControl). The
-  # control must stay usable: resources are reloaded lazily if it is shown again.
+  # Libère les ressources natives (polices, textures, documents). Appelée sur le thread de l'interface utilisateur (UI thread) lorsque
+  # le contrôle quitte définitivement sa fenêtre (destruction de la fenêtre ou appel à deleteControl). Le
+  # contrôle doit rester utilisable : les ressources seront rechargées à la demande (de manière différée) s'il est de nouveau affiché.
 
 proc disposeTree*(c: Control) =
   if c == nil: return
@@ -423,7 +429,7 @@ proc disposeTree*(c: Control) =
   c.dispose()
 
 proc flushDisposals*(f: Window) =
-  # Disposes controls removed since the last frame (unless they were attached again).
+  # Supprime les contrôles retirés depuis la dernière image (sauf s'ils ont été rattachés entre-temps).
   if f.pendingDispose.len == 0: return
   let pending = f.pendingDispose
   f.pendingDispose.setLen(0)
@@ -459,11 +465,11 @@ method isDefaultButton*(c: Control): bool {.base.} = false
 
 method isCancelButton*(c: Control): bool {.base.} = false
 
-# Row / column under (x, y), 1-based (0 = none); copied into click events.
+# Ligne / colonne sous (x, y), indexée à partir de 1 (0 = aucune) ; copiée dans les événements de clic.
 method hitInfo*(c: Control, x, y: float): tuple[index, column: int] {.base.} = (0, 0)
 
 method onPopupChoice*(c: Control, i: int, text: string) {.base.} =
-  # Called when the user picks an item of a drop-down list / menu opened by this control.
+  # Appelé lorsque l’utilisateur sélectionne un élément dans une liste déroulante / un menu ouvert par ce contrôle.
   emit(c, evSelection, index = i + 1, text = text)
 
 method typeName*(c: Container): string = "Supercontrol"
@@ -487,7 +493,7 @@ proc prefSizeOf*(c: Control, d: Drawing, t: Theme): tuple[w, h: float] =
 proc layoutControl*(c: Control, r: Rect, d: Drawing, t: Theme)
 
 proc placeCross(e: Control, r: Rect, vertical: bool, d: Drawing, t: Theme) =
-  # Places `e` inside r honouring `stretch` on the cross axis.
+  # Place `e` à l'intérieur de `r` en respectant le paramètre `stretch` sur l'axe transversal.
   if e.stretch:
     layoutControl(e, r, d, t)
   else:
@@ -652,15 +658,15 @@ method preferredSize*(k: Container, d: Drawing, t: Theme): tuple[w, h: float] =
     h += hc
   (w + 2*m, h + 2*m)
 
-# tree: drawing, hit testing
+# arborescence : dessin, détection de clics
 
-# Containers may keep some areas for themselves (e.g. a panel's scrollbars).
+# Les conteneurs peuvent se réserver certaines zones (par exemple, les barres de défilement d’un panneau).
 method hitChildren*(k: Container, x, y: float): bool {.base.} = true
 
-# Drawn after (over) the children, inside the container's clip.
+# Dessiné après (par-dessus) les enfants, à l'intérieur de l'élément conteneur.
 method drawOverlay*(k: Container, d: Drawing, t: Theme) {.base.} = discard
 
-# Called on every ancestor when a descendant receives the focus (e.g. to scroll it into view).
+# Appelé sur chaque ancêtre lorsqu’un descendant reçoit le focus (par exemple, pour le faire apparaître à l’écran par défilement).
 method onDescendantFocus*(k: Container, c: Control) {.base.} = discard
 
 proc controlAt*(c: Control, x, y: float): Control =
@@ -684,12 +690,12 @@ proc drawTree*(c: Control, d: Drawing, t: Theme) =
     let k = Container(c)
     d.pushClip(k.rect)
     for i, e in k.children:
-      if k.childShown(i) and not d.isClippedOut(e.rect):  # skip what cannot be seen!
+      if k.childShown(i) and not d.isClippedOut(e.rect):  # Ignorez ce qui ne peut être vu !
         drawTree(e, d, t)
     k.drawOverlay(d, t)
     d.popClip()
 
-# focus and popups
+# focus et popups
 
 proc setFocusInternal*(f: Window, c: Control) =
   if f == nil or f.focusedControl == c: return
@@ -726,7 +732,7 @@ proc focusNext*(f: Window, direction: int) =
   f.setFocusInternal(l[i])
 
 proc openPopup*(f: Window, p: Control, r: Rect) =
-  # Shows `p` as an overlay (drop-down list, menu). A click outside closes it.
+  # Affiche `p` sous forme de superposition (liste déroulante, menu). Un clic en dehors permet de le fermer.
   p.win = f
   p.rect = r
   f.popup = p
@@ -737,7 +743,7 @@ proc closePopup*(f: Window) =
     f.popup = nil
     f.dirty = true
 
-# internal scroll indicator
+# indicateur de défilement interne
 
 proc drawScrollIndicator*(d: Drawing, t: Theme, area: Rect, total, span, pos: float) =
   if total <= span or area.h <= 0: return
@@ -797,13 +803,13 @@ proc newContainer*(layout = lkVertical, margin = -1.0, spacing = -1.0, columns =
   initControl(result)
 
 proc newSupercontrol*(layout = lkHorizontal, spacing = -1.0): Container =
-  # Supercontrol: grouping without margin or decoration.
+  # Supercontrol : regroupement sans marge ni décoration.
   newContainer(layout, 0, spacing)
 
 proc newWindow*(title: string, width = 800, height = 600,
                       dispatch: DispatchProc = nil, theme = themeNative(),
                       layout = lkVertical): Window =
-  # Creates a window (realized on screen by the UI loop, from any thread).
+  # Crée une fenêtre (matérialisée à l'écran par la boucle d'interface utilisateur, depuis n'importe quel thread).
   result = Window(title: title, width: width, height: height, dispatch: dispatch, theme: theme,
                   resizable: true)
   initControl(result, title)
@@ -816,7 +822,7 @@ proc newWindow*(title: string, width = 800, height = 600,
   wakeUI()
 
 proc addChild*[T: Control](parent: Container, c: T): T =
-  # Adds a control (or container) to a container; returns the control (its id: `.id`).
+  # Ajoute un contrôle (ou un conteneur) à un conteneur ; renvoie le contrôle (son identifiant : `.id`).
   guarded:
     let oldWin = c.win
     if c.parent != nil:
@@ -849,7 +855,7 @@ proc addChild*[T: Control](parent: Container, c: T): T =
 proc addChild*[T: Control](f: Window, c: T): T = addChild(f.root, c)
 
 proc addChild*(parentId: ControlId, c: Control): ControlId =
-  # Id-based add (usable from a callback).
+  # Ajout par identifiant (utilisable depuis un rappel).
   var p: Container
   guarded:
     let b = control(parentId)
