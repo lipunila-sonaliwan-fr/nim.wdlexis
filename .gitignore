@@ -36,3 +36,4 @@ exemples/diaporama/.wdlexis/atelier.json
 exemples/run.sh
 exemples/atelier-noIA.zip
 exemples/atelier/models/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+formes.log
