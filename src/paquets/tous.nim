@@ -7,7 +7,7 @@
 
 import ../lexis/fonctions
 import pkg_es, pkg_systeme, pkg_donnees, pkg_reseau, pkg_sqlite, pkg_firebird, pkg_lucene, pkg_archive, pkg_mqtt, pkg_document, pkg_wdreka, pkg_usb, pkg_serie, pkg_trame, pkg_taches, pkg_interface, pkg_lexis, pkg_webview, pkg_rapport, pkg_test, pkg_profileur
-import pkg_llm, pkg_gguf, pkg_dessin, pkg_audio, pkg_tenseur, pkg_entrainement, pkg_publication
+import pkg_llm, pkg_gguf, pkg_dessin, pkg_audio, pkg_tenseur, pkg_entrainement, pkg_publication, pkg_vision
 
 # fermeture de l'application : les calculs d'IA en cours sont interrompus
 import ../wdgui/application, ../nimllm/model

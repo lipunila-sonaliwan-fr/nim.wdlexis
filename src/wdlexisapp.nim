@@ -36,7 +36,7 @@ from lexis/lexer import SyntaxError
 from lexis/fonctions import toJsonNode, fromJsonNode
 import lexis/[astbin, embarque]
 
-const WdlxVersion* = "2.3.0"
+const WdlxVersion* = "2.3.1"
 
 proc wdlx_bundle_data(): ptr UncheckedArray[uint8] {.importc, cdecl.}
 proc wdlx_bundle_size(): csize_t {.importc, cdecl.}

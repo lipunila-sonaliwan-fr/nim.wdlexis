@@ -1129,6 +1129,64 @@ Sous Linux, l'utilisateur doit appartenir au groupe `dialout` ; un port déjà o
 par un autre programme est signalé par une erreur explicite. L'application
 `laser/` (Laser Lexis+, pilotage d'un graveur GRBL) en est un exemple complet.
 
+### 7.8 Gestion de la gestuelle : le paquet  `vision` 
+
+| Paquet | Rôle |
+| --- | --- |
+| `vision` | caméra (SDL3), détection des mains (MediaPipe Hands en ONNX, ONNX Runtime), dessin sur une image |
+
+Ce paquet Nim donne à Lexis+ une caméra et la détection des mains, **sans Python ni OpenCV**.
+
+- **Caméra** : l'API caméra de SDL3, chargée à l'exécution depuis la bibliothèque SDL3 de
+  l'interface.
+- **Réseaux de neurones** : ONNX Runtime, par son API C, chargé à l'exécution, sans en-tête ni
+  édition de liens.
+- **Détection des mains** : le pipeline de MediaPipe Hands, écrit en Nim. Il comprend le
+  détecteur de paume, le recadrage tourné, le modèle de la main et le suivi d'une image à
+  l'autre.
+- **Dessin** : traits et cercles lissés, polygones, et texte accentué avec une petite police
+  intégrée.
+
+#### Fichiers
+
+| Fichier | Rôle |
+| --- | --- |
+| `src/paquets/pkg_vision.nim` | le paquet : API Lexis+, fil de capture |
+| `src/paquets/vision/ort.nim` | ONNX Runtime (API C, table OrtApi, version 16) |
+| `src/paquets/vision/mains.nim` | détecteur de paume, modèle de la main, suivi |
+| `src/paquets/vision/camera.nim` | caméra SDL3 |
+| `src/paquets/vision/trace.nim` | dessin sur une image RVB |
+| `src/paquets/vision/police.nim` | police intégrée, produite par `police_vision.py` |
+| `src/paquets/vision/vision_reference.py` | le même pipeline en Python (onnxruntime), pour vérifier |
+| `src/paquets/tous.nim`, `tous_sans_interface.nim` | ajout de `pkg_vision` (une ligne chacun) |
+
+#### À l'exécution
+
+- **ONNX Runtime** : à prendre sur <https://github.com/microsoft/onnxruntime/releases>.
+  - Linux : `libonnxruntime.so.<version>`, à copier dans `linOS/`. Le nom versionné est
+    reconnu.
+  - macOS : `libonnxruntime.<version>.dylib`, à copier dans `macOS/`.
+  - Windows : `onnxruntime.dll`, à copier dans `winOS/`.
+
+  On peut aussi indiquer son chemin avec la variable `WDLEXIS_ONNXRUNTIME`.
+- **Modèles** : `palm_detection_barracuda.onnx` et `hand_landmark.onnx` (Apache 2.0), dans le
+  dossier `modeles/` de l'archive `mains_lexis`.
+
+#### Vérifications faites
+
+- **API C d'ONNX Runtime.** Testée sur ONNX Runtime 1.29 : mêmes sorties que Python sur la
+  même entrée.
+- **Pipeline.** Comparé au prototype `vision_reference.py` sur trois photos de mains : mêmes
+  points, au dixième de pixel près.
+- **Fil de capture.** Essayé sur un dossier de 90 images en mouvement, sans perte. Il tient
+  environ 33 ms par vue sur 2 cœurs, image annotée comprise. Le côté de la main est stable,
+  avec et sans miroir.
+- **Tests de la bibliothèque `mains`.** Les 40 tests passent, dont ceux du moteur natif : sur
+  une image unie, sur un dossier d'images, et sur trois photos (détection et côté de la main).
+
+**Non essayé** : la caméra elle-même. Aucune caméra n'était disponible ; le code suit l'API
+caméra de SDL 3.2. Rien n'a été essayé sous macOS ni sous Windows.
+
 ## 8. L'atelier
 
 L'atelier ouvre **deux fenêtres** :
@@ -3814,6 +3872,76 @@ Côté JavaScript (script injecté avant chaque page) :
 | `lexis.sur(nom, fn)`, `lexis.retirer(nom, fn)` | Écouteurs des événements envoyés par fen:émettre. |
 | `lexis.prêt` | Vrai une fois la page chargée. |
 
+### Paquet `vision`
+
+Caméra et détection des mains, sans Python - disponible par son nom (`vision.…`) ou par
+`paquet("vision")`.
+
+Le paquet s'appuie sur deux bibliothèques, chargées à l'exécution :
+
+- **SDL3** (celle de l'interface) pour la caméra : V4L2 ou PipeWire sous Linux, AVFoundation
+  sous macOS, Media Foundation sous Windows ;
+- **ONNX Runtime** (licence MIT, version 1.16 ou plus) pour les réseaux de neurones :
+  `libonnxruntime.so`, `libonnxruntime.dylib` ou `onnxruntime.dll`. Elle est cherchée :
+  - dans l'option `onnxruntime`, puis la variable `WDLEXIS_ONNXRUNTIME` ;
+  - dans le dossier `linOS` (`macOS`, `winOS`) à côté de l'exécutable, du dossier courant ou du
+    programme ;
+  - puis dans les bibliothèques du système.
+
+La détection reprend MediaPipe Hands :
+
+- un détecteur de paume analyse l'image entière ;
+- un second réseau donne les 21 points de chaque main, sur un recadrage tourné ;
+- d'une image à l'autre, la main est suivie d'après ses points précédents.
+
+Les modèles sont deux fichiers `.onnx` : un détecteur de paume (`palm*.onnx`) et un modèle de
+main (`hand*.onnx`). Ce sont ceux de Keijiro Takahashi (paume de 128 pixels) ou ceux
+d'opencv_zoo (192 pixels). Le format est reconnu d'après les formes des tenseurs.
+
+```lexis
+s = vision.suivre{source = "camera", modeles = "modeles"}
+tantque vrai
+  locale v = s:lire()                     && {n, t, l, h, fps, image, miroir, mains}
+  si v = nul
+    sortir
+  finsi
+  pour chaque m dans v.mains               && {cote, score, droite, points = {{x, y, z}…}}
+    ? m.cote, m.points[9][1], m.points[9][2]   && bout de l'index, de 0 à 1
+  suivant
+fintantque
+```
+
+Un fil d'exécution natif lit la source, détecte les mains et dessine l'image annotée :
+squelettes et calque `s:dessiner(…)`. Il l'écrit en BMP (`v.image`), à afficher avec
+`ui.image`. Le programme lit les vues au fil de l'eau. Avec `miroir` (vrai pour la caméra),
+la détection se fait sur l'image d'origine, puis l'image et les points sont retournés. `cote`
+est le côté réel de la main.
+
+| Appel | Rôle |
+| --- | --- |
+| `vision.suivre{source=, camera=0, fichier=, dossier=, modeles=, paume=, main=, onnxruntime=, mains=2, seuil=0.5, presence=0.8, miroir=, images=vrai, squelette=vrai, largeur=640, hauteur=480, largeur_image=640, fps=30, rapide=faux, boucle=faux, limite=0, duree=0, relance=10, fils=2} : objet` | Lance le fil sur une source : `camera`, `image` (un fichier) ou `dossier` (images lues par ordre de nom, à `fps` images par seconde, ou sans attendre avec `rapide`). `presence` : seuil de présence d'une main ; `relance` : détection des paumes au moins toutes les n images. Erreur si les modèles ou ONNX Runtime manquent. |
+| `vision.detecteur{modeles=, paume=, main=, mains=2, seuil=0.5, presence=0.8, suivi=faux, onnxruntime=} : objet` | Détecteur synchrone, pour des images isolées. |
+| `vision.onnxruntime([chemin : chaine]) : table` | Charge ONNX Runtime : `{ok, version, chemin, message}`. |
+| `vision.cameras() : table` | Caméras : `{numero, nom, position}`. |
+| `vision.erreurcamera() : chaine?` | Pourquoi la caméra est indisponible (SDL3), ou nul. |
+| `vision.annoter(img, éléments, [mains]) : objet` | Copie annotée d'une image `dessin` : éléments du calque, puis squelettes des mains (`{points = …}`). |
+| `vision.miroir(img) : objet` | Copie retournée horizontalement. |
+| `vision.redimensionner(img, largeur : entier, [hauteur : entier]) : objet` | Copie redimensionnée (bilinéaire). |
+| `vision.enregistrer(img, chemin : chaine)` | Enregistre en PNG, BMP ou PPM selon l'extension. |
+| `s:lire([délai : decimal]) : table?` | Vue suivante, dans l'ordre ; nul à la fin de la source ou après le délai. |
+| `s:suivante() : table?` | Vue la plus récente non lue (les autres sont abandonnées), sans attendre. |
+| `s:attente() : entier` | Nombre de vues en attente. |
+| `s:dessiner(éléments)` | Calque des images suivantes : `{genre = polyligne \| cercle \| rectangle \| texte \| polygone, points = {{x, y}…}` (0 à 1), `couleur = "#RRGGBB", epaisseur, rayon, plein, fermee, texte, taille, fond, opacite}`. Le texte peut être accentué. |
+| `s:squelette(b)`, `s:pause(b)` | Squelettes dessinés ou non ; pause. |
+| `s:capture(chemin : chaine)` | Enregistre la prochaine image annotée. |
+| `s:infos() : table` | `{source, camera, l, h, images, perdues, fps, ms_paume, ms_main, raison, erreur, onnxruntime…}`. |
+| `s:actif()`, `s:erreur()`, `s:arreter()` | État, message d'erreur, arrêt du fil. |
+| `d:detecter(img) : table` | Mains d'une image `dessin` : `{cote, score, droite, points}`. |
+| `d:paumes(img) : table` | Paumes du premier réseau : `{score, boite}` (pixels). |
+| `d:oublier()`, `d:infos()` | Oublie les mains suivies ; modèles, formats, durées d'inférence. |
+
+La bibliothèque Lexis+ `mains` s'appuie sur ce paquet pour son moteur natif : gestes,
+mouvements, formes tracées et actions associées.
 
 ---
 

@@ -1,4 +1,4 @@
-[![](LICENCES/wdlexis+.png)]()
+[![](wdlexis+.png)]()
 
 # wdlexis+ - l'atelier du langage Lexis+
 
@@ -292,4 +292,4 @@ Helvetica → Liberation Sans ou Arimo, Courier New → Liberation Mono ou Cousi
 ### Encore une chose !
 Un p'tit geste qui peut - grandement - nous aider... \[La caféïne c'est important pour une équipe de neuro-atypiques : TSA, TDAH, TAG, HPI et/ou THPI (membres de **mensa.fr** et de **triplenine.org**).\]
 
-[![Buy Me a Coffee](LICENCES/buymeacoffe-fre.png)](https://buymeacoffee.com/sonaliwan.fr)
+[![Buy Me a Coffee](buymeacoffe-fre.png)](https://buymeacoffee.com/sonaliwan.fr)
