@@ -101,7 +101,7 @@ proc candidats(chemin: string, extra: openArray[string]): seq[string] =
     else: result.add e
   var dossiers = @[getAppDir() / OsDir, getAppDir(), getCurrentDir() / OsDir]
   when defined(macosx):
-    dossiers.add getAppDir() / ".." / "Frameworks"
+    dossiers.add getAppDir() / ".." / "Resources" / OsDir
   for d in extra:
     if d.len > 0: dossiers.add d / OsDir
   for d in dossiers:

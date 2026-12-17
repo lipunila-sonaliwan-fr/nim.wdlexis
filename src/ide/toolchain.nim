@@ -791,6 +791,9 @@ const EntitlementsLexis* = """<?xml version="1.0" encoding="UTF-8"?>
 <dict>
   <!-- bibliothèques chargées à l'exécution (extensions DuckDB, ffi…) d'autres éditeurs -->
   <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <!-- hardened runtime : accès à la caméra et au micro (avec NSCamera/NSMicrophoneUsageDescription) -->
+  <key>com.apple.security.device.camera</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
 </dict>
 </plist>
 """
@@ -940,6 +943,12 @@ proc infoPlist(name, exe: string, hasIcon: bool, display = "", documents: seq[st
   # NAS, MQTT...) est refusé à l'application lancée depuis le Finder (« No route to host »).
   "  <key>NSLocalNetworkUsageDescription</key><string>" & name &
   " se connecte à des serveurs de votre réseau local (bases de données, services).</string>\n" &
+  # macOS : sans ces clés, la première ouverture de la caméra ou du micro arrête l'application
+  # (TCC) ; elles sont sans effet tant que l'application n'y accède pas.
+  "  <key>NSCameraUsageDescription</key><string>" & shown &
+  " utilise la caméra (vision, suivi des mains, gestes).</string>\n" &
+  "  <key>NSMicrophoneUsageDescription</key><string>" & shown &
+  " utilise le microphone (enregistrement et reconnaissance audio).</string>\n" &
   "</dict>\n</plist>\n"
 
 proc readmeText(info: ProjectInfo, s: BuildSettings, t: Target, exe: string): string =
